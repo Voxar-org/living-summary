@@ -25,8 +25,28 @@ const onPicture = { is: '[data-part] .shot', box: true, on: s => ({ picture: s.d
     } }
 const onDetail = { is: '[data-part]>.draw :is(tbody td,tbody th,.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
     on: e => { const d = detailOf(e), side = sideOf(e), n = $$(onDetail.is, e.closest('.draw')).filter(o => detailOf(o) === d && sideOf(o) === side).indexOf(e); return { detail: d, side, nth: n || undefined } },
-    fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && detailOf(e) === on.detail }
-const noteKinds = [onPicture, onDetail,
+    fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && !on.live && detailOf(e) === on.detail }
+// The app itself, which says what is where (live.js). places: where each thing that was marked is now, by what is saved of the comment, or null when it is not in sight.
+const places = new WeakMap(), sideIn = w => w.closest('.live-side'), nameOf = s => s.dataset.side === 'now' ? 'Now' : 'Before', follows = s => !!s.dataset.copy && s.dataset.state === 'live'
+const onLive = { is: '[data-part] .live-window', box: true, says: w => `${$('.live-is', sideIn(w)).dataset.live}: ${nameOf(sideIn(w))}`, frame: rectOf,
+    // Asked before anything is marked or outlined: what is at a place on the screen, whose box is outlined when it has a name.
+    ask: async (w, [x, y]) => { const s = sideIn(w), f = s.frame, r = f?.getBoundingClientRect(), k = r && f.offsetWidth / r.width; return w.heard = (f && await liveAt(f, (x - r.left) * k, (y - r.top) * k)) || null },
+    on: w => { const s = sideIn(w), h = w.heard; w.heard = null
+      // Its picture shows what was marked only when the app was still on the page that it began at, or when that is not known.
+      return { live: { side: nameOf(s), ...(h && { route: h.route.slice(0, 300), label: h.label || undefined, from: h.label ? h.from : undefined }) }, img: h && h.route !== s.began ? undefined : fileOf(s) } },
+    fits: (w, on) => !!on.live && nameOf(sideIn(w)) === on.live.side,
+    // Where the mark is now: along with the thing that it is on. Undefined when that is not in sight.
+    now: (w, on) => { const s = sideIn(w); if (!on.box || !on.live.route) return on.box; if (!follows(s)) return undefined; if (!on.live.label) return s.dataset.route === on.live.route ? on.box : undefined; const p = places.get(on); return p ? [on.box[0] + p[0] - on.live.from[0], on.box[1] + p[1] - on.live.from[1], on.box[2], on.box[3]] : undefined },
+    tip: (w, on) => { const r = rectOf(w), b = onLive.now(w, on), p = b && partOf(r, b); return p ? { x: p.r, y: p.t } : corner(r) },
+    lost: (w, on) => on.box && !onLive.now(w, on) ? `On ${on.live.label ? `“${on.live.label}”, ` : 'something '}at ${on.live.route} in the app` : '' }
+// The apps are told what to look for when the comments change, and when an app has begun.
+function watchLives() { for (const s of lives) watch(s, Object.fromEntries(mine().filter(k => { const { on } = notes.get(k); return on.live?.label && spotOf(k).el === $('.live-window', s) }).map(k => [k, notes.get(k).on.live]))) }
+for (const s of lives) {
+  s.addEventListener('places', () => { for (const [k, p] of Object.entries(s.places)) if (notes.has(k)) places.set(notes.get(k).on, p); if (reading && !writing) say(reading.l, reading.key, reading.stuck); placeNotes() })
+  new MutationObserver(() => { watchLives(); placeNotes() }).observe(s, { attributeFilter: ['data-state', 'data-route'] })
+}
+const boxNow = (s, on) => s.kind?.now ? s.kind.now(s.el, on) : on.box
+const noteKinds = [onLive, onPicture, onDetail,
   { is: '.issue[data-about]', on: e => ({ issue: e.dataset.about }), fits: (e, on) => e.dataset.about === on.issue, says: e => wordsIn($('b', e)), frame: rectOf, tip: e => beside($('b', e)) },
   { is: '[data-part]>:is(h2,p)', on: e => e.matches('p') ? { detail: wordsIn(e) } : {}, fits: (e, on) => on.draw === undefined && !on.picture && !on.live && (e.matches('p') ? wordsIn(e) === on.detail : !on.detail), says: e => wordsIn(e), frame: e => grown(wordBox(e), 6, 3), tip: beside },
   { is: '[data-part]>.draw', on: () => ({}), fits: (e, on) => on.draw === drawOf(e) && !on.detail && !on.picture && !on.live, says: () => 'The whole drawing', frame: e => grown(rectOf(e), 3), tip: e => corner(rectOf(e)) },
@@ -105,7 +125,7 @@ function drawNotes() {
     for (const key of keys) { const b = pin(l, key), done = !waits(key); b.classList.toggle('done', done); b.setAttribute('aria-label', `Comment: ${notes.get(key).text}${done ? ` Answer: ${replies[key].text}` : ''}`) }
   }
   if (reading) every.includes(reading.key) ? say(reading.l, reading.key, reading.stuck) : hush()
-  placeNotes(); tellNotes()
+  watchLives(); placeNotes(); tellNotes()
 }
 // They follow what glides: the pictures when they are compared another way, and whatever a press opens.
 let until = 0; function trail() { const going = until > performance.now(); until = performance.now() + 550; if (!going) (function step() { placeNotes(); if (until > performance.now()) requestAnimationFrame(step) })() }
@@ -120,17 +140,17 @@ let reading = null, leaving, quiet = false
 const leave = () => { clearTimeout(leaving); leaving = setTimeout(() => { if (reading && !reading.stuck) hush() }, 220) }
 function say(l, key, stuck) {
   clearTimeout(leaving); const c = notes.get(key), s = spotOf(key), a = waits(key) ? null : replies[key], b = pin(l, key), same = reading?.key === key && reading.l === l; reading = { l, key, stuck }
-  $('.text', saying).textContent = c.text; $('.lost', saying).textContent = s.lost || ''; $('.lost', saying).hidden = !s.lost; $('[role=alert]', saying).textContent = ''
+  $('.text', saying).textContent = c.text; const lost = s.lost || s.kind?.lost?.(s.el, c.on) || '', box = boxNow(s, c.on); $('.lost', saying).textContent = lost; $('.lost', saying).hidden = !lost; $('[role=alert]', saying).textContent = ''
   $('.reply', saying).hidden = !a; if (a) { const turn = $(`[data-turn="${CSS.escape(a.turn)}"]`, view)?.dataset.name; $('.reply span', saying).textContent = turn ? `Answered in “${turn}”` : 'Answered'; $('.reply>p', saying).textContent = a.text }
   $('.do', saying).hidden = !!a || !keepNote; saying.classList.toggle('done', !!a)
   if (!same) b.after(saying); saying.hidden = false; b.setAttribute('aria-expanded', true)
   // Beside the mark and what it is on. Beside a thing as large as the screen there is no room.
-  const area = s.kind && areaOf(s, l, c.on.box), r = area?.(); lay(saying, l, r && r.b - r.t < innerHeight * .4 ? joined([r, rectOf(b)]) : rectOf(b)); if (!writing && !drawing) area ? outline(l, area, isSpot(c.on.box) + (a ? ' done' : '')) : outline()
+  const area = s.kind && areaOf(s, l, box), r = area?.(); lay(saying, l, r && r.b - r.t < innerHeight * .4 ? joined([r, rectOf(b)]) : rectOf(b)); if (!writing && !drawing) area ? outline(l, area, isSpot(box) + (a ? ' done' : '')) : outline()
 }
 function hush() { if (!reading) return; const b = pinned.get(reading.l).get(reading.key), had = saying.contains(document.activeElement); reading = null; saying.hidden = true; b?.removeAttribute('aria-expanded'); if (!writing) outline(); if (had && b) { quiet = true; b.focus(); quiet = false } }
 saying.onpointerenter = () => clearTimeout(leaving); saying.onpointerleave = e => { if (e.pointerType === 'mouse') leave() }
 addEventListener('focusin', e => { if (reading?.stuck && !saying.contains(e.target) && !e.target.matches('.pin,.count')) hush() })
-$('[data-change]', saying).onclick = () => { const { l, key } = reading, c = notes.get(key), s = spotOf(key), area = s.kind ? areaOf(s, l, c.on.box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(c.on.box)) }
+$('[data-change]', saying).onclick = () => { const { l, key } = reading, c = notes.get(key), s = spotOf(key), box = boxNow(s, c.on), area = s.kind ? areaOf(s, l, box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(box)) }
 $('[data-undo]', saying).onclick = () => { const { key } = reading; saveNote(key, null, notes.get(key).on).then(hush, () => { if (reading) $('[role=alert]', saying).textContent = 'Not saved. Try again.' }) }
 
 // ---- The field to write in
@@ -155,8 +175,20 @@ addEventListener('pointerdown', e => { if (e.target.closest?.('.notes')) return;
 let press = null, drawing = false, picked = null
 const letters = 'abcdefghjkmnpqrstuvwxyz23456789', newKey = () => { let k; do k = `${view.id}.${[...crypto.getRandomValues(new Uint8Array(4))].map(n => letters[n % letters.length]).join('')}`; while (notes.has(k)); return k }
 function begin(l, target, box) { picked = target; writeAt(l, areaOf(target, l, box), { key: newKey(), on: onOf(target, box) }, isSpot(box)) }
+// The app is asked what is there first. With a name, a click marks all of that thing.
+async function askFirst(l, target, box, at) {
+  if (target.kind.ask && at) { const h = await target.kind.ask(target.el, at); if (!marking() || writing) return; if (h?.label && box && !box[2] && !box[3]) box = h.box }
+  begin(l, target, box)
+}
+// What the pointer is on in the app is outlined. One question at a time, and then the last place.
+let asking = false, wants = null
+async function askAbout(l, t, at) {
+  wants = at; if (asking) return; asking = true
+  while (wants) { const p = wants; wants = null; const h = await t.kind.ask(t.el, p); if (marking() && !press && !writing && picked?.el === t.el) outline(l, areaOf(t, l, h?.label ? h.box : undefined)) }
+  asking = false
+}
 function setMarking(on) {
-  root.classList.toggle('marking', on); press = picked = null; drawing = false; told.textContent = ''; if (!writing) outline(); hush(); tellNotes()
+  root.classList.toggle('marking', on); for (const s of lives) use(s, false); press = picked = null; drawing = false; told.textContent = ''; if (!writing) outline(); hush(); tellNotes()
 }
 for (const b of $$('[data-mark]')) b.onclick = () => setMarking(!marking())
 // The box between two places on a picture, in % of it. What is beyond its edge is cut off.
@@ -173,14 +205,14 @@ function markOn(surface, l) {
     if (press?.id === e.pointerId && press.target?.kind.box) {
       if (!drawing && Math.hypot(e.clientX - press.from[0], e.clientY - press.from[1]) > 5) { drawing = true; surface.setPointerCapture(e.pointerId) }
       if (drawing) { const b = box(e), { target } = press; outline(l, areaOf(target, l, b), 'drawn') }
-    } else if (!press && !writing && e.pointerType === 'mouse') { const t = targetAt(e.target, l); if (t?.el !== picked?.el || aim.hidden) { picked = t; t ? outline(l, areaOf(t, l)) : outline() } }
+    } else if (!press && !writing && e.pointerType === 'mouse') { const t = targetAt(e.target, l); if (t?.el !== picked?.el || aim.hidden) { picked = t; t ? outline(l, areaOf(t, l)) : outline() } if (t?.kind.ask) askAbout(l, t, [e.clientX, e.clientY]) }
   })
-  on('pointerup', e => { quietly(e); const p = press; if (p?.id !== e.pointerId) return; const b = drawing && box(e); press = null; if (drawing) begin(l, p.target, b) })
+  on('pointerup', e => { quietly(e); const p = press; if (p?.id !== e.pointerId) return; const b = drawing && box(e); press = null; if (drawing) askFirst(l, p.target, b, [(p.from[0] + e.clientX) / 2, (p.from[1] + e.clientY) / 2]) })
   on('pointercancel', () => { press = null; if (drawing) { drawing = false; outline() } })
   on('click', e => {
     e.preventDefault(); e.stopImmediatePropagation(); if (drawing && e.detail) { drawing = false; return }
     if (writing) return field.focus()
-    const t = targetAt(e.target, l); if (t) begin(l, t, t.kind.box && e.detail ? boxOf(t.kind.frame(t.el, l), [e.clientX, e.clientY]) : undefined)
+    const t = targetAt(e.target, l), at = e.detail ? [e.clientX, e.clientY] : null; if (t) askFirst(l, t, t.kind.box && at ? boxOf(t.kind.frame(t.el, l), at) : undefined, at)
   })
   // No text is selected, no picture is dragged away, and the field keeps the keyboard.
   for (const type of ['mousedown', 'dragstart']) on(type, e => e.preventDefault())
@@ -198,7 +230,7 @@ addEventListener('keydown', e => {
   if (!marking() || writing || full.open || e.metaKey || e.ctrlKey || e.altKey || !document.activeElement.matches('body,[data-mark],main *')) return
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
   if (step) {
-    e.preventDefault(); const all = $$(noteKinds.map(k => k.is).join(), $('main', view)).filter(inSight), n = all.indexOf(picked?.el), el = all[n < 0 ? (step > 0 ? 0 : all.length - 1) : clamp(n + step, 0, all.length - 1)]; if (!el) return
+    e.preventDefault(); const all = [...new Set($$(noteKinds.map(k => k.is).join(), $('main', view)).filter(inSight).map(e => targetAt(e).el))], n = all.indexOf(picked?.el), el = all[n < 0 ? (step > 0 ? 0 : all.length - 1) : clamp(n + step, 0, all.length - 1)]; if (!el) return
     picked = { ...targetAt(el), keys: true }; outline(onPage, areaOf(picked, onPage)); told.textContent = picked.kind.says(el); el.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); trail()
   } else if (e.key === 'Enter' && picked?.keys) { e.preventDefault(); e.stopPropagation(); begin(onPage, picked) }
 }, true)

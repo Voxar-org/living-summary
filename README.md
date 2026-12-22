@@ -28,7 +28,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
-- How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
+- How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, and Alt divides it at the pointer, with before to the left. In the difference picture both show the old one. When the key is let go, all is as it was.
 - A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out.
 - A title and the line above a pair say what happened, never only how it is, which would leave the reader to work out the change: "Home depot removed from the user page", not "The user page has no home depot".
 - What changed has the same three colours wherever it is marked: green is new, red is gone, and blue is the same thing, different. A change says which it is (`new`, `gone` or `changed`), in words too, and nothing else is a change.
@@ -51,6 +51,8 @@ A comment stays as a speech bubble where it was made, and shows its text, and th
 
 A place on a picture belongs to that picture. When the picture is replaced, or what was marked is gone, the comment is shown at the title of its part, else at the top of the page, and says where it was.
 
+A live view is marked in the same way, and nothing in the app is pressed by it. In a copied app the thing that is pointed at is outlined, and the comment keeps its name and its page. So the mark goes along when the app scrolls, and is found again when the app starts over or a later build has it. While it is out of sight, or the app is on another page, the mark waits at the corner of the app and says where it belongs. In an app at an address or in an artifact only the place in the window is known.
+
 An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment, and then offers "Send to the agent". Otherwise the page says that comments are saved and read in the next turn.
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
@@ -58,6 +60,31 @@ The reader's comments and the agent's answers are kept in separate files, so nei
 ## The picture for the chat
 
 It is looked at where it stands, so it is never taller than one screen: the first change is shown whole, as many of the next as there is room for, and each of the others is a line. The page itself has all of it.
+
+## Live views
+
+A summary can show the app itself, to be used where it stands: the whole app, a page of it, a component, or a component from the design system. Each is a web page, so all work the same way.
+
+- **From a folder of static files,** such as a web build or a component gallery's build. It is copied into the summary, so it works for as long as the summary does, with nothing else running, and shows the app as it was in that turn. The same content is kept once, and a copy that nothing shows any longer is removed. A folder may be at most 100 MB. One with `.git` or `.env` files is refused, since it is a project and not a build.
+- **From an address on this computer,** such as a development server. Checked when it is added: it must answer, and may not forbid being shown in a frame.
+
+Each is photographed when it is added, in light and dark, and one that draws nothing is refused. The picture stands in the app's place until the app has drawn, and stays where it cannot run: when the address does not answer, when the page is opened as a file, and in the picture for the chat.
+
+What the page does:
+
+- The app starts when it comes near the screen, not before. Nothing moves, and an app that asks for the focus or scrolls as it starts does not get the page's.
+- Whoever scrolls down the page goes past the app. The wheel goes to the app when the pointer has moved in it, and the app has a thick edge while it does. Outside it the wheel is the page’s again. On touch the app is tapped first, and a tap beside it ends that.
+- The app has the size that it is made for, and is shown smaller where the window is smaller, so that all of it is seen.
+- Before and now are beside each other, or one at a time with a switch where there is no room.
+- "Start over" begins at the first page again, and clears what a copied app has kept in the browser. An app at an address only loads again.
+
+Each copied folder has an origin of its own, `http://<name>.localhost` at the summary's port, so an app cannot reach the summary or choose for the reader, and builds whose addresses begin with `/` work. An address without a file gives the start page, as single-page apps need. A browser that does not know names ending in `.localhost` shows the picture.
+
+**Signing in to an app at an address.** A browser keeps what a framed app stores apart from its own tab when the two pages have different host names. The summary is at `127.0.0.1`, so an app at `localhost` does not know of a sign-in made in its own tab, and one signs in again in the frame. To use the one that is there, open the summary with the app's host name: `http://localhost:8198/`.
+
+**What a copied app tells the page.** A small script in each of its pages answers what is at a place (a short name and its box) and says when the address changes and where what was marked is now, for comments on a place in the app. It answers only the page around it. The values of fields are never sent, nor what comes after `?` in an address.
+
+**In an artifact** no folder or address can be reached. With the link of an artifact that is the same app, that one is shown there, for those who may open it, and else the picture. The page must be published with a runtime contract for it, and the last 44 px of the app's place are the artifact's own footer.
 
 ## Issues, and the block before a pull request
 

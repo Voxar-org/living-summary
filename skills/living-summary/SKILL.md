@@ -35,6 +35,22 @@ The page never replaces your answer in the chat.
 
 `living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
 
+## A live view
+
+When a change touches a screen, also let the reader use it: a `live` drawing in the same part, after the pair and never instead of it.
+
+```json
+{ "type": "live", "what": "Photo row added", "page": "on the bill", "shows": "app", "now": { "folder": "dist", "path": "/bill" }, "size": [390, 844] }
+```
+
+- **The first of these that can be made:** the whole app (`app`), a page of it (`page`), a component (`component`), a component from the design system (`design`).
+- **Prefer a folder:** the project's own web build with made-up data, or its component gallery's build. It is copied and goes on working. An `address` on this computer works only while its server runs.
+- **Before and now** when both can be built: `before` is given in the same way. Build it before you change anything.
+- **Only made-up data.** A copied build is kept and can be shared, so it never has secrets, keys or real people's data in it. Look in the build's settings before you add it.
+- It is photographed for you. `add` says so when it draws nothing: then the path is wrong, or it needs a server.
+- **None can be made?** Say so in the part's text, in a few words, and keep the pair.
+- In an artifact it is only a picture, unless `"artifact"` is the link of an artifact that is the same app.
+
 ## What makes it good
 
 - **Obvious at first glance.** Assume that the reader's memory is full. Nobody should have to look back and forth, or look for the change.
@@ -52,7 +68,7 @@ The page never replaces your answer in the chat.
 
 ## The reader comments
 
-The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it.
+The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it. One in a live view names the thing, its page in the app and whether it is before or now; its picture, if there is one, shows the app as it began.
 
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.

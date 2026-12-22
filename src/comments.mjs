@@ -8,8 +8,8 @@ import { key } from './issues.mjs'
 import { magick, sizeOf } from './pictures.mjs'
 
 const word = (v, most = 300) => typeof v === 'string' && v.length > 0 && v.length <= most, count = v => Number.isInteger(v) && v >= 0 && v < 1000
-// What was marked. Every key may be left out: part, issue (their ids), draw (which drawing of the part), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
-const known = { part: word, issue: word, detail: word, side: word, picture: word, draw: count, nth: count, img: v => word(v) && /^\w[\w.-]*$/.test(v), box: v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) }
+// What was marked. Every key may be left out: part, issue (their ids), draw (which drawing of the part), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
+const known = { part: word, issue: word, detail: word, side: word, picture: word, draw: count, nth: count, live: v => !!v && typeof v === 'object' && [v.side, v.route, v.label].every(x => x === undefined || word(x)), img: v => word(v) && /^\w[\w.-]*$/.test(v), box: v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) }
 const place = on => !!on && typeof on === 'object' && !Array.isArray(on) && JSON.stringify(on).length <= 4000 && Object.entries(known).every(([k, fits]) => on[k] === undefined || fits(on[k]))
 export const valid = (k, c) => key.test(k) && timed(c?.at) && place(c.on) && (c.text === null || (word(c.text, 2000) && !!c.text.trim()))
 
@@ -29,7 +29,8 @@ export const state = (s, dir) => ({ comments: read(dir), answers: s ? s.answers 
 // Where it is, in words an agent can go by.
 export function where(on, s) {
   const issue = on.issue && s.issues?.find(i => i.id === on.issue), p = s.parts.find(x => x.id === on.part), d = p?.draw?.[on.draw]
-  const inside = [on.detail && `“${on.detail}”`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page].filter(Boolean).join(', ')
+  const live = on.live && [on.live.label && `“${on.live.label}”`, `${on.live.route ? `at ${on.live.route} ` : ''}in the live app`, on.live.side, d?.page, !on.img && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top`]
+  const inside = (live || [on.detail && `“${on.detail}”`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page]).filter(Boolean).join(', ')
   return (issue ? `The issue “${issue.title}”` : p ? p.title : on.part || on.issue ? `${on.part || on.issue}, which is gone` : 'The page') + (inside ? `: ${inside}` : '')
 }
 // The picture with the mark on it, and enough around it to know the place. Its colour is the one the page gives a comment that waits.
@@ -44,7 +45,7 @@ function picture({ id, on }, dir) {
     // A tall picture keeps its width, since it is a phone's.
     const side = h > w ? w : w * .2, above = Math.min(w, h) * .35, l = Math.max(0, x - side), t = Math.max(0, y - above); shot.push('-crop', `${Math.round(Math.min(w, x + bw + side) - l)}x${Math.round(Math.min(h, y + bh + above) - t)}+${Math.round(l)}+${Math.round(t)}`, '+repage')
   }
-  magick(from, '-fill', 'none', ...drawn, ...shot, '-resize', '1000x1000>', to); return to
+  magick(from, '-fill', 'none', ...drawn, ...shot, '-resize', '1000x1000>', to); return on.live ? `On its picture, as the app began: ${to}` : to
 }
 // A few lines for each: what an agent reads costs.
 export const line = (c, s, dir) => {

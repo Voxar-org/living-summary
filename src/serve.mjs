@@ -8,7 +8,9 @@ import * as comments from './comments.mjs'
 import { home, readJson, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
 import { esc } from './html.mjs'
-const types = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' }
+import { answer } from './live.mjs'
+import { typeOf } from './types.mjs'
+const html = typeOf('x.html'), json = typeOf('x.json')
 // Another website that is open in the same browser reaches this address too. It cannot give our name as both the host and the origin.
 const ours = q => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(q.headers.host || '') && (!q.headers.origin || q.headers.origin === 'http://' + q.headers.host) && q.headers['content-type'] === 'application/json'
 // The most a request may hold, by the file it is for.
@@ -29,25 +31,27 @@ export function serve(folder) {
         if (name === 'sent.json') send(dir)
         else if (name === 'comments.json') { if (!c || !comments.valid(c.id, c)) return no(r, 400, 'Not a comment'); comments.save(dir, [[c.id, c]]) }
         else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
-        end(r, 200, types['.json'], '{}')
+        end(r, 200, json, '{}')
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
   }
   const front = () => { const l = fs.readdirSync(root).filter(d => fs.existsSync(path.join(root, d, 'summary.json'))).map(d => summary(path.join(root, d))).sort((a, b) => a.at < b.at ? 1 : -1); return `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Summaries</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px}a{display:block;padding:12px 0;color:inherit}</style><h1>Summaries</h1>${l.map(s => `<a href="/${esc(s.id)}/">${esc(s.title)}</a>`).join('') || '<p>None yet.</p>'}</html>` }
   return http.createServer((q, r) => {
+    if (answer(q, r, root)) return
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
     const f = path.join(root, at), dir = path.dirname(f), name = path.basename(f)
-    if (!f.startsWith(root)) return no(r, 404, 'Not found')
+    // A copied app is only at its own origin, never at this one, where it could choose for the reader.
+    if (!f.startsWith(root) || /^\/[^/]+\/live(\/|$)/i.test(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
-      if (at === '/drawings/') return end(r, 200, types['.html'], page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
+      if (at === '/drawings/') return end(r, 200, html, page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
       if ((Object.hasOwn(most, name) || name === 'listen') && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) {
         if (name === 'listen') return ours(q) ? listen(q, r, dir) : no(r, 403, 'Not from the command')
         if (q.method === 'PUT') return put(q, r, dir, name)
-        return end(r, 200, types['.json'], JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
+        return end(r, 200, json, JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
       }
-      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, types['.html'], page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, types['.html'], front()) : no(r, 404, 'Not found') }
+      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
-    const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, types[path.extname(file)] || 'application/octet-stream', d))
+    const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, typeOf(file), d))
   })
 }
