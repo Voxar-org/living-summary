@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { asAdded, since } from './turns.mjs'
 export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
 export const dirOf = s => path.join(home(), s.id)
-const git = (cwd, ...args) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }
+export const ask = (cwd, args, input) => { try { return execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }, git = (cwd, ...args) => ask(cwd, args)
 // The repository is the same one in all its worktrees. Outside a repository the folder counts.
 export const place = cwd => ({ repo: git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir') || cwd, branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null })
 

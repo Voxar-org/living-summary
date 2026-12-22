@@ -56,6 +56,14 @@ An agent reads the comments first in every turn. It can also listen in the backg
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
+## A summary made afterwards
+
+When none was kept, or it was begun late, the agent can make it from the transcript that Claude Code keeps of each session. The command reads it and tells, in a few lines, what was asked in each turn and what was changed, committed, tested and photographed. The agent checks that against the code and git, and fills in the rest. Where something cannot be known, such as how a screen looked before a change, the command says so and does not guess.
+
+A turn begins with what a person wrote, and the first one also when another agent or the program began the session. A word to go on, such as "yes", belongs to the turn it goes on with, and what subagents did to the turn that sent them. A change is counted when a tool was seen to make it, or when it is in a commit that was made in that turn. Of a file that was both, the commit tells the lines. What git only moved, such as a merge, and what it ignores, is not counted.
+
+A transcript is private. The command reads it on this computer and sends nothing of it anywhere. What it prints is read by the agent that ran it, as the session itself was. The pictures the agent asks for are written to the folder `past` beside the summaries, which the local server never shows, and can be deleted at any time.
+
 ## The picture for the chat
 
 It is looked at where it stands, so it is never taller than one screen: the first change is shown whole, as many of the next as there is room for, and each of the others is a line. The page itself has all of it.

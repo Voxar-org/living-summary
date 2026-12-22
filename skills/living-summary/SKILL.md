@@ -31,7 +31,7 @@ The page never replaces your answer in the chat.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
-- It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too. `living-summary turn "<name>" --at "2026-01-31 14:05"` puts in a turn that happened then, or gives one that is there its time.
+- It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 `living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
@@ -72,6 +72,19 @@ Each issue has three buttons on the page. There is no choice until the reader ma
 | Don't fix | Leave it |
 
 **Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
+
+## When a summary was not kept from the start
+
+Do this when you are asked to, or when you notice that the task has earlier turns that are not in its summary. The command reads the session's transcript, and tells what can be told without judgement. You check it and fill in the rest.
+
+1. **The outline.** `living-summary past this` for your own session, or `living-summary sessions [words]` to find another and `living-summary past <session>`. It gives each turn's time and words, its files, commits, pictures and tests, and ends with what is missing.
+2. **One turn at a time.** `living-summary past <session> <turn>` gives all that was asked, and writes its pictures as files: open them, and find the ones that show the same screen before and after. `<from>-<to>` takes several turns as one, for what was asked in more than one message, and a path at the end gives that file's diff. Never read the transcript itself. A long one can be shared among subagents: one turn or a few each, that return only the parts' JSON.
+3. **Name each turn that changed something** after what it did, and put it in at its time: `living-summary start "<title>" --turn "<name>" --at "<time>"` for the first, then `living-summary turn "<name>" --at "<time>"`, and `living-summary add part.json --turn <turn>` for its parts.
+4. **Check every claim** against `git log`, `git show` and the code as it is now, before you write it. What an agent said in a transcript is not proof, and neither is a commit's message. What was changed back later is not in the summary.
+5. **Fill what is missing.** A new "now": run the app and photograph it. A "before": check out the commit before the change in a worktree of its own, never in the reader's folder, if it can still be built. Pictures from a transcript may be scaled, and have another clock or a notice in them, which is marked as a change: then take both anew. When there can be no picture, make a drawing, or say it in words.
+6. **Say what cannot be shown or was not checked.** Never guess it.
+
+If there is a summary that was begun late, go on with it: put the earlier turns in, and give the ones that have the wrong time their own with `living-summary turn "<its name>" --at "<time>"`. Never make it again: what the reader chose and wrote is in it.
 
 ## Data
 

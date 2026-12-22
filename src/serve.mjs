@@ -37,7 +37,8 @@ export function serve(folder) {
   return http.createServer((q, r) => {
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
     const f = path.join(root, at), dir = path.dirname(f), name = path.basename(f)
-    if (!f.startsWith(root)) return no(r, 404, 'Not found')
+    // The pictures from sessions are for the agent alone.
+    if (!f.startsWith(root) || at.split('/')[1].toLowerCase() === 'past') return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
       if (at === '/drawings/') return end(r, 200, types['.html'], page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
