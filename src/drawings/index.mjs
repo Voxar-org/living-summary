@@ -5,6 +5,10 @@ export const drawings = Object.fromEntries(await Promise.all(files.map(async f =
 export const draw = d => {
   const kind = drawings[d.type]
   if (!kind) throw new Error(`No drawing "${d.type}". There are: ${Object.keys(drawings).join(', ')}`)
-  return kind.html(d)
+  try { return kind.html(d) } catch (e) {
+    if (!(e instanceof TypeError)) throw e
+    const lacks = Object.keys(kind.example).filter(k => d[k] === undefined && !['diff', 'share', 'circles'].includes(k))
+    throw new Error(`The data does not fit the drawing "${d.type}"${lacks.length ? `, which also has: ${lacks.join(', ')}` : ` (${e.message})`}`)
+  }
 }
 export const css = Object.values(drawings).map(d => d.css || '').join('\n')

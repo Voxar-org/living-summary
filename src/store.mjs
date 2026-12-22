@@ -1,0 +1,30 @@
+// Where summaries are kept: a folder for each task, outside every repository, so that nothing of them is committed by mistake.
+// <home>/<id>/summary.json, img/, choices.json (what the reader chose) and seen.json (what the reader has seen). <home>/data/ has what is known of each project's data.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
+export const dirOf = s => path.join(home(), s.id)
+const git = (cwd, ...args) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }
+// The repository is the same one in all its worktrees. Outside a repository the folder counts.
+export const place = cwd => ({ repo: git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir') || cwd, branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null })
+
+export const readJson = (file, none) => { if (!fs.existsSync(file)) return none; try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { throw new Error(`${file} cannot be read: ${e.message}`) } }
+// Written beside and moved, so that a reader never gets half a file.
+export function writeJson(file, data) { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}`; fs.writeFileSync(part, JSON.stringify(data, null, 1) + '\n'); fs.renameSync(part, file) }
+
+export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(f => readJson(f)).sort((a, b) => a.at < b.at ? 1 : -1)
+// The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.
+export const here = ({ repo, branch }) => all().filter(s => s.repo === repo && s.branches.includes(branch))
+export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(dirOf(s), 'summary.json'), s); return s }
+
+export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }
+
+// seen: { turn, before } for each summary. What was new stays marked as new until something newer comes, also when the page is opened again.
+const seenFile = s => path.join(dirOf(s), 'seen.json')
+export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === s.turns.at(-1)?.id ? o.before : o.turn) || undefined }
+export function see(s, turn) { const all = readJson(seenFile(s), {}); if (!s.turns.some(t => t.id === turn)) throw new Error(`There is no turn "${turn}"`); if (all[s.id]?.turn !== turn) writeJson(seenFile(s), { ...all, [s.id]: { turn, before: all[s.id]?.turn ?? null } }) }
+
+export const dataFile = repo => path.join(home(), 'data', createHash('sha256').update(repo).digest('hex').slice(0, 16) + '.json')

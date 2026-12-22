@@ -1,6 +1,6 @@
 // The issues found and left, and what the reader chose for each. The page, the server and the check before a pull request use it.
-import fs from 'node:fs'
 import path from 'node:path'
+import { readJson, writeJson } from './store.mjs'
 import { esc, by, mark, shape } from './html.mjs'
 export const choices = {
   next: { name: 'Fix next turn', says: 'A pull request waits until it is fixed' },
@@ -13,20 +13,19 @@ const keyOf = (s, i) => `${s.id}.${i.id}`
 export const valid = (k, c) => key.test(k) && (c?.choice === null || (typeof c?.choice === 'string' && Object.hasOwn(choices, c.choice))) && typeof c.at === 'string' && !isNaN(Date.parse(c.at)) && new Date(c.at).toISOString() === c.at
 
 const file = dir => path.join(dir, 'choices.json')
-export const read = dir => fs.existsSync(file(dir)) ? JSON.parse(fs.readFileSync(file(dir), 'utf8')) : {}
-// Saves a list of [key, choice]. The latest choice counts. Written beside and moved, so that a reader never gets half a file.
+export const read = dir => readJson(file(dir), {})
+// Saves a list of [key, choice]. The latest choice counts. said: the words of a reader who chose in the chat.
 export function save(dir, list) {
   const all = read(dir)
-  for (const [k, { choice, at }] of list) {
+  for (const [k, { choice, at, said }] of list) {
     if (!valid(k, { choice, at })) throw new Error(`"${k}" is not a choice for an issue: ${JSON.stringify({ choice, at })}`)
-    if (!all[k] || all[k].at < at) all[k] = { choice, at }
+    if (!all[k] || all[k].at < at) all[k] = { choice, at, ...(said && { said }) }
   }
-  fs.writeFileSync(file(dir) + '.new', JSON.stringify(all, null, 2) + '\n'); fs.renameSync(file(dir) + '.new', file(dir)); return all
+  writeJson(file(dir), all); return all
 }
 // What a pull request waits for in one summary (decide, next), and what to remind the reader of after it (later).
 export function sorted(s, chosen) {
-  if (!Array.isArray(s.issues)) throw new Error(`"${s.title}" says nothing about issues. Write issues: [] when there are none.`)
-  const by = c => s.issues.filter(i => !i.fixed && (chosen[keyOf(s, i)]?.choice ?? null) === c)
+  const by = c => (s.issues || []).filter(i => !i.fixed && (chosen[keyOf(s, i)]?.choice ?? null) === c)
   return { decide: by(null), next: by('next'), later: by('later') }
 }
 

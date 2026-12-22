@@ -24,16 +24,21 @@ function summary(s, choices) {
   const seen = s.turns.findIndex(t => t.id === s.seen) + 1
   const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
   const turns = s.turns.map(button), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
-  return `<article class="view" id="${esc(s.id)}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
+  return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
 <div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns.slice(seen))}${group('old', 'Earlier', turns.slice(0, seen))}</nav><main>${s.parts.map(p => part(p, s)).join('\n')}${issues(s, choices)}</main></div></article>`
 }
 const gallery = () => `<article class="view" id="drawings"><header class="task"><details><summary><h1>Which drawing to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/drawings. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
 <div class="body"><main>${Object.values(drawings).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
 
+// What is new to the reader, for a picture in the chat: no list of turns, and nothing to press.
+function still(s, choices) {
+  const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = (s.issues || []).filter(i => isNew(i) || (!i.fixed && !choices[`${s.id}.${i.id}`]?.choice))
+  return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${s.parts.filter(isNew).map(p => part(p, s)).join('\n')}${issues({ ...s, issues: left }, choices)}</main></div></article>`
+}
 // summaries: one for each task. choices: what the reader chose for the issues. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.
-export function page({ summaries, drawings: all = false, replay = false, title = summaries[0].title, about = '', choices = {} }) {
-  const views = [...summaries.map(s => [s.id, s.short || s.title, summary(s, choices)]), ...(all ? [['drawings', 'All drawings', gallery()]] : [])]
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>${about ? `<meta name="claude:search" content="${esc(about)}">` : ''}
+export function page({ summaries, drawings: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, picture = false }) {
+  const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices)]), ...(all ? [['drawings', 'All drawings', gallery()]] : [])]
+  return `<!DOCTYPE html><html lang="en"${picture ? ' class="still"' : ''}><head><meta charset="utf-8"><title>${esc(title)}</title>${about ? `<meta name="claude:search" content="${esc(about)}">` : ''}
 <script>/* Before anything is drawn, so that nothing glides as the page opens. A page may not be allowed to keep anything. */try{document.documentElement.dataset.compare=localStorage.getItem('compare')||'side'}catch{}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap"><style>${file('page.css')}${css}${issuesCss}</style></head><body>
 ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<button type="button" data-go="${esc(id)}">${esc(name)}</button>`).join('')}${replay ? '<button type="button" data-replay>Replay the turns</button>' : ''}</div>` : ''}

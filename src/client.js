@@ -4,6 +4,8 @@ const NS = 'http://www.w3.org/2000/svg', make = (n, a) => { const e = document.c
 const shown = e => e.checkVisibility({ visibilityProperty: true })
 const still = matchMedia('(prefers-reduced-motion:reduce)')
 const wide = matchMedia('(min-width:641px)')
+// Whatever has to move, glides: the browser goes from the old page to the new one.
+const glide = f => !still.matches && document.startViewTransition ? document.startViewTransition(f).finished : Promise.resolve(f())
 // Between a phone and a page with room beside it, the turn list is a pill of dots.
 const slim = matchMedia('(min-width:641px) and (max-width:1239.98px)'), PILL = 42
 
@@ -76,10 +78,18 @@ for (const p of $$('.part[data-t]')) {
   p.onpointerleave = () => $$('.lit').forEach(b => b.classList.remove('lit'))
 }
 
+// The turns of each summary, the first one first.
+const order = new Map($$('.view').map(v => [v.id, $$('[data-turn]', v).map(b => b.dataset.turn).reverse()]))
+// Lists the turns that are new to the reader apart from the earlier ones.
+function group(v, fresh) {
+  for (const t of order.get(v.id)) $(`[data-list="${fresh.includes(t) ? 'new' : 'old'}"]`, v).prepend($(`[data-turn="${t}"]`, v).parentElement)
+  for (const g of $$('.group', v)) g.hidden = !$$('li', g.nextElementSibling).some(l => !l.hidden)
+}
+
 // ---- Issues: one click chooses, and is saved where the page is: by the local server, or in the artifact's database
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
 const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
-let keep
+let keep, tell
 function put(r, { choice, at }) {
   r.dataset.choice = choice || ''; r.dataset.at = at
   for (const b of $$('[data-choose]', r)) b.setAttribute('aria-pressed', b.dataset.choose === choice)
@@ -118,15 +128,32 @@ const good = a => { if (!a.ok) throw new Error('choices.json: ' + a.status); ret
 async function local() {
   const all = await good(await fetch('choices.json')).json()
   for (const [id, c] of Object.entries(all)) hear(id, c)
-  keep = async (id, c) => good(await fetch('choices.json', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...c }) })); can(true)
+  const put = async (file, what) => good(await fetch(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
+  keep = (id, c) => put('choices.json', { id, ...c }); tell = (id, turn) => put('seen.json', { id, turn }); can(true)
 }
 async function shared() {
   const db = await claude.use('db'); if (!db) throw new Error('This artifact has no database')
-  const all = db.collection('choices'); keep = (id, c) => all.doc(id).set(c)
+  const all = db.collection('choices'), seen = db.collection('seen'); keep = (id, c) => all.doc(id).set(c)
   all.onSnapshot(s => { for (const d of s.docs) hear(d.id, d.data()); if (!s.metadata.fromCache) can(true) }, e => { console.error(e); can(false) })
+  if ($('[data-replay]')) return
+  // The page was made before the reader looked, so what is new to them is known only here.
+  for (const v of $$('.view[data-seen]')) {
+    const list = order.get(v.id), got = await seen.doc(v.id).get(), was = got.exists ? got.data() : null; if (was && !list.includes(was.turn)) continue
+    if (was) glide(() => group(v, list.slice(list.indexOf(was.turn === list.at(-1) ? was.before : was.turn) + 1)))
+    v.before = was?.turn
+  }
+  tell = async (id, turn) => { const v = document.getElementById(id); if (v.before !== turn) await seen.doc(id).set({ turn, before: v.before ?? null, at: new Date().toISOString() }) }
 }
 $$('.view').forEach(tally)
-if (issues.length) (window.claude?.use ? shared() : local()).catch(e => { console.warn(e); can(false) })
+if (issues.length || !$('[data-replay]')) (window.claude?.use ? shared() : local()).catch(e => { console.warn(e); can(false) })
+// Seen is what has been on the screen for a few seconds.
+if (!$('[data-replay]')) {
+  const looked = new Map(), done = new Set(), clock = setInterval(() => {
+    if (done.size === $$('.view[data-seen]').length) return clearInterval(clock)
+    const id = view.id, last = order.get(id).at(-1); if (!tell || !last || done.has(id) || document.visibilityState !== 'visible') return
+    looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
+  }, 1000)
+}
 for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = $(`[data-issue][data-choice="${{ decide: '', next: 'next' }[t.dataset.now] ?? 'none'}"]`, v) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
 
 // ---- Several summaries on one page, and playing the turns
@@ -135,21 +162,18 @@ function go(id) {
   view = document.getElementById(id); on = new Set(); peek = null; upto = turns().length; label(); mark(); scrollTo(0, 0)
 }
 const names = () => Object.fromEntries($$('[data-turn]', view).map(b => [b.dataset.turn, b]))
-const order = new Map($$('.view').map(v => [v.id, $$('[data-turn]', v).map(b => b.dataset.turn).reverse()]))
 const turns = () => order.get(view.id)
 let upto
 const replay = $('[data-replay]')
 function label() { if (replay) { replay.hidden = !turns().length; replay.textContent = upto < turns().length ? `Next turn: ${names()[turns()[upto]].dataset.name}` : 'Replay the turns' } }
-// Whatever has to move, glides: the browser goes from the old page to the new one.
-const glide = f => !still.matches && document.startViewTransition ? document.startViewTransition(f).finished : Promise.resolve(f())
 if (replay) replay.onclick = () => {
   upto = upto < turns().length ? upto + 1 : 1
   const list = turns(), by = names(), now = list.slice(0, upto), last = list[upto - 1]
   $$('.part,.rail li', view).forEach((e, n) => { e.style.viewTransitionName = 'part-' + n })
   on = new Set(); peek = null; mark()
   glide(() => {
-    for (const t of list) { const li = by[t].parentElement; li.hidden = !now.includes(t); $(`[data-list="${t === last ? 'new' : 'old'}"]`, view).prepend(li) }
-    $('[data-group="new"]', view).hidden = false; $('[data-group="old"]', view).hidden = upto < 2
+    for (const t of list) by[t].parentElement.hidden = !now.includes(t)
+    group(view, [last])
     for (const p of $$('.part,.issue', view)) p.hidden = !now.some(t => has(p, t))
     const left = $('.tally', view); if (left) { left.hidden = $('.issues', view).hidden; tally(view) }
     label()

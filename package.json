@@ -2,6 +2,7 @@
   "name": "living-summary",
   "private": true,
   "type": "module",
+  "bin": { "living-summary": "bin/living-summary" },
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""

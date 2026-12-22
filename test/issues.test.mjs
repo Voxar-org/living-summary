@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { openBrowser } from './open.mjs'
@@ -21,29 +20,7 @@ const folder = (t, { issues = task.issues, choices } = {}) => {
   return dir
 }
 const saved = dir => fs.existsSync(path.join(dir, 'choices.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'choices.json'), 'utf8')) : {}
-const ready = (dir, ...more) => new Promise(r => execFile('node', [new URL('../src/ready.mjs', import.meta.url).pathname, dir, ...more], (e, out, err) => r({ code: e?.code ?? 0, out, err })))
 const both = (a, b) => ({ ...(a && { 'bikes.old-locks': { choice: a, at: early } }), ...(b && { 'bikes.large-photo': { choice: b, at: early } }) })
-
-// ---- The check before a pull request
-test('a pull request waits for an issue without a choice, and for one to fix next, by name', async t => {
-  const a = await ready(folder(t)); assert.equal(a.code, 1); assert.match(a.out, /To decide[\s\S]*Two old locks never answer[\s\S]*A large photo takes a minute/); assert.doesNotMatch(a.out, /billed twice/)
-  const b = await ready(folder(t, { choices: both('next', 'no') })); assert.equal(b.code, 1); assert.match(b.out, /To fix first[\s\S]*Two old locks/); assert.doesNotMatch(b.out, /To decide|large photo/)
-})
-test('a pull request may be opened when all issues are fixed, left or for later, and what is for later is a reminder', async t => {
-  const r = await ready(folder(t, { choices: both('later', 'no') })); assert.equal(r.code, 0, r.err); assert.match(r.out, /Remind[\s\S]*Two old locks/); assert.doesNotMatch(r.out, /large photo/)
-  assert.equal((await ready(folder(t, { issues: [] }))).code, 0)
-})
-test('a pull request waits when the summary says nothing about issues, or the choices cannot be read', async t => {
-  const none = await ready(folder(t, { issues: null })); assert.equal(none.code, 1); assert.match(none.out + none.err, /says nothing about issues/)
-  const dir = folder(t, { choices: both('later', 'no') }); fs.writeFileSync(path.join(dir, 'choices.json'), '{"bikes'); assert.notEqual((await ready(dir)).code, 0)
-  const odd = await ready(folder(t, { choices: both('later', 'no') }), 'cars'); assert.equal(odd.code, 1); assert.match(odd.out + odd.err, /no summary "cars"/)
-})
-test('choices made in an artifact are taken in, and the latest choice counts', async t => {
-  const dir = folder(t, { choices: both('later', 'no') }), file = path.join(dir, 'from.txt')
-  fs.writeFileSync(file, [{ id: 'bikes.old-locks', data: { choice: 'next', at: late } }, { id: 'bikes.large-photo', data: { choice: 'next', at: '2025-01-01T10:00:00.000Z' } }].map(x => JSON.stringify(x)).join('\n') + '\n')
-  const r = await ready(dir, '--from', file); assert.equal(r.code, 1); assert.match(r.out, /To fix first[\s\S]*Two old locks/)
-  assert.deepEqual(saved(dir), { 'bikes.old-locks': { choice: 'next', at: late }, 'bikes.large-photo': { choice: 'no', at: early } })
-})
 
 // ---- The page
 const rows = html => [...html.matchAll(/<li class="issue"[\s\S]*?<\/li>/g)].map(m => m[0])
@@ -129,6 +106,14 @@ test('in an artifact a choice is saved in its database, and one made elsewhere s
   await usable(p); await press(p, 'no'); await becomes(() => p.evaluate(() => window.saved['bikes.old-locks']?.choice), 'no')
   await p.evaluate(() => window.elsewhere('bikes.old-locks', { choice: 'next', at: '2099-01-01T00:00:00.000Z' })); assert.equal((await state(p)).row, 'next')
   await p.evaluate(() => window.elsewhere('bikes.old-locks', { choice: '<b>', at: '2099-01-02T00:00:00.000Z' })); assert.equal((await state(p)).row, 'next'); assert.deepEqual(p.errors, [])
+})
+test('in an artifact, what the reader has seen is remembered in its database, and what is newer is listed as new', async t => {
+  const p = await open(pathToFileURL(path.join(folder(t), 'index.html')).href, 1280, () => {
+    window.seen = { bikes: { turn: 'photo', before: null } }
+    window.claude = { use: async () => ({ collection: c => ({ onSnapshot: f => setTimeout(() => f({ docs: [], metadata: { fromCache: false } }), 20), doc: id => ({ get: async () => ({ exists: c === 'seen' && id in window.seen, data: () => window.seen[id] }), set: async d => { if (c === 'seen') window.seen[id] = d } }) }) }) }
+  })
+  const lists = () => p.$$eval('.rail ul', x => x.map(u => [...u.querySelectorAll('[data-turn]')].map(b => b.dataset.turn)))
+  await becomes(lists, [['phone'], ['photo', 'return']]); await wait(5000); const s = await p.evaluate(() => window.seen.bikes); assert.equal(s.turn, 'phone'); assert.equal(s.before, 'photo'); assert.deepEqual(await lists(), [['phone'], ['photo', 'return']]); assert.deepEqual(p.errors, [])
 })
 for (const w of [1280, 765, 390]) test('choosing moves nothing, and all of it fits, at ' + w, async t => {
   const { url } = await listen(t, folder(t)), p = await open(url, w); await usable(p)
