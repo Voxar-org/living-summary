@@ -47,6 +47,10 @@ test('a cost says whether it was counted, measured or estimated', () => {
   assert.match(words(draw(drawings.cost.example)), /Counted|Measured|Estimated/)
   assert.throws(() => draw({ type: 'cost', items: [{ what: 'Calls', unit: 'calls', before: 2, now: 1 }] }), /counted, measured or estimated/)
 })
+test('a decision shows before and now as two drawings, a rule that moved as one', () => {
+  const d = words(draw(drawings.decision.example)); assert.ok(d.indexOf('Before') < d.indexOf('Now'))
+  const m = words(draw(drawings.moved.example)); assert.ok(!m.includes('Before')); assert.match(m, /Receipt Own sum Uses it/)
+})
 test('one of something is not written as many', () => {
   const cost = (before, now) => words(draw({ type: 'cost', items: [{ what: 'X', unit: ['call', 'calls'], before, now, how: 'counted' }] }))
   assert.match(cost(4, 3), /1 call fewer/); assert.match(cost(4, 6), /2 calls more/)
@@ -58,8 +62,8 @@ test('every field in a relation drawing has its type', () => {
 })
 test('turns are named, not numbered, and split by what the reader has seen', () => {
   const html = page({ summaries: [task] }), rail = words(html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0])
-  assert.match(rail, /New since you looked On a phone.*Earlier Photo Return/)
-  assert.ok(!/\d/.test(rail))
+  assert.match(rail, /New since you looked On a phone 2 changes.*Earlier Photo 2 changes Return 3 changes/)
+  assert.ok(!/Return \d(?! change)/.test(rail))
   for (const h of html.match(/<h2[\s\S]*?<\/h2>/g)) assert.ok(!/\d/.test(words(h)), h)
 })
 test('a part says in words what kind it is', () => {

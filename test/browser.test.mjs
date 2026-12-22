@@ -30,7 +30,9 @@ const ringed = p => p.$$eval('[data-on]', x => x.length)
 const zoom = p => p.$eval('#full img', i => new DOMMatrix(getComputedStyle(i).transform).a)
 const at = p => p.$eval('#full img', i => { const m = new DOMMatrix(getComputedStyle(i).transform); return [m.e, m.f] })
 const wheel = (p, o) => p.evaluate(o => { const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 640, clientY: 430, ...o }); if (o.notch) Object.defineProperty(e, 'wheelDeltaY', { value: o.notch }); document.querySelector('#full .pan').dispatchEvent(e) }, o)
-const full = async (w, t) => { const p = await open(w, t); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200); await p.click('.pair .shot[data-cap="Now"]'); await wait(); return p }
+const full = async (w, t) => { const p = await open(w, t); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200); await p.click('.pair .shot[data-cap="Now"]'); await wait(400); return p }
+const choose = async (p, v) => { await p.select('.view:not([hidden]) .compare', v); await wait(500) }
+const places = p => p.$$eval('.view:not([hidden]) :is(.part,.part h2,.draw,.task,.rail button)', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.closest('.task,.rail') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
 
 for (const w of [1280, 765, 390]) test(`nothing is cut off or too small at ${w}`, async () => {
   const p = await open(w, w < 500)
@@ -39,8 +41,8 @@ for (const w of [1280, 765, 390]) test(`nothing is cut off or too small at ${w}`
     const r = await p.evaluate(() => ({
       over: document.documentElement.scrollWidth - innerWidth,
       small: [...document.querySelectorAll('body *')].filter(x => x.checkVisibility() && [...x.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(x).fontSize) < 13).map(x => x.textContent.slice(0, 30)),
-      cut: [...document.querySelectorAll('.stage *')].filter(x => x.checkVisibility() && !x.closest('.says,.steps') && [...x.childNodes].some(n => n.nodeType === 3 && n.data.trim())).filter(x => {
-        const r = document.createRange(); r.selectNodeContents(x); const t = r.getBoundingClientRect(), b = x.closest('.panel,.stage').getBoundingClientRect()
+      cut: [...document.querySelectorAll('.draw *')].filter(x => x.checkVisibility() && !x.closest('.says,.steps') && [...x.childNodes].some(n => n.nodeType === 3 && n.data.trim())).filter(x => {
+        const r = document.createRange(); r.selectNodeContents(x); const t = r.getBoundingClientRect(), b = x.closest('.card,.draw').getBoundingClientRect()
         return t.left < b.left - 1 || t.right > b.right + 1 || t.bottom > b.bottom + 1
       }).map(x => x.textContent.trim().slice(0, 30)),
     }))
@@ -65,12 +67,6 @@ test('a line goes only to what is on the screen; the rest is counted on the turn
   assert.equal(await lines(p), 1); assert.equal(await more(), '1 below')
   await p.evaluate(() => document.querySelector('td[data-on]').scrollIntoView({ block: 'center' })); await wait(150)
   assert.equal(await lines(p), 1); assert.equal(await more(), '1 above')
-})
-test('a removed call is outlined where it was, and where it is drawn when there is one drawing', async () => {
-  const p = await open(), was = () => p.$$eval('.call.gone[data-on]', x => x.map(e => e.classList.contains('was')))
-  await p.evaluate(() => document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }))
-  await p.click('.rail [data-turn="photo"]'); await wait(); assert.deepEqual(await was(), [true])
-  await p.click('.lanes [data-mode="one"]'); await wait(); assert.deepEqual(await was(), [false])
 })
 test('on a phone the turns do not overlap, and the full size buttons are in one row', async () => {
   const p = await full(390, true)
@@ -98,29 +94,62 @@ test('the circles come when a pair is pointed at, and are always there on touch'
   assert.equal(await seen(p), '0'); await p.hover('.pair .shot'); await wait(400); assert.equal(await seen(p), '1')
   assert.equal(await seen(await open(390, true)), '1')
 })
-test('the slider uncovers one picture over the other', async () => {
-  const p = await open(); await p.click('.pair [data-mode="slider"]'); await wait()
-  const cut = () => p.$eval('.pair .over', i => getComputedStyle(i).clipPath), a = await cut()
-  await p.focus('.pair input[type=range]'); for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowRight'); await wait()
-  assert.notEqual(await cut(), a)
+for (const w of [1280, 765, 390]) test('no control moves the layout at ' + w, async () => {
+  const p = await open(w, w < 500), was = await places(p)
+  for (const v of ['diff', 'slider', 'side']) { await choose(p, v); assert.deepEqual(await places(p), was, v) }
+  await p.click('.task summary'); await wait(400); assert.deepEqual(await places(p), was, 'details'); await p.click('.task summary'); await wait(400)
+  await p.evaluate(() => document.querySelector('[data-turn="return"]').click()); await wait(700); assert.deepEqual(await places(p), was, 'turn')
+  if (w > 500) for (const e of ['.rail [data-turn="photo"]', '.pair .shot', '.relations .card']) { await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), e); await p.mouse.move(2, 2); await wait(250); const rest = await places(p); await p.hover(e); await wait(250); assert.deepEqual(await places(p), rest, e) }
 })
-test('the slider’s handle is a thin line, and arrowheads are filled', async () => {
-  const p = await open(); await p.click('.pair [data-mode="slider"]'); await wait()
-  assert.equal(await p.$eval('.pair .bar', b => b.offsetWidth), 4)
-  assert.notEqual(await p.$eval('.relations marker path', m => getComputedStyle(m).fill), 'none')
+test('how to compare is one setting for every pair, remembered, and the pictures glide there', async () => {
+  const p = await open(), left = () => p.$$eval('.pair .shot[data-cap="Now"]', x => x.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().left)))
+  assert.equal(await p.$$eval('.part :is(select,[data-mode],[data-flag])', x => x.length), 0)
+  const a = await left(); await p.select('.compare', 'slider'); await wait(120); const b = await left(); await wait(500); const c = await left()
+  assert.ok(a[0] > b[0] && b[0] > c[0], [a, b, c].join(' '))
+  await p.reload(); await wait(); assert.equal(await p.$eval('.compare', e => e.value), 'slider'); assert.deepEqual(await left(), c)
 })
-test('a picture opens at full size, and Escape closes it', async () => {
-  const p = await full(); assert.ok(await p.$eval('#full', d => d.open)); assert.equal(await zoom(p), 1)
-  await p.keyboard.press('Escape'); await wait(); assert.ok(!await p.$eval('#full', d => d.open))
+test('Difference puts the changes between the two, and lanes in one drawing', async () => {
+  const p = await open(), x = c => p.$eval('.pair [data-cap="' + c + '"]', e => e.getBoundingClientRect().left), seen = () => p.$eval('.lanes .call.was', e => e.checkVisibility({ visibilityProperty: true }))
+  assert.ok(await seen()); await choose(p, 'diff'); assert.ok(await x('Before') < await x('Difference') && await x('Difference') < await x('Now')); assert.ok(!await seen())
+})
+test('the slider uncovers one picture over the other, and a press without a drag opens it', async () => {
+  const p = await open(); await choose(p, 'slider'); const cut = () => p.$eval('.pair [data-cap="Before"]', i => getComputedStyle(i).clipPath), a = await cut()
+  await p.focus('.pair input[type=range]'); for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowRight'); await wait(); assert.notEqual(await cut(), a)
+  await p.click('.pair input[type=range]'); await wait(400); assert.ok(await p.$eval('#full', d => d.open))
+})
+test('a removed call is outlined where it was, and where it is drawn when there is one drawing', async () => {
+  const p = await open(), was = () => p.$$eval('.call.gone[data-on]', x => x.map(e => e.classList.contains('was')))
+  await p.evaluate(() => document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }))
+  await p.click('.rail [data-turn="photo"]'); await wait(); assert.deepEqual(await was(), [true]); await choose(p, 'diff'); assert.deepEqual(await was(), [false])
+})
+test('no card lies in another card, and a card stands out from the page', async () => {
+  const p = await open(); await p.click('[data-go="drawings"]'); await wait()
+  assert.equal(await p.$$eval('.card .card, .card .shot', x => x.length), 0)
+  assert.ok(await p.$$eval('.card', x => x.every(c => getComputedStyle(c).backgroundColor !== getComputedStyle(document.body).backgroundColor)))
+  assert.equal(await p.$$eval('.draw', x => x.filter(d => !d.matches('.card') && getComputedStyle(d).backgroundColor !== 'rgba(0, 0, 0, 0)').length), 0)
+})
+test('relations are drawn as lines, also the ones that did not change', async () => {
+  const p = await open(); await p.evaluate(() => document.querySelector('.relations').scrollIntoView()); await wait()
+  assert.equal(await p.$$eval('.relations .links>path', x => x.length), 3)
+})
+test('a picture opens at its own size, grows out of the page, and leaves room to press outside', async () => {
+  const p = await open(1600); await p.setViewport({ width: 1600, height: 1000 }); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200)
+  const small = await p.$eval('.pair .shot[data-cap="Now"]', e => e.getBoundingClientRect().width), size = () => p.$eval('#full img', i => i.getBoundingClientRect().width)
+  await p.click('.pair .shot[data-cap="Now"]'); await wait(60); const mid = await size(); await wait(400); assert.equal(await size(), 720); assert.ok(mid > small && mid < 720, small + ' ' + mid)
+  await p.mouse.click(60, 500); await wait(400); assert.ok(!await p.$eval('#full', d => d.open))
+  for (const [w, h] of [[1280, 860], [765, 842], [390, 800]]) { const q = await open(w, w < 500); await q.setViewport({ width: w, height: h, hasTouch: w < 500, isMobile: w < 500 }); for (const shot of ['.pair .shot', '.steps .shot']) { await q.evaluate(s => document.querySelector(s).click(), shot); await wait(400); const r = await q.$eval('#full img', i => { const r = i.getBoundingClientRect(); return [r.width / innerWidth, r.height / innerHeight] }); assert.ok(r[0] <= .93 && r[1] <= .82, w + shot + r); await q.keyboard.press('Escape'); await wait(400) } }
+})
+test('Escape closes the picture', async () => {
+  const p = await full(); assert.ok(await p.$eval('#full', d => d.open)); await p.keyboard.press('Escape'); await wait(400); assert.ok(!await p.$eval('#full', d => d.open))
 })
 test('trackpad: pinch zooms, two fingers move', async () => {
   const p = await full(); await wheel(p, { deltaY: -40, ctrlKey: true }); const z = await zoom(p); assert.ok(z > 1.2)
-  const a = await at(p); await wheel(p, { deltaY: 12, deltaX: 5, notch: -36 }); const b = await at(p)
-  assert.equal(await zoom(p), z); assert.ok(b[1] < a[1] && b[0] < a[0])
+  await wheel(p, { deltaY: -40, ctrlKey: true }); const z2 = await zoom(p), a2 = await at(p); await wheel(p, { deltaY: 12, deltaX: 5, notch: -36 }); const b = await at(p)
+  assert.equal(await zoom(p), z2); assert.ok(b[1] < a2[1] && b[0] < a2[0])
 })
 test('mouse with a wheel: a notch zooms, dragging moves', async () => {
   const p = await full(); await wheel(p, { deltaY: -100, notch: 120 }); const z = await zoom(p); assert.ok(z > 1.1)
-  await wheel(p, { deltaY: -100, notch: 120 }); const a = await at(p)
+  for (let n = 0; n < 4; n++) await wheel(p, { deltaY: -100, notch: 120 }); const a = await at(p)
   await p.mouse.move(640, 430); await p.mouse.down(); await p.mouse.move(600, 400, { steps: 4 }); await p.mouse.up(); await wait()
   const b = await at(p); assert.ok(b[0] < a[0] && b[1] < a[1])
 })
@@ -139,27 +168,42 @@ test('going from Now to Before at full size keeps the place and the zoom', async
 })
 test('every call lies on its card, at the same height before and now', async () => {
   for (const w of [1280, 765, 390]) {
-    const p = await open(w), r = await p.evaluate(() => { const b = (e) => e.getBoundingClientRect(), l = document.querySelector('.lanes'), on = c => [...l.querySelectorAll('.call.' + c)].filter(e => e.checkVisibility()).every(e => b(e).bottom <= b(l.querySelector('.panel.' + c)).bottom + 1 && b(e).top >= b(l.querySelector('.panel.' + c)).top); const tops = c => [...l.querySelectorAll('.call.' + c)].map(e => Math.round(b(e).top)); return [on('is'), on('was'), innerWidth < 641 || String(tops('is')) === String(tops('was'))] })
+    const p = await open(w), r = await p.evaluate(() => { const b = (e) => e.getBoundingClientRect(), l = document.querySelector('.lanes'), on = c => [...l.querySelectorAll('.call.' + c)].filter(e => e.checkVisibility()).every(e => b(e).bottom <= b(l.querySelector('.card.' + c)).bottom + 1 && b(e).top >= b(l.querySelector('.card.' + c)).top); const tops = c => [...l.querySelectorAll('.call.' + c)].map(e => Math.round(b(e).top)); return [on('is'), on('was'), innerWidth < 641 || String(tops('is')) === String(tops('was'))] })
     assert.deepEqual(r, [true, true, true], String(w))
   }
-})
-test('lanes go from side by side to one drawing', async () => {
-  const p = await open(), shown = () => p.$$eval('.lanes .was', x => x.filter(e => e.checkVisibility()).length)
-  assert.ok(await shown() > 0); await p.click('.lanes [data-mode="one"]'); await wait(); assert.equal(await shown(), 0)
-})
-test('relations are drawn as lines, and what did not change can be shown', async () => {
-  const p = await open(); await p.evaluate(() => document.querySelector('.relations').scrollIntoView()); await wait()
-  const n = () => p.$$eval('.relations .links path', x => x.length), a = await n(); assert.ok(a > 0)
-  await p.click('.relations [data-flag="context"]'); await wait(); assert.ok(await n() > a)
 })
 test('the task stays at the top, and opens to its details', async () => {
   const p = await open(); await p.evaluate(() => scrollTo(0, 1500)); await wait()
   assert.equal(await p.$eval('.view:not([hidden]) .task', h => Math.round(h.getBoundingClientRect().top)), 0)
-  await p.click('.view:not([hidden]) .task summary'); await wait()
+  await p.click('.view:not([hidden]) .task summary'); await wait(400)
   assert.ok(await p.$eval('.task dl', d => d.checkVisibility()))
 })
 test('a new turn comes in at the top of the list and brings its parts', async () => {
   const p = await open(), turns = () => p.$$eval('.rail [data-turn]', x => x.filter(b => b.checkVisibility()).map(b => b.dataset.turn)), parts = () => p.$$eval('.part', x => x.filter(b => b.checkVisibility()).length)
-  await p.click('[data-replay]'); await wait(); assert.deepEqual(await turns(), ['return']); const a = await parts()
-  await p.click('[data-replay]'); await wait(); assert.deepEqual(await turns(), ['photo', 'return']); assert.ok(await parts() > a)
+  await p.click('[data-replay]'); await wait(700); assert.deepEqual(await turns(), ['return']); const a = await parts()
+  await p.click('[data-replay]'); await wait(700); assert.deepEqual(await turns(), ['photo', 'return']); assert.ok(await parts() > a)
+  const used = await p.evaluate(() => { let n = 0; const o = document.startViewTransition.bind(document); document.startViewTransition = f => { n++; return o(f) }; document.querySelector('[data-replay]').click(); return n }); assert.equal(used, 1)
+})
+test('the words on the lines between states never meet each other, a line or the edge of the card, and every line has its arrowhead', async () => {
+  for (const w of [1280, 765, 390]) {
+    const p = await open(w); await p.click('[data-go="drawings"]'); await wait(200)
+    assert.deepEqual(await p.$eval('.view:not([hidden]) .states', s => {
+      const words = [...s.querySelectorAll('text')], box = e => e.getBoundingClientRect(), card = box(s.closest('.card')), bad = []
+      const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      words.forEach((t, i) => { const r = box(t); if (r.left < card.left + 4 || r.right > card.right - 4) bad.push('outside: ' + t.textContent); words.slice(i + 1).forEach(u => meet(r, box(u)) && bad.push(t.textContent + ' meets ' + u.textContent)) })
+      for (const l of s.querySelectorAll('.links>path')) {
+        const o = box(s), n = l.getTotalLength(), id = l.getAttribute('marker-end').slice(5, -1), tips = document.querySelectorAll('#' + id)
+        for (let i = 0; i <= n; i += 2) { const q = l.getPointAtLength(i), x = q.x + o.left, y = q.y + o.top, t = words.find(t => { const r = box(t); return x > r.left && x < r.right && y > r.top && y < r.bottom }); if (t) { bad.push('a line through: ' + t.textContent); break } }
+        if (tips.length !== 1 || !tips[0].closest('svg').checkVisibility()) bad.push('no arrowhead')
+      }
+      return bad
+    }), [], String(w))
+  }
+})
+test('with the difference chosen, the calls say Difference, and the pictures stay right under their words', async () => {
+  const p = await open(), gap = () => p.$eval('.pair', x => Math.round(x.querySelector('[data-cap=Now]').getBoundingClientRect().top - x.querySelector('figcaption').getBoundingClientRect().bottom))
+  const said = () => p.$$eval('.lanes figcaption span', x => x.filter(s => s.checkVisibility({ visibilityProperty: true })).map(s => s.textContent))
+  const was = await gap(); assert.deepEqual(await said(), ['Before', 'Now'])
+  await p.select('.view:not([hidden]) .compare', 'diff'); await wait(600)
+  assert.equal(await gap(), was); assert.deepEqual(await said(), ['Difference'])
 })

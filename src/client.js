@@ -1,6 +1,8 @@
+const root = document.documentElement
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
 const NS = 'http://www.w3.org/2000/svg', make = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e }
-const shown = e => e.checkVisibility()
+const shown = e => e.checkVisibility({ visibilityProperty: true })
+const still = matchMedia('(prefers-reduced-motion:reduce)')
 const wide = matchMedia('(min-width:641px)')
 
 // ---- Turns: outlines, and lines from the margin to what each changed
@@ -10,7 +12,7 @@ const button = t => $(`[data-turn="${CSS.escape(t)}"]`, view)
 // The smallest things a turn changed: a detail before the part it is in, and a part's drawings before the part.
 function targets(t) {
   const all = $$('[data-t]', view).filter(e => has(e, t) && shown(e) && !(e.matches('.gone.is') && shown(e.previousElementSibling)))
-  return all.filter(e => !all.some(o => o !== e && e.contains(o))).flatMap(e => { const s = e.matches('.part') ? $$('.stage', e) : []; return s.length ? s : [e] })
+  return all.filter(e => !all.some(o => o !== e && e.contains(o))).flatMap(e => { const s = e.matches('.part') ? $$('.draw', e) : []; return s.length ? s : [e] })
 }
 const active = () => [...new Set([...on, ...(peek ? [peek] : [])])].filter(t => button(t) && shown(button(t)))
 function mark() {
@@ -25,7 +27,7 @@ function mark() {
 }
 function lines() {
   const svg = $('#lines'), top = $('.task', view).getBoundingClientRect().bottom, end = innerHeight - (wide.matches ? 0 : $('.rail', view)?.offsetHeight || 0)
-  svg.replaceChildren(); $$('.rail small', view).forEach(s => s.textContent = '')
+  svg.replaceChildren(); $$('.rail small', view).forEach(s => s.textContent = s.dataset.all)
   for (const [n, t] of active().entries()) {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = r.right, y = r.top + r.height / 2, G = $('main', view).getBoundingClientRect().left - 14 - n * 6
     let above = 0, below = 0
@@ -38,14 +40,14 @@ function lines() {
       const k = Math.min(12, Math.abs(Y - y) / 2) * Math.sign(Y - y), h = Math.abs(k)
       svg.append(make('path', { d: `M${x} ${y}H${G - h}Q${G} ${y} ${G} ${y + k}V${Y - k}Q${G} ${Y} ${G + h} ${Y}H${X}`, stroke: c }), make('circle', { cx: X, cy: Y, r: 5, fill: c }))
     }
-    $('small', b).textContent = [above && above + ' above', below && below + ' below'].filter(Boolean).join(', ')
+    $('small', b).textContent = [above && above + ' above', below && below + ' below'].filter(Boolean).join(', ') || $('small', b).dataset.all
   }
 }
 let due; const soon = () => { due ||= requestAnimationFrame(() => { due = 0; lines() }) }
 addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon)
 function find(ts) {
   const all = ts.flatMap(targets), top = $('.task', view).offsetHeight
-  if (all.length && !all.some(e => { const r = e.getBoundingClientRect(); return r.bottom > top + 40 && r.top < innerHeight - 90 })) all[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })
+  if (all.length && !all.some(e => { const r = e.getBoundingClientRect(); return r.bottom > top + 40 && r.top < innerHeight - 90 })) all[0].scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
 }
 for (const b of $$('[data-turn]')) {
   const t = b.dataset.turn
@@ -74,34 +76,51 @@ const turns = () => order.get(view.id)
 let upto
 const replay = $('[data-replay]')
 function label() { if (replay) { replay.hidden = !turns().length; replay.textContent = upto < turns().length ? `Next turn: ${names()[turns()[upto]].dataset.name}` : 'Replay the turns' } }
+// Whatever has to move, glides: the browser goes from the old page to the new one.
+const glide = f => !still.matches && document.startViewTransition ? document.startViewTransition(f).finished : Promise.resolve(f())
 if (replay) replay.onclick = () => {
   upto = upto < turns().length ? upto + 1 : 1
   const list = turns(), by = names(), now = list.slice(0, upto), last = list[upto - 1]
-  for (const t of list) { const li = by[t].parentElement; li.hidden = !now.includes(t); $(`[data-list="${t === last ? 'new' : 'old'}"]`, view).prepend(li) }
-  $('[data-group="new"]', view).hidden = false; $('[data-group="old"]', view).hidden = upto < 2
-  for (const p of $$('.part', view)) p.hidden = !now.some(t => has(p, t))
-  on = new Set([last]); peek = null; label(); mark(); find([last])
+  $$('.part,.rail li', view).forEach((e, n) => { e.style.viewTransitionName = 'part-' + n })
+  on = new Set(); peek = null; mark()
+  glide(() => {
+    for (const t of list) { const li = by[t].parentElement; li.hidden = !now.includes(t); $(`[data-list="${t === last ? 'new' : 'old'}"]`, view).prepend(li) }
+    $('[data-group="new"]', view).hidden = false; $('[data-group="old"]', view).hidden = upto < 2
+    for (const p of $$('.part', view)) p.hidden = !now.some(t => has(p, t))
+    label()
+  }).then(() => { on = new Set([last]); mark(); find([last]) })
 }
 for (const b of $$('[data-go]')) b.onclick = () => go(b.dataset.go)
 
-// ---- Views of a drawing, and the slider
-for (const b of $$('[data-mode]')) b.onclick = () => {
-  b.closest('.stage').dataset.view = b.dataset.mode
-  for (const o of b.parentElement.children) o.setAttribute('aria-pressed', o === b)
-  mark()
+// ---- How to compare before and now: one setting for the whole page, remembered
+function compare(how) {
+  if (![...$('.compare').options].some(o => o.value === how)) how = 'side'
+  root.dataset.compare = how; $$('.compare').forEach(c => { c.value = how }); $$('.views input').forEach(r => { r.tabIndex = how === 'slider' ? 0 : -1 })
+  mark(); follow()
 }
-for (const r of $$('.slide input')) r.oninput = () => r.parentElement.style.setProperty('--x', r.value + '%')
+// The margin's lines follow while the pictures glide.
+function follow() { const end = performance.now() + 450; (function step() { performance.now() < end ? (lines(), requestAnimationFrame(step)) : mark() })() }
+for (const c of $$('.compare')) c.onchange = () => { try { localStorage.setItem('compare', c.value) } catch { /* A page may not be allowed to keep anything. */ } compare(c.value) }
+for (const r of $$('.views input')) {
+  const v = r.parentElement, set = () => { v.style.setProperty('--x', r.value + '%'); v.style.setProperty('--p', r.value / 100) }
+  let from
+  r.oninput = () => { v.classList.add('live'); set() }; r.onchange = () => v.classList.remove('live')
+  // A press that does not drag opens the picture, as on every other picture, and leaves the slider where it was.
+  r.onpointerdown = e => { from = [e.clientX, e.clientY, r.value] }
+  r.onclick = e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5) { r.value = from[2]; set(); v.classList.remove('live'); open($('[data-cap="Now"]', v)) } from = null }
+}
 
 // ---- Lines inside a drawing: states, and data that belongs together
+const linked = $$('.linked')
 function link(box) {
   const svg = $('.links', box), o = box.getBoundingClientRect(), all = JSON.parse(box.dataset.links), graph = box.matches('.graph')
   svg.replaceChildren(); if (!o.width) return
-  const defs = make('defs', {}), head = make('marker', { id: 'head', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' })
+  const tip = 'tip' + linked.indexOf(box), defs = make('defs', {}), head = make('marker', { id: tip, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' })
   head.append(make('path', { d: 'M0 0L10 5L0 10z', fill: 'context-stroke', stroke: 'none' })); defs.append(head); svg.append(defs)
   const rect = id => { const e = $(`[data-id="${CSS.escape(id)}"]`, box); if (!e || !shown(e)) return; const r = e.getBoundingClientRect(); return { l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top, x: (r.left + r.right) / 2 - o.left, y: (r.top + r.bottom) / 2 - o.top } }
   for (const k of all) {
     const a = rect(k.from), b = rect(k.to); if (!a || !b) continue
-    const line = d => svg.insertBefore(make('path', { d, class: k.change || '', 'marker-end': 'url(#head)' }), svg.querySelector('text'))
+    const line = d => svg.insertBefore(make('path', { d, class: k.change || '', 'marker-end': `url(#${tip})` }), svg.querySelector('text'))
     if (graph) {
       const Y = b.t + 20
       if (Math.abs(a.x - b.x) < 20) line(`M${a.r} ${a.y}C${a.r + 44} ${a.y} ${b.r + 44} ${Y} ${b.r + 2} ${Y}`)
@@ -112,14 +131,16 @@ function link(box) {
     const edge = q => Math.min(ux ? (q.r - q.l) / 2 / Math.abs(ux) : 1e9, uy ? (q.b - q.t) / 2 / Math.abs(uy) : 1e9) + 3
     const ox = -uy * side, oy = ux * side, x1 = a.x + ux * edge(a) + ox, y1 = a.y + uy * edge(a) + oy, x2 = b.x - ux * edge(b) + ox, y2 = b.y - uy * edge(b) + oy
     line(`M${x1} ${y1}L${x2} ${y2}`)
-    const t = make('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 + (Math.abs(uy) < .3 ? (ux > 0 ? 20 : -10) : 5), 'text-anchor': 'middle', class: k.change || '' })
-    t.textContent = (k.change === 'new' ? 'New: ' : k.change === 'gone' ? 'Removed: ' : '') + k.text; svg.append(t)
+    // Words go above or below a level line, and on the outer side of any other, so that no line crosses them.
+    const level = Math.abs(uy) < .3, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, out = mx < o.width / 2 - 1 ? -1 : 1, x = level ? mx : mx + 28 * out
+    const says = [k.change === 'new' ? 'New' : k.change === 'gone' ? 'Removed' : '', k.text].filter(Boolean), rows = level ? [says.join(': ')] : says
+    const t = make('text', { x, y: my + (level ? (ux > 0 ? 20 : -10) : 5 - (rows.length - 1) * 9), 'text-anchor': level ? 'middle' : out < 0 ? 'end' : 'start', class: k.change || '' })
+    rows.forEach((words, n) => { const r = make('tspan', { x, dy: n * 18 }); r.textContent = words; t.append(r) }); svg.append(t)
   }
 }
-const sized = new ResizeObserver(es => es.forEach(e => link(e.target))); $$('.linked').forEach(b => sized.observe(b))
-for (const b of $$('[data-flag]')) b.onclick = () => { const s = b.closest('.stage'); b.setAttribute('aria-pressed', s.classList.toggle(b.dataset.flag)); link($('.linked', s)); mark() }
+const sized = new ResizeObserver(es => es.forEach(e => link(e.target))); linked.forEach(b => sized.observe(b))
 
-// ---- A picture at full size. Works with a trackpad, a mouse with a wheel, a Magic Mouse and touch.
+// ---- A picture, at its own size. Works with a trackpad, a mouse with a wheel, a Magic Mouse and touch.
 const full = $('#full'), pan = $('.pan', full), img = $('img', full), seg = $('.seg', full)
 let set = [], i = 0, z = 1, x = 0, y = 0
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -131,22 +152,39 @@ function zoom(by, cx, cy) {
   const r = pan.getBoundingClientRect(), px = (cx ?? r.left + r.width / 2) - r.left - r.width / 2, py = (cy ?? r.top + r.height / 2) - r.top - r.height / 2, to = clamp(z * by, 1, 8)
   x = px - (px - x) * to / z; y = py - (py - y) * to / z; z = to; place()
 }
-function show(n) {
-  const from = $('img', set[i]), s = set[i = (n + set.length) % set.length], p = $('img', s)
-  if (from.width / from.height !== p.width / p.height && from.getAttribute('height') !== p.getAttribute('height')) { z = 1; x = y = 0 }
-  img.src = p.src; img.alt = s.dataset.cap; const w = +p.getAttribute('width'), h = +p.getAttribute('height'), k = Math.min(pan.clientWidth / w, pan.clientHeight / h)
+// Its own size, or smaller when that leaves no room around it to press.
+function fit(p) {
+  const w = +p.getAttribute('width'), h = +p.getAttribute('height'), k = Math.min(1, Math.min(innerWidth * .92, innerWidth - 32) / w, Math.min(innerHeight * .8, innerHeight - 150) / h)
   img.style.width = w * k + 'px'; img.style.height = h * k + 'px'
+}
+function show(n) {
+  const s = set[i = (n + set.length) % set.length], p = $('img', s), before = img.style.width + img.style.height
+  img.src = p.src; img.alt = s.dataset.cap; fit(p); if (before !== img.style.width + img.style.height) { z = 1; x = y = 0 }
   $('.tools b', full).textContent = set.length > 3 ? s.dataset.cap : ''; $$('button', seg).forEach((b, m) => b.setAttribute('aria-pressed', m === i)); place()
 }
-for (const s of $$('.shot')) s.onclick = () => {
-  set = $$('.shot', s.closest('.stage')); i = set.indexOf(s); z = 1; x = y = 0
+// Grows out of the picture that was pressed, and goes back into it.
+function fly(way) {
+  const t = $('img', set[i]).getBoundingClientRect(), r = pan.getBoundingClientRect(), dark = ['rgb(4 7 16 / 0)', 'rgb(4 7 16 / .72)']
+  const small = shown(set[i]) && t.width ? { transform: `translate(${t.left + t.width / 2 - r.left - r.width / 2}px,${t.top + t.height / 2 - r.top - r.height / 2}px) scale(${t.width / img.offsetWidth})` } : { opacity: 0 }
+  const o = { duration: still.matches ? 0 : 240, easing: 'cubic-bezier(.2,.7,.2,1)', direction: way, fill: 'both' }
+  full.animate({ backgroundColor: dark }, { ...o, fill: 'none' }); const a = img.animate([small, { transform: img.style.transform, opacity: 1 }], o)
+  return a.finished.then(() => a.cancel())
+}
+let closing
+function shut() { if (closing || !full.open) return; closing = true; full.classList.add('closing'); fly('reverse').then(() => { full.close(); full.classList.remove('closing'); closing = false }) }
+function open(s) {
+  set = $$('.shot', s.closest('.draw')); i = set.indexOf(s); z = 1; x = y = 0
   const few = set.length <= 3
   seg.replaceChildren(...(few ? set.map((e, m) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = m; b.textContent = e.dataset.cap; b.onclick = () => show(m); return b }) : [])); seg.hidden = !few
-  $$('[data-step]', full).forEach(b => b.hidden = few); full.showModal(); show(i)
+  $$('[data-step],.tools b', full).forEach(b => { b.hidden = few }); full.showModal(); show(i); fly('normal')
 }
-$$('[data-step]', full).forEach(b => b.onclick = () => show(i + +b.dataset.step)); $$('[data-zoom]', full).forEach(b => b.onclick = () => zoom(+b.dataset.zoom)); $('[data-close]', full).onclick = () => full.close()
-full.onkeydown = e => { const k = { ArrowLeft: () => show(i - 1), ArrowRight: () => show(i + 1), '+': () => zoom(1.5), '-': () => zoom(.67) }[e.key]; if (k) { e.preventDefault(); k() } }
+for (const s of $$('.shot')) s.onclick = () => open(s)
+$$('[data-step]', full).forEach(b => { b.onclick = () => show(i + +b.dataset.step) }); $('[data-close]', full).onclick = shut
+full.oncancel = e => { e.preventDefault(); shut() }
+full.onkeydown = e => { const k = { ArrowLeft: () => show(i - 1), ArrowRight: () => show(i + 1), '+': () => smooth(1.5), '-': () => smooth(.67) }[e.key]; if (k) { e.preventDefault(); k() } }
 addEventListener('resize', () => { if (full.open) show(i) })
+// A press glides to the new size; a wheel, a pinch and a drag follow the hand at once.
+const smooth = (...a) => { if (!still.matches) { img.style.transition = 'transform .25s'; setTimeout(() => { img.style.transition = '' }, 260) } zoom(...a) }
 // A wheel that turns in notches zooms. A surface that scrolls smoothly (trackpad, Magic Mouse) moves; its pinch comes with ctrlKey.
 const notch = e => e.deltaMode > 0 || (!e.deltaX && !!e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1)
 pan.addEventListener('wheel', e => {
@@ -171,6 +209,7 @@ pan.onpointerup = pan.onpointercancel = e => {
   if (!at.delete(e.pointerId) || at.size) return
   const dx = e.clientX - start[0]; if (e.type === 'pointerup' && e.pointerType === 'touch' && z === 1 && moved < 99 * 5 && Math.abs(dx) > 60 && moved !== 99) show(i + (dx < 0 ? 1 : -1))
 }
-pan.onclick = e => { if (moved > 5 || e.detail > 1) return; if (e.target === pan) full.close(); else z > 1 ? zoom(1 / z) : zoom(2.5, e.clientX, e.clientY) }
+pan.onclick = e => { if (moved > 5 || e.detail > 1) return; if (e.target === pan) shut(); else z > 1 ? smooth(1 / z) : smooth(2.5, e.clientX, e.clientY) }
 
 go($('.view').id)
+compare(root.dataset.compare)

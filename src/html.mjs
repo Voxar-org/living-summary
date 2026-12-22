@@ -7,5 +7,6 @@ export const src = i => esc(/^(data:|https?:)/.test(i) ? i : 'img/' + i)
 const says = { new: 'New', gone: 'Removed' }
 export const tag = c => { if (c && !says[c]) throw new Error(`change "${c}" is not new or gone`); return c ? `<em class="tag ${c}">${says[c]}</em>` : '' }
 // What something was and is, in one place, so nobody has to look back and forth.
-export const turned = ({ was, now }) => `<span class="turned">${was ? `<s>${esc(was)}</s>` : ''}${was && now ? '<i class="to"></i>' : ''}${now ? `<b>${esc(now)}</b>` : ''}</span>`
-export const modes = (list, on) => `<div class="seg" role="group" aria-label="View">${list.map(([id, name]) => `<button type="button" data-mode="${id}" aria-pressed="${id === on}">${name}</button>`).join('')}</div>`
+export const turned = ({ was, now }) => `<span class="turned">${was ? `<s>${esc(was)}</s> ` : ''}${now ? `<b>${esc(now)}</b>` : ''}</span>`
+// One box, and a branch from it to each outcome. A branch: { name, html, changed, turns }.
+export const tree = (top, branches) => `<div class="tree"><p class="node${top.changed ? ' new' : ''}">${top.html}</p><ul>${branches.map(b => `<li class="${b.changed ? 'new' : ''}"${by(b)}><span>${esc(b.name)}</span>${b.html}</li>`).join('')}</ul></div>`

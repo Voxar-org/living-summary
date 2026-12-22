@@ -1,13 +1,18 @@
-import { esc, by, turned } from '../html.mjs'
+import { esc, by, tree } from '../html.mjs'
+// Before and now are each { steps, loop, note }: a row of steps, where loop leads back to the first,
+// or { question, answers: [{ if, then, same }] }: one question, and where each answer leads.
+const side = (s, now) => s.steps
+  ? `<div class="steplist${s.loop ? ' loop' : ''}"><div>${s.steps.map(x => `<p class="node">${esc(x)}</p>`).join('<i class="down"></i>')}</div>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}</div>`
+  : tree({ html: esc(s.question), changed: now }, s.answers.map(a => ({ name: a.if, html: `<b>${esc(a.then)}</b>`, changed: now && !a.same, turns: a.turns })))
 export default {
   title: 'A decision with several outcomes',
   when: ['A rule, a permission or an error has new outcomes', 'What happens depends on several things'],
-  example: { type: 'decision', question: 'Where was the bike left?', answers: [
-    { if: 'At a station', now: 'The ride ends' }, { if: 'Inside the city', was: 'The ride goes on', now: 'A photo, then the ride ends' }, { if: 'Outside the city', was: 'The ride goes on', now: 'A fee, after asking' }] },
-  html: d => `<div class="stage"${by(d)}><div class="panel tree"><p class="ask">${esc(d.question)}</p>${d.answers.map(a => `<div class="branch"${by(a)}><span>${esc(a.if)}</span><i class="to"></i>${turned(a)}</div>`).join('')}</div></div>`,
+  example: { type: 'decision', before: { question: 'Where was the bike left?', answers: [{ if: 'At a station', then: 'The ride ends' }, { if: 'Anywhere else', then: 'The ride goes on' }] },
+    now: { question: 'Where was the bike left?', answers: [{ if: 'At a station', then: 'The ride ends', same: true }, { if: 'Inside the city', then: 'A photo, then the ride ends' }, { if: 'Outside the city', then: 'A fee, after asking' }] } },
+  html: d => `<div class="draw two"${by(d)}>${[['Before', d.before], ['Now', d.now]].map(([cap, s]) => `<figure><figcaption>${cap}</figcaption><div class="card">${side(s, cap === 'Now')}</div></figure>`).join('')}</div>`,
   css: `
-.tree{padding:16px;--in:18px}.tree .ask{display:inline-block;background:var(--ink);color:var(--card);font-weight:600;padding:9px 16px;border-radius:12px;margin:0}
-.branch{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.6fr);gap:12px;align-items:center;margin-top:10px;margin-left:44px;padding:10px 12px;border-radius:10px;background:var(--soft)}
-.branch::before{content:"";position:absolute;left:-26px;top:-12px;bottom:50%;width:26px;border:solid var(--mute);border-width:0 0 2px 2px;border-bottom-left-radius:10px}.branch+.branch::before{top:-60px}.tree .ask,.branch>*{position:relative;z-index:1}
-@media(max-width:640px){.branch{grid-template-columns:1fr;gap:4px;margin-left:26px}.branch>.to{display:none}.branch>span:first-child{font-weight:600}.branch::before{left:-14px;width:14px}.branch+.branch::before{top:-90px}}`,
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.two>figure{display:grid;grid-template-rows:auto 1fr}.two figcaption{font-size:14px;font-weight:600;color:var(--mute);margin-bottom:8px}.two .card{padding:18px}
+.steplist{text-align:center}.steplist>div{position:relative;width:fit-content;margin:0 auto;padding:0 30px}.steplist .node{min-width:150px}.steplist .down{display:block;position:relative;width:0;height:32px;margin:auto;border-left:2px solid var(--mute)}.steplist .down::after{content:"";position:absolute;left:-6px;bottom:0;border:solid #0000;border-width:9px 5px 0;border-top-color:var(--mute)}
+.loop>div::before{content:"";position:absolute;right:4px;top:20px;bottom:20px;width:26px;border:2px solid var(--mute);border-left:0;border-radius:0 8px 8px 0}.loop>div::after{content:"";position:absolute;right:21px;top:16px;border:solid #0000;border-width:5px 9px 5px 0;border-right-color:var(--mute)}
+.steplist .note{margin:12px auto 0;max-width:34ch;text-wrap:balance}@media(max-width:640px){.two{grid-template-columns:1fr}}`,
 }
