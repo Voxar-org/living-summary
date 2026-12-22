@@ -26,9 +26,13 @@ const both = (a, b) => ({ ...(a && { 'bikes.old-locks': { choice: a, at: early }
 const rows = html => [...html.matchAll(/<li class="issue"[\s\S]*?<\/li>/g)].map(m => m[0])
 test('an issue has no choice until somebody makes one, and a fixed one has none to make', () => {
   const r = rows(page({ summaries: [task] })); assert.equal(r.length, 3)
-  for (const x of r.slice(0, 2)) { assert.match(x, /data-choice=""/); for (const w of ['Fix next turn', 'Fix later', 'Don’t fix']) assert.ok(x.includes(w), w); assert.doesNotMatch(x, /aria-pressed="true"/) }
-  assert.match(r[2], />Fixed</); assert.doesNotMatch(r[2], /<button/)
+  for (const x of r.slice(0, 2)) { assert.match(x, /data-choice=""/); for (const w of ['Fix next turn', 'Fix later', 'Don’t fix', 'Explain more']) assert.ok(x.includes(w), w); assert.doesNotMatch(x, /aria-pressed="true"/) }
+  assert.match(r[2], />Fixed</); assert.doesNotMatch(r[2], /data-choose/)
   assert.match(rows(page({ summaries: [task], choices: both('later') }))[0], /data-choice="later"[\s\S]*aria-pressed="true"[^>]*>Fix later/)
+})
+test('an issue that was asked about has no choice again when it is explained, until it is asked about once more', () => {
+  const of = at => rows(page({ summaries: [{ ...task, issues: [{ ...task.issues[0], explained: '2026-01-01T12:00:00.000Z' }] }], choices: { 'bikes.old-locks': { choice: 'explain', at } } }))[0]
+  assert.match(of(early), /data-choice=""/); assert.doesNotMatch(of(early), /aria-pressed="true"/); assert.match(of(late), /data-choice="explain"[\s\S]*aria-pressed="true"[^>]*>Explain more/)
 })
 test('a mistake in an issue is an error that names it, and what is not done is an issue, not a part', () => {
   const bad = (i, re) => assert.throws(() => page({ summaries: [{ ...task, issues: [i, { id: 'same', title: 'Y', turns: ['photo'] }] }] }), re)
@@ -81,6 +85,7 @@ test('one click saves a choice, it is there next time, and the same click again 
   await press(p, 'later'); await becomes(() => state(p), { row: '', pressed: [], tally: '2 issues to decide' }); await becomes(() => saved(dir)['bikes.old-locks'].choice, null)
   await p.evaluate(() => document.querySelectorAll('[data-choose="next"]').forEach(b => b.click())); await becomes(async () => (await state(p)).tally, '2 issues to fix')
   await p.evaluate(() => document.querySelectorAll('[data-choose="no"]').forEach(b => b.click())); await becomes(async () => (await state(p)).tally, 'All issues handled')
+  await press(p, 'explain'); await becomes(() => state(p), { row: 'explain', pressed: ['explain'], tally: '1 issue to explain' }); await becomes(() => p.evaluate(r => document.activeElement.closest(r) && document.activeElement.localName, row), 'textarea')
   assert.deepEqual(p.errors, [])
 })
 test('quick clicks end at the last one, on the page and in the file', async t => {
@@ -117,9 +122,9 @@ test('in an artifact, what the reader has seen is remembered in its database, an
 })
 for (const w of [1280, 765, 390]) test('choosing moves nothing, and all of it fits, at ' + w, async t => {
   const { url } = await listen(t, folder(t)), p = await open(url, w); await usable(p)
-  const places = () => p.$$eval('.part,.issue,.issue *,.tally,.issues [role=status]', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join() }))
-  await p.evaluate(() => scrollTo(0, 1e6)); await wait(200); const was = await places()
-  for (const [c, is] of [['next', 'next'], ['later', 'later'], ['no', 'no'], ['no', '']]) { await p.click(pick(c)); await wait(250); assert.equal((await state(p)).row, is); assert.deepEqual(await places(), was, c) }
+  const places = () => p.$$eval('.part,.issue,.issue *,.tally,.issues [role=status]', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.matches('.tally') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
+  await p.$eval(row, e => e.scrollIntoView({ block: 'center' })); await wait(200); const was = await places()
+  for (const [c, is] of [['next', 'next'], ['later', 'later'], ['no', 'no'], ['explain', 'explain'], ['explain', '']]) { await p.click(pick(c)); await wait(250); assert.equal((await state(p)).row, is); assert.deepEqual(await places(), was, c) }
   const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('.issues *,.tally')].filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.className + e.textContent), low: [...document.querySelectorAll('[data-choose]')].filter(b => b.offsetHeight < 40).length }))
   assert.deepEqual(r, { over: 0, cut: [], low: 0 })
 })

@@ -30,6 +30,6 @@ for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
   if (e.key === 'Alt' && lens.isConnected) e.preventDefault()
   const how = heldBy(e); hold(how && type === 'keydown' ? (e.key === 'Shift' ? 'glass' : 'divide') : how)
 }, true)
-// The keys are read here as well, since they may have been pressed in another window or in an app on the page.
-addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mouse = [e.clientX, e.clientY]; const how = heldBy(e); if (how !== keyed) hold(how) }, true)
+// The keys are read here as well, since they may have been pressed in another window or in an app on the page. Not when only the page moved under the mouse.
+addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || (mouse && mouse[0] === e.clientX && mouse[1] === e.clientY)) return; mouse = [e.clientX, e.clientY]; const how = heldBy(e); if (how !== keyed) hold(how) }, true)
 addEventListener('blur', () => hold(null)); root.addEventListener('pointerleave', () => { mouse = null })

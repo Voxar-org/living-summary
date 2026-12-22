@@ -2,7 +2,7 @@
 const tallest = 1000
 document.fonts.ready.then(() => {
   const parts = $$('main>.part'), lines = $$('.rest [data-part-line]'), more = $('.rest .more'), rest = $('.rest'), high = () => document.documentElement.getBoundingClientRect().height, over = () => high() > tallest
-  // From the end: a part becomes its line. The first one stays, with its first drawing at least.
+  // From the end: a part becomes its line. The first one stays, with its first attachment at least.
   for (let n = parts.length - 1; n > 0 && over(); n--) { parts[n].hidden = true; lines[n].hidden = rest.hidden = false }
   if (over()) for (const d of $$(':scope>.draw', parts[0]).slice(1).reverse()) if (over()) d.remove()
   // Then lines from the end become a number.

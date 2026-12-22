@@ -9,11 +9,20 @@ const glide = f => !still.matches && document.startViewTransition ? document.sta
 // Between a phone and a page with room beside it, the turn list is a pill of dots.
 const slim = matchMedia('(min-width:641px) and (max-width:1239.98px)'), PILL = 42
 
+// ---- What this browser remembers of each summary: how to compare, the turns that the reader picked, where they were, what they were writing, and their last choice for each issue. What is saved is saved elsewhere, for the agent to read.
+const plain = !!$('[data-replay]') || root.classList.contains('still'), spot = id => 'living-summary.' + id
+const recall = id => { try { const s = !plain && JSON.parse(localStorage.getItem(spot(id))); return s && typeof s === 'object' ? s : {} } catch { return {} /* A page may not be allowed to keep anything. */ } }
+const remember = (id, what) => { if (!plain) try { localStorage.setItem(spot(id), JSON.stringify({ ...recall(id), ...what })) } catch { /* As above. */ } }
+// One of several of a kind, such as a choice for one issue. Nothing given: it is forgotten.
+const rememberOne = (id, kind, name, what) => { const all = recall(id)[kind]; if (what || all?.[name]) remember(id, { [kind]: { ...all, [name]: what } }) }
+
 // ---- Turns: outlines, and lines from the margin to what each changed
 let view, on = new Set(), peek = null
+// Whether the reader picked. What is picked for them is only outlined, and the rest is as easy to read.
+let theirs = false
 const has = (e, t) => e.dataset.t?.split(' ').includes(t)
 const button = t => $(`[data-turn="${CSS.escape(t)}"]`, view)
-// The smallest things a turn changed: a detail before the part it is in, and a part's drawings before the part.
+// The smallest things a turn changed: a detail before the part it is in, and what is attached to a part before the part.
 function targets(t) {
   const all = $$('[data-t]', view).filter(e => has(e, t) && shown(e) && !(e.matches('.gone.is') && shown(e.previousElementSibling)))
   return all.filter(e => !all.some(o => o !== e && e.contains(o))).flatMap(e => { const s = e.matches('.part') ? $$('.draw', e) : []; return s.length ? s : [e] })
@@ -24,7 +33,7 @@ function mark() {
   const rings = new Map()
   for (const t of active()) for (const e of targets(t)) rings.set(e, [...(rings.get(e) || []), button(t).style.getPropertyValue('--c')])
   for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('td,th,.call,.issue') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
-  view.classList.toggle('picking', rings.size > 0)
+  view.classList.toggle('picking', rings.size > 0 && (theirs || !!peek))
   for (const p of $$('.part', view)) p.classList.toggle('hit', p.matches('[data-on]') || !!$('[data-on]', p))
   for (const b of $$('[data-turn]', view)) b.setAttribute('aria-pressed', on.has(b.dataset.turn))
   lines()
@@ -34,7 +43,7 @@ function lines() {
   svg.replaceChildren(); $$('.rail small', view).forEach(s => s.textContent = s.dataset.all)
   for (const [n, t] of active().entries()) {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
-    let above = 0, below = 0
+    let above = 0, below = 0; const down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
     for (const e of targets(t)) {
       const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call,.issue') ? 0 : 6), Y = q.top + Math.min(q.height / 2, 34)
       if (Y < top) { above++; continue }
@@ -44,6 +53,8 @@ function lines() {
       const k = Math.min(12, Math.abs(Y - y) / 2) * Math.sign(Y - y), h = Math.abs(k)
       svg.append(make('path', { d: `M${x} ${y}H${G - h}Q${G} ${y} ${G} ${y + k}V${Y - k}Q${G} ${Y} ${G + h} ${Y}H${X}`, stroke: c }), make('circle', { cx: X, cy: Y, r: 5, fill: c }))
     }
+    // On to the edge, where there is more that way.
+    if (wide.matches) for (const Y of [above && top - 2, below && end + 2]) if (Y) svg.append(make('path', { d: down(Y), stroke: c, class: 'on' }))
     $('small', b).textContent = [above && above + ' above', below && below + ' below'].filter(Boolean).join(', ') || $('small', b).dataset.all
   }
 }
@@ -55,14 +66,14 @@ function find(ts) {
 }
 for (const b of $$('[data-turn]')) {
   const t = b.dataset.turn
-  b.onclick = () => { peek = null; on.delete(t) || on.add(t); mark(); if (on.has(t)) find([t]) }
+  b.onclick = () => { peek = null; on.delete(t) || on.add(t); pickedNow(); if (on.has(t)) find([t]) }
   b.onpointerenter = e => { if (e.pointerType === 'mouse') { peek = t; mark() } }
   b.onpointerleave = () => { if (peek) { peek = null; mark() } }
 }
 for (const g of $$('.group')) g.onclick = () => {
   const ts = $$('[data-turn]', g.nextElementSibling).filter(shown).map(b => b.dataset.turn), off = ts.every(t => on.has(t))
   for (const t of ts) off ? on.delete(t) : on.add(t)
-  mark(); if (!off) find(ts)
+  pickedNow(); if (!off) find(ts)
 }
 // The pill unfolds while it is pointed at or has the keyboard's focus. A finger opens it first, then chooses.
 for (const r of $$('.rail')) {
@@ -86,6 +97,18 @@ function group(v, fresh) {
   for (const g of $$('.group', v)) g.hidden = !$$('li', g.nextElementSibling).some(l => !l.hidden)
 }
 
+// What is picked when a summary is opened: what the reader had picked themself, until a turn has come since, else what is new to them. Of a single turn there is nothing to tell apart.
+const newest = id => added.get(id).at(-1), pickedNow = () => { theirs = true; mark(); remember(view.id, { turns: [...on], after: newest(view.id) }) }, ownPick = id => { const { turns, after } = recall(id); return Array.isArray(turns) && after === newest(id) ? turns : null }
+const pick = v => new Set(plain || order.get(v.id).length < 2 ? [] : (ownPick(v.id) || $$('[data-list=new] [data-turn]', v).map(b => b.dataset.turn)).filter(t => order.get(v.id).includes(t)))
+// Where the reader was: the first part or issue that was on the screen, and how far down it was, so that it holds when what is above has another height.
+const under = () => $('.task', view).getBoundingClientRect().bottom, stops = () => $$('[data-part],[data-about]', view)
+function wasAt() { const e = scrollY > 40 && stops().find(e => e.getBoundingClientRect().bottom > under() + 8); remember(view.id, { at: e ? { part: e.dataset.part, issue: e.dataset.about, y: Math.round(e.getBoundingClientRect().top) } : null, after: newest(view.id), ...(ownPick(view.id) ? {} : { turns: null }) }) }
+function goBack() {
+  const { at, after } = recall(view.id), e = at && after === newest(view.id) && stops().find(e => at.part ? e.dataset.part === at.part : e.dataset.about === at.issue)
+  scrollTo({ top: e ? e.getBoundingClientRect().top + scrollY - at.y : 0, behavior: 'instant' })
+}
+if (!plain) { history.scrollRestoration = 'manual'; let timer; addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(wasAt, 150) }, { passive: true }); addEventListener('pagehide', wasAt) }
+
 // ---- Issues: one click chooses, and is saved where the page is: by the local server, or in the artifact's database
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
 const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
@@ -100,49 +123,59 @@ function put(r, { choice, at }) {
 function tally(v) {
   const t = $('.tally', v); if (!t) return
   const n = c => $$(`[data-issue][data-choice="${c}"]:not([hidden])`, v).length
-  t.dataset.now = n('') ? 'decide' : n('next') ? 'next' : 'done'
-  $('b', t).textContent = n('') ? many(n(''), 'to decide') : n('next') ? many(n('next'), 'to fix') : 'All issues handled'
+  t.dataset.now = n('') ? 'decide' : n('next') ? 'next' : n('explain') ? 'explain' : 'done'
+  $('b', t).textContent = n('') ? many(n(''), 'to decide') : n('next') ? many(n('next'), 'to fix') : n('explain') ? many(n('explain'), 'to explain') : 'All issues handled'
 }
+// To have it explained was the choice until it was.
+const unasked = (r, c) => c?.choice === 'explain' && r.dataset.explained > c.at ? { ...c, choice: null } : c
 // A choice from where they are saved. Only a later one than the page has counts.
 function hear(id, c) {
-  const r = issues.find(r => r.dataset.issue === id), b = r && c && (c.choice === null || $$('[data-choose]', r).some(b => b.dataset.choose === c.choice))
+  const r = issues.find(r => r.dataset.issue === id); if (r) c = unasked(r, c)
+  const b = r && c && (c.choice === null || $$('[data-choose]', r).some(b => b.dataset.choose === c.choice))
   if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at }; put(r, r.saved) }
 }
 const note = (r, text) => { $('[role=status]', r.closest('.issues')).textContent = text }
 // One at a time for each issue: the last click is what ends up saved.
 async function send(r) {
   if (r.busy) return
-  r.busy = true
+  r.busy = true; let away = false
   for (let sent; sent?.at !== r.dataset.at;) {
     sent = said(r)
     try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, '') } catch (e) {
-      console.error(e); if (sent.at === r.dataset.at) { put(r, r.saved); note(r, 'Not saved. Try again.'); break }
+      // A server that is away comes back, and gets it then. One that says no, gets it no more.
+      if (e.away) { if (!away) console.warn(e); away = true; note(r, 'Not saved yet. Trying again.'); sent = null; await new Promise(f => setTimeout(f, 2000)); continue }
+      console.error(e); if (sent.at === r.dataset.at) { put(r, r.saved); chosenLast(r); note(r, 'Not saved. Try again.'); break }
     }
   }
   r.busy = false
 }
+// The reader's last choice is kept here too, so that it is not lost with the page, or when the file with the choices is gone. A later one from where they are saved counts more.
+const chosenLast = r => rememberOne(r.closest('.view').id, 'choices', r.dataset.issue, r.dataset.at ? said(r) : undefined)
+const sendRest = () => { for (const r of issues) if (r.dataset.at > r.saved.at) send(r) }
 for (const r of issues) {
-  r.saved = said(r)
-  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); send(r) }
+  r.saved = said(r); const c = unasked(r, recall(r.closest('.view').id).choices?.[r.dataset.issue])
+  if (c?.at > r.dataset.at) put(r, c)
+  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); chosenLast(r); send(r) }
 }
 const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) s.textContent = yes ? '' : 'Your choices cannot be saved here.' }
 const good = a => { if (!a.ok) throw new Error(`${a.url}: ${a.status}`); return a }
 // Where things are saved: in files by the local server, or in an artifact's database.
-const inArtifact = !!window.claude?.use, load = async file => good(await fetch(file)).json(), store = async (file, what) => good(await fetch(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
+const reach = (...a) => fetch(...a).catch(e => { throw Object.assign(e, { away: true }) })
+const inArtifact = !!window.claude?.use, load = async file => good(await fetch(file)).json(), store = async (file, what) => good(await reach(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
 let opened; const database = () => opened ||= claude.use('db').then(db => { if (!db) throw new Error('This artifact has no database'); return db })
 async function local() {
   for (const [id, c] of Object.entries(await load('choices.json'))) hear(id, c)
-  keep = (id, c) => store('choices.json', { id, ...c }); tell = (id, turn) => store('seen.json', { id, turn }); can(true)
+  keep = (id, c) => store('choices.json', { id, ...c }); tell = (id, turn) => store('seen.json', { id, turn }); can(true); sendRest()
 }
 async function shared() {
   const db = await database(), all = db.collection('choices'), seen = db.collection('seen'); keep = (id, c) => all.doc(id).set(c)
-  all.onSnapshot(s => { for (const d of s.docs) hear(d.id, d.data()); if (!s.metadata.fromCache) can(true) }, e => { console.error(e); can(false) })
+  all.onSnapshot(s => { for (const d of s.docs) hear(d.id, d.data()); if (!s.metadata.fromCache) { can(true); sendRest() } }, e => { console.error(e); can(false) })
   if ($('[data-replay]')) return
   // The page was made before the reader looked, so what is new to them is known only here.
   for (const v of $$('.view[data-seen]')) {
     const list = added.get(v.id), got = await seen.doc(v.id).get(), was = got.exists ? got.data() : null; if (was && !list.includes(was.turn)) continue
     if (was) glide(() => group(v, list.slice(list.indexOf(was.turn === list.at(-1) ? was.before : was.turn) + 1)))
-    v.before = was?.turn
+    v.before = was?.turn; if (v === view && !ownPick(v.id)) { on = pick(v); mark() }
   }
   tell = async (id, turn) => { const v = document.getElementById(id); if (v.before !== turn) await seen.doc(id).set({ turn, before: v.before ?? null, at: new Date().toISOString() }) }
 }
@@ -158,12 +191,12 @@ if (!$('[data-replay]')) {
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
-for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = $(`[data-issue][data-choice="${{ decide: '', next: 'next' }[t.dataset.now] ?? 'none'}"]`, v) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = $(`[data-issue][data-choice="${{ decide: '', next: 'next', explain: 'explain' }[t.dataset.now] ?? 'none'}"]`, v) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
 
 // ---- Several summaries on one page, and playing the turns
 function go(id) {
   $$('.view').forEach(v => v.hidden = v.id !== id); $$('[data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === id))
-  view = document.getElementById(id); on = new Set(); peek = null; upto = turns().length; label(); mark(); scrollTo(0, 0)
+  view = document.getElementById(id); on = pick(view); theirs = plain || !!ownPick(id); peek = null; upto = turns().length; label(); mark(); goBack()
 }
 const names = () => Object.fromEntries($$('[data-turn]', view).map(b => [b.dataset.turn, b]))
 const turns = () => order.get(view.id)
@@ -185,7 +218,8 @@ if (replay) replay.onclick = () => {
 }
 for (const b of $$('[data-go]')) b.onclick = () => go(b.dataset.go)
 
-// ---- How to compare before and now: one setting for the whole page, remembered
+// ---- How to compare before and now: one setting for the whole page, remembered for each summary
+// For a summary that has none of its own, it is the one that was chosen last. The page's head reads it.
 function compare(how) {
   if (![...$('.compare').options].some(o => o.value === how)) how = 'side'
   root.dataset.compare = how; $$('.compare').forEach(c => { c.value = how }); $$('.views input').forEach(r => { r.tabIndex = how === 'slider' ? 0 : -1 })
@@ -193,7 +227,7 @@ function compare(how) {
 }
 // The margin's lines follow while the pictures glide.
 function follow() { const end = performance.now() + 450; (function step() { performance.now() < end ? (lines(), requestAnimationFrame(step)) : mark() })() }
-for (const c of $$('.compare')) c.onchange = () => { try { localStorage.setItem('compare', c.value) } catch { /* A page may not be allowed to keep anything. */ } compare(c.value) }
+for (const c of $$('.compare')) c.onchange = () => { remember(view.id, { compare: c.value }); try { localStorage.setItem('compare', c.value) } catch { /* A page may not be allowed to keep anything. */ } compare(c.value) }
 for (const r of $$('.views input')) {
   const v = r.parentElement, set = () => { v.style.setProperty('--x', r.value + '%'); v.style.setProperty('--p', r.value / 100) }
   let from

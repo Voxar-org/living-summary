@@ -9,7 +9,7 @@ import { page } from '../src/page.mjs'
 import { stamp } from '../src/stamp.mjs'
 import { newTo, see } from '../src/store.mjs'
 const names = d => d.saved().turns.map(t => t.name), iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/
-const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', draw: [{ type: 'table', cols: ['Web'], rows: rows.map(([name, v]) => ({ name, cells: [v] })) }] })
+const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web'], rows: rows.map(([name, v]) => ({ name, cells: [v] })) }] })
 const edit = (d, f) => { const s = d.saved(); f(s); fs.writeFileSync(d.file(), JSON.stringify(s)) }
 
 test('a turn has the time it began, or the time it is given, and stands in order among the others', async t => {
@@ -42,7 +42,7 @@ test('a part, an issue and what was fixed go to the turn they are given, and to 
 test('what an earlier turn is said to have changed keeps the marks of the later ones', async t => {
   const d = desk(t); await d.ok(['start', 'Rides', '--turn', 'One', '--at', '2026-01-05']); await d.ok(['turn', 'Three', '--at', '2026-01-07']); await d.ok(['add', '--turn', 'one'], table(['End a ride', 'no'], ['Pay', 'no']))
   await d.ok(['add'], table(['End a ride', 'partly'], ['Pay', 'no'])); await d.ok(['turn', 'Two', '--at', '2026-01-06']); await d.ok(['add', '--turn', 'two'], table(['End a ride', 'yes'], ['Pay', 'yes']))
-  const [p] = d.saved().parts, [ride, pay] = p.draw[0].rows; assert.deepEqual(p.turns, ['one', 'two', 'three']); assert.deepEqual(ride.cells[0], { v: 'yes', turns: ['two', 'three'] }); assert.deepEqual(pay.cells[0], { v: 'yes', turns: ['two'] })
+  const [p] = d.saved().parts, [ride, pay] = p.attachments[0].rows; assert.deepEqual(p.turns, ['one', 'two', 'three']); assert.deepEqual(ride.cells[0], { v: 'yes', turns: ['two', 'three'] }); assert.deepEqual(pay.cells[0], { v: 'yes', turns: ['two'] })
   const row = (v, turns) => [{ type: 'table', rows: [{ name: 'A', x: v, ...(turns && { turns }) }] }]; assert.deepEqual(stamp(row(1, ['old', 'late']), row(2), 'mid', ['late'])[0].rows[0].turns, ['mid', 'late']); assert.deepEqual(stamp(row(1, ['old']), row(2), 'now')[0].rows[0].turns, ['now'])
 })
 test('new to the reader is what came to the page after they looked, whenever it happened', async t => {

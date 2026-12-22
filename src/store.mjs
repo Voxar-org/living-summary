@@ -15,12 +15,18 @@ export const place = cwd => ({ repo: git(cwd, 'rev-parse', '--path-format=absolu
 export const readJson = (file, none) => { if (!fs.existsSync(file)) return none; try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { throw new Error(`${file} cannot be read: ${e.message}`) } }
 // Written beside and moved, so that a reader never gets half a file.
 export function writeJson(file, data) { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}`; fs.writeFileSync(part, JSON.stringify(data, null, 1) + '\n'); fs.renameSync(part, file) }
+// A summary as it was saved. What is attached had another name before.
+const renamed = x => { if (!x.draw) return x; const { draw, ...rest } = x; return { ...rest, attachments: rest.attachments || draw } }
+export const load = file => { const s = readJson(file); return s && { ...s, parts: s.parts.map(renamed) } }
+export { renamed }
+// What takes attachments: the parts and the issues.
+export const holders = s => [...s.parts, ...(s.issues || [])]
 // A time as the page writes it, so that two can be compared as text.
 export const timed = at => typeof at === 'string' && !isNaN(Date.parse(at)) && new Date(at).toISOString() === at
 // Saves a list of [key, { at, ... }] beside what is there. The latest of each key counts.
 export function saveLatest(file, list) { const all = readJson(file, {}); for (const [k, v] of list) if (!all[k] || all[k].at < v.at) all[k] = v; writeJson(file, all); return all }
 
-export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(f => readJson(f)).sort((a, b) => a.at < b.at ? 1 : -1)
+export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(load).sort((a, b) => a.at < b.at ? 1 : -1)
 // The folders beside the summaries. No summary has one of these names.
 export const kept = ['data', 'past', 'removed']
 // Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
@@ -32,9 +38,10 @@ export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(
 export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }
 
 // seen: { turn, before } for each summary: the turn that had come to the page last when the reader looked, whenever it happened. What was new stays marked as new until something newer comes, also when the page is opened again.
-const seenFile = s => path.join(dirOf(s), 'seen.json')
-export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === asAdded(s.turns).at(-1)?.id ? o.before : o.turn) || undefined }
-export function see(s, turn) { const all = readJson(seenFile(s), {}); if (!s.turns.some(t => t.id === turn)) throw new Error(`There is no turn "${turn}"`); if (all[s.id]?.turn !== turn) writeJson(seenFile(s), { ...all, [s.id]: { turn, before: all[s.id]?.turn ?? null } }) }
+// dir: where the summary is, when that is not among the reader's own.
+const seenIn = dir => path.join(dir, 'seen.json')
+export const seenTo = (s, dir = dirOf(s)) => { const o = readJson(seenIn(dir), {})[s.id]; return o && (o.turn === asAdded(s.turns).at(-1)?.id ? o.before : o.turn) || undefined }
+export function see(s, turn, dir = dirOf(s)) { const all = readJson(seenIn(dir), {}); if (!s.turns.some(t => t.id === turn)) throw new Error(`There is no turn "${turn}"`); if (all[s.id]?.turn !== turn) writeJson(seenIn(dir), { ...all, [s.id]: { turn, before: all[s.id]?.turn ?? null } }) }
 // The ids of the turns that are new to the reader.
 export const newTo = s => since(s.turns, seenTo(s)).map(t => t.id)
 

@@ -8,7 +8,7 @@ import { openBrowser } from './open.mjs'
 import { page } from '../src/page.mjs'
 import { bin, desk, git, temp } from './desk.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
-const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', draw: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
+const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
 const png = (file, ...args) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
 
 test('a summary belongs to its repository and branch, also from another worktree', async t => {
@@ -30,31 +30,31 @@ test('a part is drawn by its data, gets the turn, and a later change marks only 
   const d = desk(t); await begin(d); const out = await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', '-'] }, { name: 'Pay', cells: ['yes', 'no'] })); assert.match(out, /where/); assert.ok(out.length < 400, out)
   assert.deepEqual(d.saved().parts[0].turns, ['return']); await d.ok(['turn', 'Phone'])
   await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', 'yes'] }, { name: 'Pay', cells: ['yes', 'no'] }, { name: 'Lock', cells: ['no', 'yes'] }))
-  const [p] = d.saved().parts, r = p.draw[0].rows; assert.deepEqual(p.turns, ['return', 'phone'])
+  const [p] = d.saved().parts, r = p.attachments[0].rows; assert.deepEqual(p.turns, ['return', 'phone'])
   assert.deepEqual(r[0].cells, ['yes', { v: 'yes', turns: ['phone'] }]); assert.deepEqual(r[1], { name: 'Pay', cells: ['yes', 'no'] }); assert.deepEqual(r[2].turns, ['phone'])
-  await d.ok(['add'], { id: 'where', title: 'Tried in two places' }); assert.equal(d.saved().parts.length, 1); assert.equal(d.saved().parts[0].title, 'Tried in two places'); assert.equal(d.saved().parts[0].draw[0].rows.length, 3)
+  await d.ok(['add'], { id: 'where', title: 'Tried in two places' }); assert.equal(d.saved().parts.length, 1); assert.equal(d.saved().parts[0].title, 'Tried in two places'); assert.equal(d.saved().parts[0].attachments[0].rows.length, 3)
   await d.ok(['remove', 'where']); assert.equal(d.saved().parts.length, 0); await d.no(/no part or issue "where"/, ['remove', 'where'])
 })
 test('a mistake is one line that names it, and nothing is saved', async t => {
   const d = desk(t); await begin(d); const was = JSON.stringify(d.saved())
-  await d.no(/kind "odd"/, ['add'], { kind: 'odd', title: 'X' }); await d.no(/No drawing "pie"/, ['add'], { kind: 'new', title: 'X', draw: [{ type: 'pie' }] }); await d.no(/title/, ['add'], { kind: 'new' }); await d.no(/JSON/, ['add'], '{"kind"')
-  await d.no(/unknown command "ad"/i, ['ad']); await d.no(/unknown.*"--txt"/i, ['issue', 'X', '--txt', 'y']); await d.no(/table.*rows|rows/i, ['add'], { kind: 'new', title: 'X', draw: [{ type: 'table', cols: ['a'] }] })
+  await d.no(/kind "odd"/, ['add'], { kind: 'odd', title: 'X' }); await d.no(/No attachment "pie"/, ['add'], { kind: 'new', title: 'X', attachments: [{ type: 'pie' }] }); await d.no(/title/, ['add'], { kind: 'new' }); await d.no(/JSON/, ['add'], '{"kind"')
+  await d.no(/unknown command "ad"/i, ['ad']); await d.no(/unknown.*"--txt"/i, ['issue', 'X', '--txt', 'y']); await d.no(/table.*rows|rows/i, ['add'], { kind: 'new', title: 'X', attachments: [{ type: 'table', cols: ['a'] }] })
   assert.equal(JSON.stringify(d.saved()), was)
 })
 test('pictures are given by path: a pair is compared, circled and measured, and the rest of a flow is copied', async t => {
   const d = desk(t); await begin(d); const f = n => path.join(d.cwd, n); png(f('a.png'), '-draw', 'rectangle 20,20 200,60'); png(f('b.png'), '-draw', 'rectangle 20,20 200,60', '-draw', 'rectangle 20,300 200,340')
-  await d.ok(['add'], { kind: 'changed', title: 'Photo added to the bill', draw: [{ type: 'pair', what: 'Photo added', page: 'to the bill', before: 'a.png', now: 'b.png' }, { type: 'flow', steps: [{ img: 'a.png', cap: 'Bill' }, { img: 'b.png', cap: 'Photo' }] }] })
-  const [pair, flow] = d.saved().parts[0].draw; assert.deepEqual(pair.size, [360, 640]); assert.ok(pair.share > 0 && pair.share < .2); assert.equal(pair.circles.now.length, 1); assert.equal(pair.circles.before.length, 0); assert.deepEqual(flow.size, [360, 640])
+  await d.ok(['add'], { kind: 'changed', title: 'Photo added to the bill', attachments: [{ type: 'pair', what: 'Photo added', page: 'to the bill', before: 'a.png', now: 'b.png' }, { type: 'flow', steps: [{ img: 'a.png', cap: 'Bill' }, { img: 'b.png', cap: 'Photo' }] }] })
+  const [pair, flow] = d.saved().parts[0].attachments; assert.deepEqual(pair.size, [360, 640]); assert.ok(pair.share > 0 && pair.share < .2); assert.equal(pair.circles.now.length, 1); assert.equal(pair.circles.before.length, 0); assert.deepEqual(flow.size, [360, 640])
   for (const i of [pair.before, pair.now, pair.diff, ...flow.steps.map(s => s.img)]) assert.ok(fs.existsSync(path.join(d.dir(), 'img', i)), i)
-  assert.equal(pair.now, flow.steps[1].img); await d.no(/nope\.png/, ['add'], { kind: 'new', title: 'X', draw: [{ type: 'flow', steps: [{ img: 'nope.png', cap: 'X' }] }] })
-  const part = JSON.parse(await d.ok(['show', 'photo-added-to-the-bill'])); part.text = 'As it was asked.'; await d.ok(['add'], part); assert.deepEqual(d.saved().parts[0].draw[0], pair)
+  assert.equal(pair.now, flow.steps[1].img); await d.no(/nope\.png/, ['add'], { kind: 'new', title: 'X', attachments: [{ type: 'flow', steps: [{ img: 'nope.png', cap: 'X' }] }] })
+  const part = JSON.parse(await d.ok(['show', 'photo-added-to-the-bill'])); part.text = 'As it was asked.'; await d.ok(['add'], part); assert.deepEqual(d.saved().parts[0].attachments[0], pair)
 })
 test('data that was drawn once is known: by name, with the rest of its fields, and what was removed is forgotten', async t => {
-  const d = desk(t); await begin(d); const draw = types => ({ kind: 'changed', title: 'Data ' + JSON.stringify(types).length, draw: [{ type: 'relations', types }] })
+  const d = desk(t); await begin(d); const draw = types => ({ kind: 'changed', title: 'Data ' + JSON.stringify(types).length, attachments: [{ type: 'relations', types }] })
   const out = await d.ok(['add'], draw([{ id: 'Ride', fields: [{ name: 'id', type: 'ID' }, { name: 'station', type: 'Station', to: 'Station', change: 'gone' }, { name: 'rider', type: 'User', to: 'User' }, { name: 'price', was: 'Int', type: 'Float' }] }, { id: 'User', fields: [{ name: 'email', type: 'String' }] }])); assert.ok(out)
-  const first = d.saved().parts[0].draw[0].types; assert.ok(first.every(x => x.at?.length === 2)); assert.notDeepEqual(first[0].at, first[1].at)
+  const first = d.saved().parts[0].attachments[0].types; assert.ok(first.every(x => x.at?.length === 2)); assert.notDeepEqual(first[0].at, first[1].at)
   await d.ok(['add'], draw(['User', { id: 'Ride', rest: true, fields: [{ name: 'photo', type: 'Url', change: 'new' }] }]))
-  const [user, ride] = d.saved().parts[1].draw[0].types; assert.equal(user.context, true); assert.deepEqual(user.fields, [{ name: 'email', type: 'String' }])
+  const [user, ride] = d.saved().parts[1].attachments[0].types; assert.equal(user.context, true); assert.deepEqual(user.fields, [{ name: 'email', type: 'String' }])
   assert.deepEqual(ride.fields.map(f => f.name), ['id', 'rider', 'price', 'photo']); assert.deepEqual(ride.fields[2], { name: 'price', type: 'Float' })
   assert.match(await d.ok(['add'], draw([{ id: 'User', fields: [{ name: 'email', type: 'String' }, { name: 'phone', type: 'String', change: 'new' }] }])), /Ride/); await d.no(/"Bike".*Ride, User/, ['add'], draw(['Bike']))
   assert.match(await d.ok(['data']), /Ride: id, rider → User, price, photo/); assert.match(await d.ok(['data', 'Ride']), /Float/)
@@ -65,8 +65,8 @@ test('finding and showing cost little: a line for each hit, an outline, and one 
   const all = await d.ok(['show']); for (const w of ['a-ride-ends-anywhere', 'where', 'slow-photo', 'Return']) assert.match(all, new RegExp(w)); assert.ok(all.length < 700)
 })
 test('a drawing says when to use it, and one shows its data without the pictures', async t => {
-  const d = desk(t), all = await d.ok(['drawings']); for (const n of ['pair', 'cost', 'lanes']) assert.match(all, new RegExp('^' + n + ':', 'm')); assert.match(all, /cost:.*Always/)
-  const one = await d.ok(['drawings', 'flow']); assert.ok(one.length < 1500, one.length); assert.match(one, /"steps"/); assert.doesNotMatch(one, /data:image/)
+  const d = desk(t), all = await d.ok(['attachments']); for (const n of ['pair', 'cost', 'lanes']) assert.match(all, new RegExp('^' + n + ':', 'm')); assert.match(all, /cost:.*Always/)
+  const one = await d.ok(['attachments', 'flow']); assert.ok(one.length < 1500, one.length); assert.match(one, /"steps"/); assert.doesNotMatch(one, /data:image/)
 })
 test('a pull request waits until the last turn says what is left, and each issue is handled', async t => {
   const d = desk(t); await begin(d); await d.no(/"Return" says nothing about issues/, ['check']); await d.ok(['no-issues']); assert.match(await d.ok(['check']), /tested/i)
@@ -97,7 +97,7 @@ test('photographs are named after the end of their address, and never two the sa
 })
 test('a pair that goes on from another one says that the other shows an old screen', async t => {
   const d = desk(t); await begin(d); const pic = (n, c) => execFileSync('magick', ['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
-  const pair = (id, before, now) => ({ id, kind: 'changed', title: id, draw: [{ type: 'pair', what: id, page: 'on the bill', before: before + '.png', now: now + '.png' }] })
+  const pair = (id, before, now) => ({ id, kind: 'changed', title: id, attachments: [{ type: 'pair', what: id, page: 'on the bill', before: before + '.png', now: now + '.png' }] })
   assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'b')), /old screen/); await d.ok(['turn', 'Later']); assert.match(await d.ok(['add'], pair('second', 'b', 'c')), /first.*old screen/s)
   await d.ok(['remove', 'second']); assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'c')), /old screen/)
 })
@@ -107,7 +107,7 @@ test('the page for the chat is a picture of what is new, and a page can be photo
   await d.ok(['turn', 'Photo']); await d.ok(['add'], table({ name: 'Pay', cells: ['yes', 'no'] })); await d.ok(['photograph', 'shots', 'data:text/html,<title>Hi</title><body style="margin:0;height:1200px">Hi', '--width', '400']); const [one] = fs.readdirSync(path.join(d.cwd, 'shots')); assert.deepEqual(size(path.join(d.cwd, 'shots', one)), [800, 2400])
 })
 test('a picture for the chat is seen without scrolling: the first change whole, a line for each of the others, and how many issues are left', async t => {
-  const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, draw: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
+  const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, attachments: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
   const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number) }
   await d.ok(['add'], [1, 2, 3, 4, 5, 6].map(tall)); for (const n of ['One', 'Two', 'Three', 'Four']) await d.ok(['issue', n + ' is slow']); const [w, h] = await look(); assert.equal(w, 1520); assert.ok(h > 1200 && h <= 2000, String(h))
   await d.ok(['add'], Array.from({ length: 30 }, (_, i) => tall(i + 10))); assert.ok((await look())[1] <= 2000)
@@ -130,7 +130,7 @@ test('the page is served from the data, saves what is chosen, and remembers what
   const see = turn => put('seen.json', { id: 'rides-end-anywhere', turn }); assert.deepEqual(await fresh(), ['return']); assert.equal(await see('return'), 200); assert.deepEqual(await fresh(), ['return'])
   await d.ok(['turn', 'Photo']); assert.deepEqual(await fresh(), ['photo']); await see('photo'); await see('photo'); assert.deepEqual(await fresh(), ['photo']); await d.ok(['turn', 'More']); await d.ok(['turn', 'Even more']); assert.deepEqual(await fresh(), ['even-more', 'more'])
   const b = await openBrowser(); t.after(() => b.close()); const v = await b.newPage(); await v.goto(url); await new Promise(r => setTimeout(r, 5500)); assert.equal(JSON.parse(fs.readFileSync(path.join(d.dir(), 'seen.json'), 'utf8'))['rides-end-anywhere'].turn, 'photo', 'a page that is only opened, as an agent does, is not seen'); await v.mouse.move(200, 300); await v.mouse.move(220, 320); const look = () => JSON.parse(fs.readFileSync(path.join(d.dir(), 'seen.json'), 'utf8'))['rides-end-anywhere'].turn, end = Date.now() + 9000; assert.equal(look(), 'photo'); while (look() !== 'even-more' && Date.now() < end) await new Promise(r => setTimeout(r, 200)); assert.equal(look(), 'even-more'); assert.deepEqual(await fresh(), ['even-more', 'more'])
-  assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/drawings/'), /Which drawing to use when/)
+  assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/attachments/'), /Which attachment to use when/)
 })
 test('the server goes on with the new version when the tool is changed, at the same address, and is gone when it is stopped', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = new URL('..', import.meta.url).pathname; for (const n of ['src', 'bin', 'package.json']) fs.cpSync(path.join(root, n), path.join(own, n), { recursive: true })
@@ -141,4 +141,12 @@ test('the server goes on with the new version when the tool is changed, at the s
   // Half a change is not served, and the next one is.
   fs.writeFileSync(file, was + '\n}'); await new Promise(r => setTimeout(r, 1500)); fs.writeFileSync(file, was.replace('Issues found', 'Still left')); await soon(/Still left/)
   p.kill(); const end = Date.now() + 8000; while (await get() && Date.now() < end) await new Promise(r => setTimeout(r, 100)); assert.equal(await get(), '')
+})
+test('a reader who asks for more on an issue gets it first, and then chooses again', async t => {
+  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'explain', '--said', 'what is slow?']); assert.match(await d.ok(['show']), /slow-photo.*Explain more/); await d.no(/To explain[\s\S]*slow-photo/, ['check'])
+  const out = await d.ok(['turn', 'Photo']); assert.match(out, /Explain first[\s\S]*slow-photo/); assert.doesNotMatch(out, /Not decided/)
+  // Other words for the title explain nothing.
+  await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo']); await d.no(/To explain/, ['check']); await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo', '--text', 'It is sent twice.']); await d.ok(['no-issues'])
+  assert.match(await d.ok(['show']), /slow-photo.*not decided/); await d.no(/To decide[\s\S]*slow-photo/, ['check']); assert.deepEqual(d.saved().issues[0].turns, ['return', 'photo'])
+  await d.ok(['choose', 'slow-photo', 'explain', '--said', 'still not clear']); await d.no(/To explain/, ['check'])
 })

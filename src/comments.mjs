@@ -3,12 +3,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { readJson, saveLatest, timed, writeJson } from './store.mjs'
-import { esc } from './html.mjs'
+import { bubble, esc } from './html.mjs'
 import { key } from './issues.mjs'
 import { magick, sizeOf } from './pictures.mjs'
 
 const word = (v, most = 300) => typeof v === 'string' && v.length > 0 && v.length <= most, count = v => Number.isInteger(v) && v >= 0 && v < 1000
-// What was marked. Every key may be left out: part, issue (their ids), draw (which drawing of the part), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
+// What was marked. Every key may be left out: part, issue (their ids), draw (which attachment of it), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
 const known = { part: word, issue: word, detail: word, side: word, picture: word, draw: count, nth: count, live: v => !!v && typeof v === 'object' && [v.side, v.route, v.label].every(x => x === undefined || word(x)), img: v => word(v) && /^\w[\w.-]*$/.test(v), box: v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) }
 const place = on => !!on && typeof on === 'object' && !Array.isArray(on) && JSON.stringify(on).length <= 4000 && Object.entries(known).every(([k, fits]) => on[k] === undefined || fits(on[k]))
 export const valid = (k, c) => key.test(k) && timed(c?.at) && place(c.on) && (c.text === null || (word(c.text, 2000) && !!c.text.trim()))
@@ -28,7 +28,7 @@ export const state = (s, dir) => ({ comments: read(dir), answers: s ? s.answers 
 
 // Where it is, in words an agent can go by.
 export function where(on, s) {
-  const issue = on.issue && s.issues?.find(i => i.id === on.issue), p = s.parts.find(x => x.id === on.part), d = p?.draw?.[on.draw]
+  const issue = on.issue && s.issues?.find(i => i.id === on.issue), p = s.parts.find(x => x.id === on.part), d = (issue || p)?.attachments?.[on.draw]
   const live = on.live && [on.live.label && `“${on.live.label}”`, `${on.live.route ? `at ${on.live.route} ` : ''}in the live app`, on.live.side, d?.page, !on.img && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top`]
   const inside = (live || [on.detail && `“${on.detail}”`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page]).filter(Boolean).join(', ')
   return (issue ? `The issue “${issue.title}”` : p ? p.title : on.part || on.issue ? `${on.part || on.issue}, which is gone` : 'The page') + (inside ? `: ${inside}` : '')
@@ -62,8 +62,6 @@ export function give(s, dir) {
 export const forget = (id, dir) => fs.rmSync(path.join(marks(dir), id + '.png'), { force: true })
 
 // ---- On the page. comments.js does the rest.
-// A speech bubble: with lines while it waits, with a tick when it is answered.
-const bubble = '<svg class="bubble" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 2.5h12.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1-3.1 3.1H8.8l-6.3 5V5.6a3.1 3.1 0 0 1 3.1-3.1z"/><path class="lines" d="M7.3 7.5h9.4M7.3 11.5h6"/><path class="tick" d="M7.8 9.7l3 3 5.4-6"/></svg>'
 const button = `<button type="button" class="float" data-mark disabled title="Comments cannot be saved here"><span>${bubble}Comment</span><span>Done</span></button>`
 // What floats beside the issues that are left: the button, and above it how many comments wait.
 export function talk(s, comments = {}) {

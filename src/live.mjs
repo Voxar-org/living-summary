@@ -5,10 +5,10 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { home } from './store.mjs'
+import { holders, home } from './store.mjs'
 import { keepPicture, oneColour, sizeOf } from './pictures.mjs'
 import { photograph } from './browser.mjs'
-import { fits, sides } from './drawings/live.mjs'
+import { fits, sides } from './attachments/live.mjs'
 import { typeOf } from './types.mjs'
 const LIMIT = 100e6, MANY = 10000, PHONE = [390, 844], stop = m => { throw new Error(m) }, mb = n => Math.round(n / 1e6) + ' MB'
 const foldersIn = dir => path.join(dir, 'live')
@@ -35,11 +35,11 @@ function copy(folder, dir, cwd) {
   const part = `${to}.${process.pid}`; try { for (const f of files) { fs.mkdirSync(path.dirname(path.join(part, f)), { recursive: true }); fs.copyFileSync(path.join(real, f), path.join(part, f)) } fs.renameSync(part, to) } finally { fs.rmSync(part, { recursive: true, force: true }) }
   return id
 }
-// Every side of every live view in some parts.
-const livesOf = parts => parts.flatMap(p => p.draw || []).filter(d => d.type === 'live').flatMap(d => sides(d).map(k => d[k]))
+// Every side of every live view that is attached to some parts and issues.
+const livesOf = all => all.flatMap(p => p.attachments || []).filter(d => d.type === 'live').flatMap(d => sides(d).map(k => d[k]))
 // An app can be many MB, so what no part shows any longer is taken away.
 export function tidy(s, dir) {
-  const all = foldersIn(dir), used = new Set(livesOf(s.parts).map(x => x.copy))
+  const all = foldersIn(dir), used = new Set(livesOf(holders(s)).map(x => x.copy))
   for (const n of fs.existsSync(all) ? fs.readdirSync(all) : []) if (!used.has(n)) fs.rmSync(path.join(all, n), { recursive: true, force: true })
 }
 
@@ -64,7 +64,7 @@ async function answers(address) {
   }
 }
 // The addresses in a summary that nothing answers at. Their live views show only the picture.
-export const silent = async s => { const all = [...new Set(livesOf(s.parts).map(x => x.address).filter(Boolean))]; return (await Promise.all(all.map(a => get(new URL(a)).then(() => null, () => a)))).filter(Boolean) }
+export const silent = async s => { const all = [...new Set(livesOf(holders(s)).map(x => x.address).filter(Boolean))]; return (await Promise.all(all.map(a => get(new URL(a)).then(() => null, () => a)))).filter(Boolean) }
 
 // ---- Taking them in
 const originOf = (id, port) => `http://${id}.localhost:${port}`
@@ -86,7 +86,7 @@ export async function takeLive(parts, was, dir, cwd) {
       return out
     }
     const list = []
-    for (const p of parts) { if (!p.draw) { list.push(p); continue } const draw = []; for (const d of p.draw) { if (d.type !== 'live') { draw.push(d); continue } const o = { ...d, size: d.size || PHONE }; fits(o); for (const k of sides(o)) o[k] = await side(o, k); draw.push(o) } list.push({ ...p, draw }) }
+    for (const p of parts) { if (!p.attachments) { list.push(p); continue } const attachments = []; for (const d of p.attachments) { if (d.type !== 'live') { attachments.push(d); continue } const o = { ...d, size: d.size || PHONE }; fits(o); for (const k of sides(o)) o[k] = await side(o, k); attachments.push(o) } list.push({ ...p, attachments }) }
     const seen = shots.length ? await photograph(shots) : []
     for (const [i, s] of shots.entries()) {
       const { drawn, ms, error } = seen[i]; if (!drawn) stop(`${s.from.address || `${s.from.folder || 'The copy'} at ${s.of.path}`} draws nothing: one colour after ${Math.round(ms / 1000)} seconds. ${error ? 'The page says: ' + error : 'Try it in a browser'}`)

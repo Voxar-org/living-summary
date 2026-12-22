@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { read, save, valid } from './issues.mjs'
 import * as comments from './comments.mjs'
-import { home, readJson, see, seenTo } from './store.mjs'
+import { home, load, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
 import { esc } from './html.mjs'
 import { answer } from './live.mjs'
@@ -22,7 +22,7 @@ export function serve(folder) {
     const l = listeners.get(dir) || new Set(); listeners.set(dir, l); l.add(r); r.on('close', () => l.delete(r)); r.writeHead(200, { 'cache-control': 'no-store' }); r.flushHeaders(); if (comments.unread(dir)) r.end('sent')
   }
   const send = dir => { comments.send(dir); for (const r of listeners.get(dir) || []) r.end('sent') }
-  const summary = dir => readJson(path.join(dir, 'summary.json')), put = (q, r, dir, name) => {
+  const summary = dir => load(path.join(dir, 'summary.json')), put = (q, r, dir, name) => {
     let body = ''
     q.setEncoding('utf8'); q.on('data', d => { if (body.length <= most[name]) body += d }); q.on('end', () => {
       if (!ours(q)) return no(r, 403, 'Not from this page')
@@ -30,7 +30,7 @@ export function serve(folder) {
       try {
         if (name === 'sent.json') send(dir)
         else if (name === 'comments.json') { if (!c || !comments.valid(c.id, c)) return no(r, 400, 'Not a comment'); comments.save(dir, [[c.id, c]]) }
-        else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
+        else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn, dir) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
         end(r, 200, json, '{}')
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
@@ -44,13 +44,13 @@ export function serve(folder) {
     if (!f.startsWith(root) || /^\/[^/]+\/live(\/|$)/i.test(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
-      if (at === '/drawings/') return end(r, 200, html, page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
+      if (at === '/attachments/') return end(r, 200, html, page({ summaries: [], gallery: true, title: 'Which attachment to use when' }))
       if ((Object.hasOwn(most, name) || name === 'listen') && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) {
         if (name === 'listen') return ours(q) ? listen(q, r, dir) : no(r, 403, 'Not from the command')
         if (q.method === 'PUT') return put(q, r, dir, name)
         return end(r, 200, json, JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
       }
-      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
+      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s, f) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
     const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, typeOf(file), d))
   })
