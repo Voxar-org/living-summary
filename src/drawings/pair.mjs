@@ -3,19 +3,20 @@ import { screen } from '../screen.mjs'
 const bill = (last, changed) => screen({ title: 'Your ride', changed, lines: [['Time', '18 min'], ['Price', '24 kr'], last] })
 // Circles help only while they point at a part of the picture.
 const most = (d, list) => d.share > .5 || list.reduce((n, [, , w, h]) => n + w * h, 0) > 6000
-// The pictures are of the whole screen, so that anyone can tell which it is. what: what is different. where: in or on what, the end of the same sentence.
+// A pair is about a page, also when a single part of it came or went: the page is what changed for whoever uses it.
+// So the pictures show the page from its top, and the line above starts with it. page: its name. what: the rest of the sentence, what is different about it.
 // circles: { before: what is gone, now: what is new }, each [x, y, width, height] in % of the picture. share: how much changed, 0 to 1. compare.mjs measures both.
-const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.what)} ${esc(d.where)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
+const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.page)} ${esc(d.what)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
 export default {
   title: 'A screen before and now',
-  when: ['A screen or component looks different: show the whole screen', 'Proving that a screen did not change'],
-  example: { type: 'pair', what: 'The photo has its own row', where: 'on the bill', size: [720, 1280], share: 0.03, circles: { before: [[3, 36.2, 94, 10]], now: [[3, 36.2, 94, 10]] }, before: bill(['Station', 'Central']), now: bill(['Photo', '1 attached', 1]), diff: bill(['Photo', '1 attached', 1], 1) },
-  html: d => { if (!d.where) throw new Error(`pair "${d.what}" does not say where in the app it is`)
-    return `<figure class="draw pair${d.diff ? ' differs' : ''}${d.size[1] > d.size[0] * 1.2 ? ' tall' : ''}"${by(d)}><figcaption><b><span>Before</span><span class="how"></span></b><span>${esc(d.what)} <span>${esc(d.where)}</span></span><b>Now</b></figcaption>
+  when: ['A page looks different', 'A part came to a page, went from it or moved: show the page, not the part', 'Proving that a screen did not change'],
+  example: { type: 'pair', page: 'The bill', what: 'has a row for the photo', size: [720, 1280], share: 0.03, circles: { before: [[3, 36.2, 94, 10]], now: [[3, 36.2, 94, 10]] }, before: bill(['Station', 'Central']), now: bill(['Photo', '1 attached', 1]), diff: bill(['Photo', '1 attached', 1], 1) },
+  html: d => { if (!d.page) throw new Error(`pair "${d.what}" does not name its page`)
+    return `<figure class="draw pair${d.diff ? ' differs' : ''}${d.size[1] > d.size[0] * 1.2 ? ' tall' : ''}" style="--long:${d.size[1] / d.size[0]}"${by(d)}><figcaption><b><span>Before</span><span class="how"></span></b><span>${esc(d.page)} <span>${esc(d.what)}</span></span><b>Now</b></figcaption>
 <div class="views" style="--r:${d.size[0]}/${d.size[1]}">${shot(d, d.before, 'Before')}${d.diff ? shot(d, d.diff, 'Difference') : ''}${shot(d, d.now, 'Now')}<i class="bar"></i><i class="hole"></i><input type="range" min="0" max="100" value="50" aria-label="Slide between before and now" tabindex="-1"></div></figure>` },
   // A picture has one size, however it is compared, so nothing moves and nothing is left empty. Tall ones leave room for three beside each other; of others, and on a phone, the difference takes the place of the old one.
   css: `
-.pair{--g:14px;--w:calc((100cqi - var(--g))/2);--mid:calc(50% - var(--w)/2);container-type:inline-size}.pair.tall{--w:min(240px,(100cqi - 2*var(--g))/3)}
+.pair{--g:14px;--w:calc((100cqi - var(--g))/2);--mid:calc(50% - var(--w)/2);container-type:inline-size}.pair.tall{--w:min(240px,(100cqi - 2*var(--g))/3,620px/var(--long))}
 .pair figcaption{width:calc(2*var(--w) + var(--g));margin-inline:auto;transition:width var(--t);display:grid;grid-template-columns:1fr auto 1fr;gap:2px 14px;align-items:last baseline;margin-bottom:8px}
 .pair figcaption b{font-size:14px;color:var(--mute)}.pair figcaption b:last-child{text-align:right}.pair figcaption>span{text-align:center;max-width:calc(2*var(--w) + var(--g) - 130px);text-wrap:balance;font-weight:600}.pair figcaption>span>span{font-weight:400}
 .views{--x:50%;position:relative}.views::before{content:"";display:block;width:var(--w);aspect-ratio:var(--r)}

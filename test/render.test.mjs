@@ -24,13 +24,13 @@ test('text from the data is never markup', () => {
 test('a pair is headed Before, what changed, Now, with the difference between the two', () => {
   const html = draw(drawings.pair.example)
   const cap = words(html.match(/<figcaption>.*?<\/figcaption>/s)[0]).trim()
-  assert.equal(cap, `Before ${drawings.pair.example.what} ${drawings.pair.example.where} Now`)
+  assert.equal(cap, `Before ${drawings.pair.example.page} ${drawings.pair.example.what} Now`)
   const at = c => html.indexOf(`data-cap="${c}"`)
   assert.ok(at('Before') < at('Difference') && at('Difference') < at('Now'))
 })
-test('a pair says where in the app it is', () => {
-  const { where, ...lost } = drawings.pair.example
-  assert.ok(where); assert.throws(() => draw(lost), /pair "The photo has its own row" does not say where/)
+test('a pair is about a page, and names it first', () => {
+  const { page: name, ...lost } = drawings.pair.example
+  assert.ok(name); assert.throws(() => draw(lost), /pair "has a row for the photo" does not name its page/)
 })
 test('what is gone is circled before, what is new now, unless it is most of the picture', () => {
   const p = drawings.pair.example

@@ -20,7 +20,7 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
-- A pair of pictures shows the whole screen, never a cut-out that could be of anything, and its line says what is different and where in the app: "No depots on the customer page".
+- A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out, and its line starts with the page: "The customer page has no depots". The same goes for titles.
 - A picture has the same size however it is compared, so nothing is left empty beside it.
 - In the difference picture, what is new is green and what is gone is red, where it was. What only moved is not marked.
 - A picture opens at its own size, never larger, with room around it to press to close it.

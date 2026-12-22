@@ -113,6 +113,10 @@ for (const w of [1280, 692, 390]) test('a screen keeps its size however it is co
   const [first] = await look()
   for (const how of ['side', 'diff', 'peek', 'slider']) { await choose(p, how); for (const s of await look()) assert.deepEqual(s, [first[0], 0, true], how) }
 })
+test('a long page is shown whole, and still fits on the screen', async () => {
+  const p = await open(), high = await p.$eval('.pair', e => { const i = e.cloneNode(true); i.style.setProperty('--long', 3.2); i.querySelector('.views').style.setProperty('--r', '780/2496'); e.after(i); const h = i.querySelector('.views').getBoundingClientRect().height, w = i.querySelector('.shot').getBoundingClientRect().width; i.remove(); return [h, h / w] })
+  assert.ok(high[0] <= 640 && Math.abs(high[1] - 3.2) < .02, high.join())
+})
 test('on a phone the difference takes the place of the old picture, and says so', async () => {
   const p = await open(390, true); await choose(p, 'diff')
   assert.deepEqual(await p.$eval('.pair', e => [...e.querySelectorAll('.shot')].filter(s => s.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map(s => s.dataset.cap)), ['Difference', 'Now'])
@@ -165,7 +169,8 @@ test('relations are drawn as lines, also the ones that did not change', async ()
 test('a picture opens at its own size, grows out of the page, and leaves room to press outside', async () => {
   const p = await open(1600); await p.setViewport({ width: 1600, height: 1700 }); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200)
   const small = await p.$eval('.pair .shot[data-cap="Now"]', e => e.getBoundingClientRect().width), size = () => p.$eval('#full img', i => i.getBoundingClientRect().width)
-  await p.click('.pair .shot[data-cap="Now"]'); await wait(60); const mid = await size(); await wait(400); assert.equal(await size(), 720); assert.ok(mid > small && mid < 720, small + ' ' + mid)
+  await p.evaluate(() => { window.sizes = []; const see = () => { const w = document.querySelector('#full img').getBoundingClientRect().width; if (w) sizes.push(w); if (sizes.length < 400) requestAnimationFrame(see) }; see() })
+  await p.click('.pair .shot[data-cap="Now"]'); await wait(600); assert.equal(await size(), 720); const mid = (await p.evaluate(() => sizes)).filter(w => w > small + 1 && w < 719); assert.ok(mid.length > 1 && mid.every((w, i) => !i || w >= mid[i - 1]), mid.join())
   await p.mouse.click(60, 500); await wait(400); assert.ok(!await p.$eval('#full', d => d.open))
   for (const [w, h] of [[1280, 860], [765, 842], [390, 800]]) { const q = await open(w, w < 500); await q.setViewport({ width: w, height: h, hasTouch: w < 500, isMobile: w < 500 }); for (const shot of ['.pair .shot', '.steps .shot']) { await q.evaluate(s => document.querySelector(s).click(), shot); await wait(400); const r = await q.$eval('#full img', i => { const r = i.getBoundingClientRect(); return [r.width / innerWidth, r.height / innerHeight] }); assert.ok(r[0] <= .93 && r[1] <= .82, w + shot + r); await q.keyboard.press('Escape'); await wait(400) } }
 })
