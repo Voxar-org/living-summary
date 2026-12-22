@@ -13,7 +13,7 @@ import { fill, known, remember } from './data.mjs'
 import { stamp } from './stamp.mjs'
 import { folders, takeIn } from './pictures.mjs'
 import { photograph } from './browser.mjs'
-import { serve } from './serve.mjs'
+import { keepServing } from './renew.mjs'
 import { silent, takeLive, tidy } from './live.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
@@ -81,7 +81,9 @@ export const commandsOf = {
   listen: { use: `[--port ${PORT}]   waits until the reader sends comments from the page, then prints them. Run it in the background`, run: async (_, o) => {
     const s = current(), port = +(o.port ?? PORT); if (!await running(port)) stop('Listening needs the local server. Start it first, in the background: serve')
     // The server holds the connection until the reader sends, so nothing is asked again and again, and the page knows that somebody listens.
-    const got = await new Promise((r, no) => { http.get(`${local(port)}${s.id}/listen`, { headers: { 'content-type': 'application/json' } }, a => { let t = ''; a.setEncoding('utf8'); a.on('data', d => { t += d }); a.on('end', () => r(t)); a.on('error', () => r('')) }).on('error', no) })
+    const ask = () => new Promise((r, no) => { http.get(`${local(port)}${s.id}/listen`, { headers: { 'content-type': 'application/json' } }, a => { let t = ''; a.setEncoding('utf8'); a.on('data', d => { t += d }); a.on('end', () => r(t)); a.on('error', () => r('')) }).on('error', no) })
+    // It goes away for a moment when the tool was changed.
+    let got = await ask(); while (got !== 'sent') { const end = Date.now() + 5000; let back = false; while (!back && Date.now() < end) { await new Promise(r => setTimeout(r, 200)); back = await running(port) } if (!back) break; got = await ask().catch(() => '') }
     if (got !== 'sent') stop('The local server stopped. Start it again with serve, then listen'); say(comments.give(current(), dirOf(s)) || 'No comment waits')
   } },
   take: { use: '<file>   choices and comments from an artifact\'s database, one JSON object { id, data } on each line', run: ([file]) => {
@@ -108,7 +110,7 @@ export const commandsOf = {
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
     if (port && await running(port)) return say(url(port), 'It is already running.', pane)
-    const server = serve(home()); await new Promise((r, no) => { server.once('error', e => no(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Choose another with --port` : e.message))); server.listen(port, '127.0.0.1', r) }); say(url(server.address().port), pane)
+    say(url(await keepServing(port)), pane)
   } },
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
