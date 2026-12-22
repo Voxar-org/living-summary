@@ -29,9 +29,31 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 - In the difference picture, what is gone is drawn where it was. What only moved is not marked.
 - A picture opens at its own size, never larger, with room around it to press to close it.
 - The number in a row stays the same at every width. There is one other layout, for phones.
-- A part says what kind it is: new feature, changed, removed, how it works now, tested, not done.
+- A part says what kind it is: new feature, changed, removed, how it works now, tested.
+- What is left undone is an issue in the list at the end, never a part or only a line of text. How many are left to decide is always in sight.
 - What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
+
+## Issues, and the check before a pull request
+
+Everything the agent found and did not fix goes in the summary's `issues`, in the turn it is found: `{ id, title, text, turns }`. When there are none, write `issues: []`. Without it the check refuses, since nobody has said that there are none.
+
+The reader chooses for each with one click. There is no choice until they do, and pressing the same one again takes it back.
+
+| Choice | What the agent does | Before a pull request |
+|---|---|---|
+| None | Asks nothing more, and leaves it in the list | Waits |
+| Fix next turn | Fixes it first in the next turn, then adds `fixed` with that turn's id | Waits until it is fixed |
+| Fix later | Reminds the reader after the pull request, to fix it then or in another session | Goes on |
+| Don't fix | Leaves it | Goes on |
+
+The agent never chooses for the reader, and never opens a pull request while this ends with an error:
+
+```bash
+node src/ready.mjs <folder>
+```
+
+It names what is left to decide, what to fix first, and what to remind the reader of. The local server saves the choices in `choices.json` in the folder. In an artifact they are saved in its database, in the collection `choices`: declare the capability `db` with `{ "rules": [{ "path": "choices", "read": "view", "write": "admin" }] }`, so that only its owner and editors choose. Read the collection to a file, one JSON object on each line, and give it to the check with `--from <file>`. The latest choice counts.
 
 ## Compare two photographs
 

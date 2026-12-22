@@ -13,4 +13,9 @@ export const task = {
       { type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Return', cells: ['yes', { v: 'yes', turns: ['phone'] }] }, { name: 'Pay', cells: ['no', '-'] }] }] },
     { kind: 'changed', title: 'Data', turns: ['photo'], draw: [drawings.relations.example] },
   ],
+  issues: [
+    { id: 'old-locks', title: 'Two old locks never answer', text: 'Their riders still need a station.', turns: ['photo'] },
+    { id: 'large-photo', title: 'A large photo takes a minute', turns: ['photo'] },
+    { id: 'billed-twice', title: 'A ride could be billed twice', turns: ['return'], fixed: 'photo' },
+  ],
 }

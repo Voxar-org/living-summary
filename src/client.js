@@ -21,7 +21,7 @@ function mark() {
   for (const e of $$('[data-on]')) { delete e.dataset.on; e.style.boxShadow = '' }
   const rings = new Map()
   for (const t of active()) for (const e of targets(t)) rings.set(e, [...(rings.get(e) || []), button(t).style.getPropertyValue('--c')])
-  for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('td,th,.call') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
+  for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('td,th,.call,.issue') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
   view.classList.toggle('picking', rings.size > 0)
   for (const p of $$('.part', view)) p.classList.toggle('hit', p.matches('[data-on]') || !!$('[data-on]', p))
   for (const b of $$('[data-turn]', view)) b.setAttribute('aria-pressed', on.has(b.dataset.turn))
@@ -34,7 +34,7 @@ function lines() {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
     let above = 0, below = 0
     for (const e of targets(t)) {
-      const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call') ? 0 : 6), Y = q.top + Math.min(q.height / 2, 34)
+      const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call,.issue') ? 0 : 6), Y = q.top + Math.min(q.height / 2, 34)
       if (Y < top) { above++; continue }
       if (Y > end) { below++; continue }
       if (!wide.matches) continue
@@ -76,6 +76,59 @@ for (const p of $$('.part[data-t]')) {
   p.onpointerleave = () => $$('.lit').forEach(b => b.classList.remove('lit'))
 }
 
+// ---- Issues: one click chooses, and is saved where the page is: by the local server, or in the artifact's database
+const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
+const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
+let keep
+function put(r, { choice, at }) {
+  r.dataset.choice = choice || ''; r.dataset.at = at
+  for (const b of $$('[data-choose]', r)) b.setAttribute('aria-pressed', b.dataset.choose === choice)
+  tally(r.closest('.view'))
+}
+function tally(v) {
+  const t = $('.tally', v); if (!t) return
+  const n = c => $$(`[data-issue][data-choice="${c}"]:not([hidden])`, v).length
+  t.dataset.now = n('') ? 'decide' : n('next') ? 'next' : 'done'
+  $('b', t).textContent = n('') ? many(n(''), 'to decide') : n('next') ? many(n('next'), 'to fix') : 'All issues handled'
+}
+// A choice from where they are saved. Only a later one than the page has counts.
+function hear(id, c) {
+  const r = issues.find(r => r.dataset.issue === id), b = r && c && (c.choice === null || $$('[data-choose]', r).some(b => b.dataset.choose === c.choice))
+  if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at }; put(r, r.saved) }
+}
+const note = (r, text) => { $('[role=status]', r.closest('.issues')).textContent = text }
+// One at a time for each issue: the last click is what ends up saved.
+async function send(r) {
+  if (r.busy) return
+  r.busy = true
+  for (let sent; sent?.at !== r.dataset.at;) {
+    sent = said(r)
+    try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, '') } catch (e) {
+      console.error(e); if (sent.at === r.dataset.at) { put(r, r.saved); note(r, 'Not saved. Try again.'); break }
+    }
+  }
+  r.busy = false
+}
+for (const r of issues) {
+  r.saved = said(r)
+  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: new Date(Math.max(Date.now(), (Date.parse(r.dataset.at) || 0) + 1)).toISOString() }); send(r) }
+}
+const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) s.textContent = yes ? '' : 'Your choices cannot be saved here.' }
+const good = a => { if (!a.ok) throw new Error('choices.json: ' + a.status); return a }
+async function local() {
+  const all = await good(await fetch('choices.json')).json()
+  for (const [id, c] of Object.entries(all)) hear(id, c)
+  keep = async (id, c) => good(await fetch('choices.json', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...c }) })); can(true)
+}
+async function shared() {
+  const db = await claude.use('db'); if (!db) throw new Error('This artifact has no database')
+  const all = db.collection('choices'); keep = (id, c) => all.doc(id).set(c)
+  all.onSnapshot(s => { for (const d of s.docs) hear(d.id, d.data()); if (!s.metadata.fromCache) can(true) }, e => { console.error(e); can(false) })
+}
+$$('.view').forEach(tally)
+if (issues.length) (window.claude?.use ? shared() : local()).catch(e => { console.warn(e); can(false) })
+for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = $(`[data-issue][data-choice="${{ decide: '', next: 'next' }[t.dataset.now] ?? 'none'}"]`, v) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+
 // ---- Several summaries on one page, and playing the turns
 function go(id) {
   $$('.view').forEach(v => v.hidden = v.id !== id); $$('[data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === id))
@@ -97,7 +150,8 @@ if (replay) replay.onclick = () => {
   glide(() => {
     for (const t of list) { const li = by[t].parentElement; li.hidden = !now.includes(t); $(`[data-list="${t === last ? 'new' : 'old'}"]`, view).prepend(li) }
     $('[data-group="new"]', view).hidden = false; $('[data-group="old"]', view).hidden = upto < 2
-    for (const p of $$('.part', view)) p.hidden = !now.some(t => has(p, t))
+    for (const p of $$('.part,.issue', view)) p.hidden = !now.some(t => has(p, t))
+    const left = $('.tally', view); if (left) { left.hidden = $('.issues', view).hidden; tally(view) }
     label()
   }).then(() => { on = new Set([last]); mark(); find([last]) })
 }
