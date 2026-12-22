@@ -160,8 +160,8 @@ function link(box) {
     line(`M${x1} ${y1}L${x2} ${y2}`)
     // Words go above or below a level line, and on the outer side of any other, so that no line crosses them.
     const level = Math.abs(uy) < .3, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, out = mx < o.width / 2 - 1 ? -1 : 1, x = level ? mx : mx + 28 * out
-    const says = [k.change === 'new' ? 'New' : k.change === 'gone' ? 'Removed' : '', k.text].filter(Boolean), rows = level ? [says.join(': ')] : says
-    const t = make('text', { x, y: my + (level ? (ux > 0 ? 20 : -10) : 5 - (rows.length - 1) * 9), 'text-anchor': level ? 'middle' : out < 0 ? 'end' : 'start', class: k.change || '', ...(k.change && { 'data-change': '' }) })
+    const says = [{ new: 'New', gone: 'Removed', changed: 'Changed' }[k.change], k.text].filter(Boolean), rows = level ? [says.join(': ')] : says
+    const t = make('text', { x, y: my + (level ? (ux > 0 ? 20 : -10) : 5 - (rows.length - 1) * 9), 'text-anchor': level ? 'middle' : out < 0 ? 'end' : 'start', class: k.change || '', ...(k.change && { 'data-change': k.change }) })
     rows.forEach((words, n) => { const r = make('tspan', { x, dy: n * 18 }); r.textContent = words; t.append(r) }); svg.append(t)
   }
 }
@@ -173,21 +173,21 @@ const rectOf = e => { const { left: l, top: t, right: r, bottom: b } = e.getBoun
 // A call and a branch are as wide as their drawing, so the circle goes around their words and labels, and a call's arrow.
 const words = e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [], r = document.createRange(); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); out.push(rectOf(r)) } return [...out, ...$$('.tag', e).map(rectOf)] }
 const grown = (r, x, y = x) => ({ l: r.l - x, t: r.t - y, r: r.r + x, b: r.b + y })
-// Cells keep theirs inside, so two that meet do not cross.
-const around = e => e.matches('.call') ? grown(joined([...words(e), grown(rectOf($('i', e)), 0, 4)]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, 1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
+// Cells and rows keep theirs inside, so two that meet do not cross.
+const around = e => e.matches('.call') ? grown(joined([...words(e), grown(rectOf($('i', e)), 0, 4)]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, -1) : e.matches('.graph li') ? grown(rectOf(e), 3, -1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
 const seen = e => shown(e) && (!e.children.length || [...e.children].some(c => c.checkVisibility({ opacityProperty: true })))
 function circle(d) {
   $$(':scope>.circle', d).forEach(c => c.remove())
   const all = $$('[data-change]', d).filter(e => seen(e) && !e.parentElement.closest('[data-change]') && (e.textContent.trim() || $('svg', e)))
-  const boxes = all.map(e => ({ ...around(e), in: e.closest('.two .card') || d })), near = (a, b) => Math.abs(a - b) < 3, beside = 5
-  // Cells and rows that lie side by side share a circle.
+  const boxes = all.map(e => ({ ...around(e), in: e.closest('.two .card') || d, how: e.dataset.change })), near = (a, b) => Math.abs(a - b) < 3, beside = 5
+  // Cells and rows that lie side by side share a circle, when they changed in the same way.
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]
-    if ((near(a.l, b.l) && near(a.r, b.r) && Math.max(a.t, b.t) - Math.min(a.b, b.b) < beside) || (near(a.t, b.t) && near(a.b, b.b) && Math.max(a.l, b.l) - Math.min(a.r, b.r) < beside)) { boxes[i] = { ...joined([a, b]), in: a.in }; boxes.splice(j, 1); i = -1; break } }
+    if (a.how === b.how && ((near(a.l, b.l) && near(a.r, b.r) && Math.max(a.t, b.t) - Math.min(a.b, b.b) < beside) || (near(a.t, b.t) && near(a.b, b.b) && Math.max(a.l, b.l) - Math.min(a.r, b.r) < beside))) { boxes[i] = { ...a, ...joined([a, b]) }; boxes.splice(j, 1); i = -1; break } }
   const o = rectOf(d)
   for (const b of boxes) {
     // As on the pictures: around nearly everything, a circle points at nothing.
     const h = rectOf(b.in); if ((b.r - b.l) * (b.b - b.t) > .75 * (h.r - h.l) * (h.b - h.t)) continue
-    const c = document.createElement('i'); c.className = 'circle'; c.style.cssText = `left:${b.l - o.l}px;top:${b.t - o.t}px;width:${b.r - b.l}px;height:${b.b - b.t}px`; d.append(c)
+    const c = document.createElement('i'); c.className = 'circle ' + b.how; c.style.cssText = `left:${b.l - o.l}px;top:${b.t - o.t}px;width:${b.r - b.l}px;height:${b.b - b.t}px`; d.append(c)
   }
 }
 const drawn = $$('.draw:not(.pair)'), resized = new ResizeObserver(es => es.forEach(e => circle(e.target)))

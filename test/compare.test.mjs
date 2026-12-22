@@ -54,7 +54,7 @@ test('a row that is gone from a list is marked from its own top to its own end, 
 })
 test('a word that changed in its place is circled on both', () => {
   const r = compare(draw('a.png', top, '40,100 80,130'), draw('b.png', top, '90,100 140,130'), f('d.png'))
-  assert.equal(r.circles.before.length, 1); assert.equal(r.circles.now.length, 1)
+  assert.equal(r.circles.before.length, 1); assert.equal(r.circles.now.length, 1); assert.deepEqual([r.circles.before[0][4], r.circles.now[0][4]], ['changed', 'changed'])
 })
 test('what stands where nothing was is new, and what left nothing behind is gone, also without moving anything', () => {
   const r = compare(draw('a.png', top, '40,300 90,330'), draw('b.png', top, '260,300 330,330'), f('d.png'))

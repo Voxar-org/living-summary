@@ -114,7 +114,8 @@ const rings = (p, name) => p.$eval('.view:not([hidden]) ' + name, d => {
   const cut = circles.flatMap(c => texts.filter(([, l, t, r, b]) => l < c[2] && r > c[0] && t < c[3] && b > c[1] && !(l >= c[0] + 3 && r <= c[2] - 3 && t >= c[1] + 3 && b <= c[3] - 3)).map(t => t[0]))
   const crossed = circles.filter((a, i) => circles.some((b, j) => j > i && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1)).length
   const empty = circles.filter(c => !texts.some(([, l, t, r, b]) => l > c[0] && r < c[2] && t > c[1] && b < c[3]) && ![...d.querySelectorAll('.mark')].some(m => { const b = box(m); return b[0] > c[0] && b[2] < c[2] && b[1] > c[1] && b[3] < c[3] })).length
-  return { cut, crossed, empty, circles: circles.length, missed: seen.filter(e => mid(e) && e.closest('[data-change]') && !inside(e)).map(e => e.textContent), wrong: seen.filter(e => mid(e) && !e.closest('[data-change]') && inside(e)).map(e => e.textContent) }
+  const kind = c => ['new', 'gone', 'changed'].find(k => c.classList.contains(k)), odd = [...d.querySelectorAll('[data-change]')].filter(e => { const m = e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.parentElement.closest('[data-change]') && mid(e); return m && ![...d.querySelectorAll('.circle')].some(c => { const b = box(c); return kind(c) === e.dataset.change && m[0] > b[0] && m[0] < b[2] && m[1] > b[1] && m[1] < b[3] }) }).map(e => e.dataset.change + ' ' + e.textContent)
+  return { odd, cut, crossed, empty, circles: circles.length, missed: seen.filter(e => mid(e) && e.closest('[data-change]') && !inside(e)).map(e => e.textContent), wrong: seen.filter(e => mid(e) && !e.closest('[data-change]') && inside(e)).map(e => e.textContent) }
 })
 const kinds = { table: '.draw:has(>.table)', lanes: '.lanes', relations: '.relations', states: '.draw:has(>.states)', timeline: '.time', moved: '.moved', decision: '.draw.two' }
 test('pointing at any drawing circles what changed in it, and only that', async () => {
@@ -122,13 +123,13 @@ test('pointing at any drawing circles what changed in it, and only that', async 
   for (const [kind, where] of Object.entries(kinds)) {
     await p.evaluate(s => document.querySelector('.view:not([hidden]) ' + s).scrollIntoView({ block: 'center' }), where); await p.mouse.move(2, 2); await wait(300); assert.equal((await rings(p, where)).circles, 0, kind)
     const was = await places(p); await p.hover('.view:not([hidden]) ' + where); await wait(350); const r = await rings(p, where)
-    assert.ok(r.circles > 0, kind); assert.deepEqual([r.missed, r.wrong, r.cut, r.crossed, r.empty], [[], [], [], 0, 0], kind); assert.deepEqual(await places(p), was, kind)
+    assert.ok(r.circles > 0, kind); assert.deepEqual([r.missed, r.wrong, r.odd, r.cut, r.crossed, r.empty], [[], [], [], [], 0, 0], kind); assert.deepEqual(await places(p), was, kind)
   }
   assert.deepEqual(p.errors, [])
 })
 test('on touch the circles of a drawing are always there, also after the way to compare changed', async () => {
   const p = await open(390, true); await p.evaluate(() => document.querySelector('[data-go="drawings"]').click()); await wait(400)
-  for (const how of ['side', 'diff']) { await choose(p, how); await wait(300); for (const [kind, where] of Object.entries(kinds)) { const r = await rings(p, where); assert.ok(r.circles > 0, how + kind); assert.deepEqual([r.missed, r.wrong, r.cut, r.crossed, r.empty], [[], [], [], 0, 0], how + kind) } }
+  for (const how of ['side', 'diff']) { await choose(p, how); await wait(300); for (const [kind, where] of Object.entries(kinds)) { const r = await rings(p, where); assert.ok(r.circles > 0, how + kind); assert.deepEqual([r.missed, r.wrong, r.odd, r.cut, r.crossed, r.empty], [[], [], [], [], 0, 0], how + kind) } }
 })
 test('with the difference chosen, the calls are circled in the one drawing there is', async () => {
   const p = await open(); await choose(p, 'diff'); await p.evaluate(() => document.querySelector('.lanes').scrollIntoView({ block: 'center' })); await p.hover('.lanes .card.is'); await wait(350)
@@ -342,7 +343,7 @@ test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); await wait(350); assert.ok((await list(p)).names)
   await p.evaluate(() => document.querySelector('.compare').focus()); await wait(350); assert.equal((await list(p)).names, false)
 })
-test('the colours: a ground without a tint, words and marks that stand out, and changes always in green, light and dark', async () => {
+test('the colours: a ground without a tint, words and marks that stand out, light and dark', async () => {
   for (const scheme of ['light', 'dark']) {
     const p = await open(1280); await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]); await wait()
     assert.deepEqual(await p.evaluate(() => {
@@ -351,14 +352,30 @@ test('the colours: a ground without a tint, words and marks that stand out, and 
       const lum = v => rgb(v).map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((n, x, i) => n + x * [.2126, .7152, .0722][i], 0)
       const need = (a, b, least) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m), r = (x + .05) / (y + .05); if (r < least) bad.push(a + ' on ' + b + ' ' + r.toFixed(2)) }
       for (const v of ['--bg', '--card', '--line', '--mute', '--ink']) { const q = rgb('var(' + v + ')'); if (Math.max(...q) - Math.min(...q) > 6) bad.push(v + ' has a tint') }
-      for (const a of ['--ink', '--mute', '--new', '--bad']) for (const b of ['--bg', '--card']) need('var(' + a + ')', 'var(' + b + ')', 4.5)
-      need('var(--ink)', 'var(--soft)', 4.5); need('var(--bg)', 'var(--new)', 4.5)
-      const q = rgb('var(--new)'); if (q[1] <= q[0] || q[1] <= q[2]) bad.push('--new is not green')
+      for (const a of ['--ink', '--mute', '--new', '--gone', '--changed']) for (const b of ['--bg', '--card']) need('var(' + a + ')', 'var(' + b + ')', 4.5)
+      for (const [v, i] of [['--new', 1], ['--gone', 0], ['--changed', 2]]) { need('var(--bg)', 'var(' + v + ')', 4.5); const q = rgb('var(' + v + ')'); if (q.some((x, j) => j !== i && x >= q[i])) bad.push(v + ' has the wrong colour') }
       const b = document.querySelector('.rail [data-turn]'); b.click()
-      for (const t of document.querySelectorAll('[data-turn]')) { const v = t.style.getPropertyValue('--c'); need(v, 'var(--bg)', 3); need(getComputedStyle(b).color, v, 4.5) }
+      for (const t of document.querySelectorAll('[data-turn]')) { const v = t.style.getPropertyValue('--c'); need(v, 'var(--bg)', 3); need(getComputedStyle(b).color, v, 4.5); for (const k of ['--new', '--gone', '--changed']) { const d = Math.hypot(...rgb(v).map((x, i) => x - rgb('var(' + k + ')')[i])); if (d < 60) bad.push('a turn ' + v + ' looks like ' + k + ' ' + Math.round(d)) } }
       return bad
     }), [], scheme)
   }
+})
+test('green is new, red is gone and blue is changed, wherever a change is marked', async () => {
+  const p = await open(); await p.click('[data-go="drawings"]'); await wait(400)
+  // One of every kind of mark that the examples do not have.
+  await p.evaluate(() => { const v = document.querySelector('.view:not([hidden])'); v.insertAdjacentHTML('beforeend', ['new', 'gone', 'changed'].map(k => '<em class="tag ' + k + '">x</em><p class="node ' + k + '">x</p><ol class="steps"><li class="hot ' + k + '"><button class="shot"></button><p>x</p></li></ol>').join('') + '<em class="kind new">x</em><em class="kind removed">x</em><em class="kind changed">x</em>') })
+  const r = await p.evaluate(() => {
+    const v = document.querySelector('.view:not([hidden])'), probe = v.appendChild(document.createElement('i')), is = c => { probe.style.color = c; return getComputedStyle(probe).color }, said = {}, bad = []
+    const look = (name, where, prop, pick = x => x) => { for (const k of ['new', 'gone', 'changed']) for (const e of v.querySelectorAll(where.replaceAll('KIND', k))) { const [style, pseudo] = prop.split('::'); const got = pick(getComputedStyle(e, pseudo && '::' + pseudo)[style]); said[name + ' ' + k] = 1; if (got !== is('var(--' + k + ')')) bad.push(name + ' ' + k + ' ' + got) } }
+    look('label', '.tag.KIND', 'backgroundColor'); look('box', '.node.KIND', 'borderTopColor'); look('step', '.hot.KIND .shot', 'boxShadow', s => s.match(/^(rgb\([^)]*\))/)?.[1]); look('step words', '.hot.KIND p', 'color')
+    look('call', '.call.is.KIND>i', 'borderTopColor'); look('call words', '.call.is.KIND .txt', 'color'); look('field', '.graph li.KIND>span', 'color'); look('line', '.links path.KIND', 'stroke'); look('line words', '.links text.KIND', 'fill'); look('time', '.track.KIND>div>i', 'backgroundColor')
+    for (const [k, c] of [['new', 'new'], ['removed', 'gone'], ['changed', 'changed']]) if (getComputedStyle(v.querySelector('.kind.' + k)).color !== is('var(--' + c + ')') && getComputedStyle(v.querySelector('.kind.' + k)).backgroundColor !== is('var(--' + c + ')')) bad.push('part ' + k)
+    return { bad: [...new Set(bad)], said: Object.keys(said).length }
+  })
+  assert.deepEqual(r.bad, []); assert.ok(r.said >= 20, String(r.said))
+  // On pictures the three keep one colour in light and dark, and are told apart as well.
+  const c = await p.evaluate(() => ['new', 'gone', 'changed'].map(k => { const i = document.querySelector('.shot').appendChild(Object.assign(document.createElement('i'), { className: 'circle ' + k })); return getComputedStyle(i).borderTopColor.match(/\d+/g).map(Number) }))
+  assert.ok(c[0][1] > c[0][0] && c[0][1] > c[0][2] && c[1][0] > c[1][1] + 80 && c[1][0] > c[1][2] + 80 && c[2][2] > c[2][0] + 60 && c[2][2] > c[2][1] + 60, JSON.stringify(c))
 })
 test('with the difference chosen, every call still has its words', async () => {
   const p = await open(); await choose(p, 'diff')

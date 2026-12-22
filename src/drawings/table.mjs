@@ -2,7 +2,7 @@ import { esc, by, turned, mark, marks, changed } from '../html.mjs'
 const kind = v => v === '-' ? 'nil' : marks[v] ? v : 'text'
 const cell = c => { const o = typeof c === 'object' ? c : { v: c }, k = kind(o.v)
   const was = o.was == null ? '' : kind(o.was) === 'text' ? turned({ was: o.was }) : `<span class="old">${mark(kind(o.was), true)}<i></i></span>`
-  return `<td class="${k}"${changed(o.was != null || o.change)}${by(o)}><div>${was}${k === 'text' ? `<strong>${esc(o.v)}</strong>` : mark(k)}</div>${k !== 'text' && o.text ? `<small>${esc(o.text)}</small>` : ''}</td>` }
+  return `<td class="${k}"${changed(o.was != null ? 'changed' : o.change)}${by(o)}><div>${was}${k === 'text' ? `<strong>${esc(o.v)}</strong>` : mark(k)}</div>${k !== 'text' && o.text ? `<small>${esc(o.text)}</small>` : ''}</td>` }
 // A cell is yes, no, partly, - (not tried) or a text. { v, text, was, change, turns } says more: text is a word or two under the icon, was what it said before, change: 'new' that it had no answer before.
 export default {
   title: 'What exists, works or was tried where',

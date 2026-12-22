@@ -1,4 +1,4 @@
-// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green and what is gone in red.
+// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in blue.
 // Needs ImageMagick 7 (magick). Give it the photographs as they were taken (PNG): rows that only moved are found by being exactly alike.
 import { execFileSync } from 'node:child_process'
 const magick = (args, input) => execFileSync('magick', args, { input, maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -56,7 +56,7 @@ function settle(list, a, b) {
 function join(boxes, d) {
   const list = boxes.map(b => [...b])
   for (let again = true; again;) { again = false; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const p = list[i], q = list[j]
-    if (p[0] - d < q[2] && q[0] - d < p[2] && p[1] - d < q[3] && q[1] - d < p[3]) { list[i] = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])]; list.splice(j--, 1); again = true } } }
+    if (p[0] - d < q[2] && q[0] - d < p[2] && p[1] - d < q[3] && q[1] - d < p[3]) { list[i] = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3]), p[4] === q[4] ? p[4] : 'changed']; list.splice(j--, 1); again = true } } }
   return list
 }
 
@@ -85,8 +85,8 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     const areas = join(join(spots, W * .008), W * .02).filter(hair)
     // Nothing there: one colour, the same as beside it. A button of one colour is something.
     const plain = (p, y, [l, t, r, u]) => { const f = o => p.px.readUIntBE(o, 3), c = f((y + t) * row + (l > 3 ? l - 4 : Math.min(W - 1, r + 3)) * 3); for (let v = t; v < u; v++) for (let x = l; x < r; x++) if (f((y + v) * row + x * 3) !== c) return false; return true }
-    const left = areas.map(q => { const g = plain(b, z0, q), w = !g && plain(a, y0, q), at = y => [q[0], q[1] + y, q[2], q[3] + y]; if (!w) gone.push(at(y0)); if (!g) fresh.push(at(z0)); return [...q, g] })
-    for (let i = 0; i < n; i++) { const here = left.filter(q => i >= q[1] - 3 && i < q[3] + 3); add(b, z0 + i, here.map(q => ({ l: q[0] - 3, r: q[2] + 3, from: q[4] ? y0 + i : null }))) }
+    const left = areas.map(q => { const g = plain(b, z0, q), w = !g && plain(a, y0, q), how = g || w ? undefined : 'changed', at = y => [q[0], q[1] + y, q[2], q[3] + y, how]; if (!w) gone.push(at(y0)); if (!g) fresh.push(at(z0)); return [...q.slice(0, 4), g ? 'gone' : how || 'new'] })
+    for (let i = 0; i < n; i++) { const here = left.filter(q => i >= q[1] - 3 && i < q[3] + 3); add(b, z0 + i, here.map(q => ({ l: q[0] - 3, r: q[2] + 3, how: q[4], from: q[4] === 'gone' ? y0 + i : null }))) }
   }
   let y = 0
   for (const [a0, a1, b0, b1] of [...settle(parts(a.keys, b.keys), a.keys, b.keys), [a.h, a.h, b.h, b.h]]) {
@@ -103,14 +103,14 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     y = b1
   }
   // What is the same fades; the rest keeps its colours under a tint, so it can still be read. What is gone is drawn where it was.
-  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182] }
+  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182], changed: [170, 206, 255] }
   rows.slice(0, H).forEach(({ p, y, tint }, i) => { for (let x = 0; x < W; x++) {
-    const spot = Array.isArray(tint) && tint.find(s => x >= s.l && x < s.r), t = typeof tint === 'string' ? tint : spot ? spot.from != null ? 'gone' : 'new' : null, q = spot?.from != null ? a : p, v = spot?.from ?? y
+    const spot = Array.isArray(tint) && tint.find(s => x >= s.l && x < s.r), t = typeof tint === 'string' ? tint : spot?.how, q = spot?.from != null ? a : p, v = spot?.from ?? y
     for (let c = 0; c < 3; c++) { const k = q.px[v * row + x * 3 + c]; pic[i * row + x * 3 + c] = t ? k * tints[t][c] / 255 : 153 + k * .4 }
   } })
   if (rows.length < H && ground != null) for (let i = rows.length; i < H; i++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) pic[i * row + x * 3 + c] = 153 + (ground >> (16 - 8 * c) & 255) * .4
   magick(['-size', `${W}x${H}`, '-depth', '8', 'rgb:-', '-quality', '88', out], pic)
   // Areas closer than about 6% of the width become one circle.
-  const circles = list => join(list, W * .06).map(([l, t, r, u]) => { const m = W * .004, x = Math.max(0, l - m), v = Math.max(0, t - m); return [x / W, v / H, (Math.min(W, r + m) - x) / W, (Math.min(H, u + m) - v) / H].map(n => round(n * 100)) }).sort((p, q) => p[1] - q[1])
+  const circles = list => join(list, W * .06).map(([l, t, r, u, how]) => { const m = W * .004, x = Math.max(0, l - m), v = Math.max(0, t - m); return [x / W, v / H, (Math.min(W, r + m) - x) / W, (Math.min(H, u + m) - v) / H].map(n => round(n * 100)).concat(how || []) }).sort((p, q) => p[1] - q[1])
   return { size: [W, H], share: Math.min(1, Math.round(changed / (W * H) * 1e4) / 1e4), circles: { before: circles(gone), now: circles(fresh) } }
 }

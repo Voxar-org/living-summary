@@ -34,19 +34,21 @@ test('a pair says what changed, and on which page', () => {
 })
 test('what is gone is circled before, what is new now, unless it is most of the picture', () => {
   const p = drawings.pair.example
-  const box = [3, 40, 94, 8], n = c => draw({ ...p, circles: c }).split('data-cap="Now"').map(s => count(s, /class="circle"/g))
-  assert.deepEqual(n({ before: [box, box], now: [] }), [2, 0]); assert.deepEqual(n({ before: [], now: [box] }), [0, 1])
-  assert.equal(count(draw({ ...p, share: 0.6 }), /class="circle"/g), 0)
-  assert.equal(count(draw({ ...p, circles: { before: [[0, 0, 98, 70]], now: [] } }), /class="circle"/g), 0)
+  const box = [3, 40, 94, 8], n = c => draw({ ...p, circles: c }).split('data-cap="Now"').map(s => [...s.matchAll(/class="circle (\w+)/g)].map(m => m[1]))
+  assert.deepEqual(n({ before: [box, box], now: [] }), [['gone', 'gone'], []]); assert.deepEqual(n({ before: [], now: [box] }), [[], ['new']])
+  assert.deepEqual(n({ before: [[...box, 'changed']], now: [[...box, 'changed'], box] }), [['changed'], ['changed', 'new']])
+  assert.equal(count(draw({ ...p, share: 0.6 }), /class="circle/g), 0)
+  assert.equal(count(draw({ ...p, circles: { before: [[0, 0, 98, 70]], now: [] } }), /class="circle/g), 0)
 })
 test('a call has the same row before and now, also when it is only in one of them', () => {
   const html = draw(drawings.lanes.example), n = drawings.lanes.example.calls.length
   assert.equal(count(html, /class="call was/g), n)
   assert.equal(count(html, /class="call is/g), n)
 })
-test('a change says New or Removed in words', () => {
-  const t = words(draw(drawings.lanes.example))
-  assert.match(t, /New/); assert.match(t, /Removed/)
+test('a change says New, Removed or Changed in words, and nothing else is a change', () => {
+  const t = words(draw(drawings.lanes.example)), step = change => words(draw({ ...drawings.flow.example, steps: [{ ...drawings.flow.example.steps[0], change }] }))
+  assert.match(t, /New/); assert.match(t, /Removed/); assert.match(step('changed'), /Changed/); assert.match(step('gone'), /Removed/); assert.match(step('new'), /New/)
+  assert.throws(() => step('modified'), /"modified" is not new, gone or changed/)
 })
 test('a cost says whether it was counted, measured or estimated', () => {
   assert.match(words(draw(drawings.cost.example)), /Counted|Measured|Estimated/)
@@ -76,18 +78,23 @@ test('a cell that changed shows both icons, the old one first', () => {
   const html = draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: [{ v: 'yes', was: 'no' }] }] })
   assert.deepEqual([...html.matchAll(/aria-label="([^"]*)"/g)].map(m => m[1]), ['Before: No', 'Yes'])
 })
-test('a field whose type changed is one row gone and one row new', () => {
+test('a field whose type changed is one row with the old type and one with the new', () => {
   const html = draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'place', was: 'String', type: 'B', to: 'B' }, { name: 'id', type: 'ID' }] }, { id: 'B', at: [2, 1], fields: [{ name: 'id', type: 'ID' }] }] })
-  assert.deepEqual([...html.matchAll(/<li class="(\w*)"[\s\S]*?<\/li>/g)].map(m => [m[1], words(m[0]).trim()]), [['gone', '− place String'], ['new', '+ place B'], ['', 'id ID'], ['', 'id ID']])
+  assert.deepEqual([...html.matchAll(/<li class="(\w*)"[\s\S]*?<\/li>/g)].map(m => [m[1], words(m[0]).trim()]), [['was', 'place String'], ['changed', '› place B'], ['', 'id ID'], ['', 'id ID']])
 })
-test('a relation to a new type is a new line', () => {
+test('a relation that got another type is a changed line', () => {
   const html = draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'place', was: 'String', type: 'B', to: 'B' }] }, { id: 'B', at: [2, 1], fields: [{ name: 'id', type: 'ID' }] }] })
-  assert.match(html, /&quot;to&quot;:&quot;B&quot;,&quot;change&quot;:&quot;new&quot;/)
+  assert.match(html, /&quot;to&quot;:&quot;B&quot;,&quot;change&quot;:&quot;changed&quot;/)
 })
 test('what changed is marked for a circle, and what did not is not', () => {
-  const n = d => count(draw(d), / data-change/g), ex = k => n(drawings[k].example)
-  assert.equal(n({ type: 'table', cols: ['A', 'B', 'C'], rows: [{ name: 'X', cells: ['yes', { v: 'yes', was: 'no' }, { v: 'yes', change: 'new' }] }] }), 2)
-  assert.deepEqual(['lanes', 'relations', 'timeline', 'moved', 'decision'].map(ex), [3, 5, 1, 3, 3])
+  const n = d => [...draw(d).matchAll(/ data-change="(\w+)"/g)].map(m => m[1]), ex = k => n(drawings[k].example)
+  assert.deepEqual(n({ type: 'table', cols: ['A', 'B', 'C'], rows: [{ name: 'X', cells: ['yes', { v: 'yes', was: 'no' }, { v: 'yes', change: 'new' }] }] }), ['changed', 'new'])
+  assert.deepEqual(ex('lanes'), ['gone', 'gone', 'new']); assert.deepEqual(ex('relations'), ['new', 'gone', 'changed', 'changed', 'new']); assert.deepEqual(ex('timeline'), ['new']); assert.deepEqual(ex('moved'), ['new', 'changed', 'changed'])
+  assert.deepEqual(n({ type: 'timeline', unit: 's', max: 2, tracks: [{ name: 'A', when: 'before', marks: [{ at: 0 }] }, { name: 'B', when: 'now', marks: [{ at: 1 }] }] }), ['gone', 'new'])
+  assert.deepEqual(n({ type: 'moved', rule: 'R', home: 'H', places: [{ name: 'A', now: 'Uses it' }, { name: 'B', was: 'Used it' }] }), ['new', 'gone'])
+  const ask = (question, ...a) => ({ question, answers: a.map(([x, then]) => ({ if: x, then })) }), decide = (before, now) => n({ type: 'decision', before, now })
+  assert.deepEqual(ex('decision'), ['gone', 'new', 'new']); assert.deepEqual(decide(ask('Q', ['a', '1'], ['b', '2']), ask('Q', ['a', '1'], ['b', '3'])), ['changed', 'changed'])
+  assert.deepEqual(decide({ steps: ['Fails'] }, ask('Q', ['a', '1'])), ['new', 'new']); assert.deepEqual(decide(ask('Q', ['a', '1']), ask('P', ['a', '1'])), ['changed', 'changed'])
 })
 test('turns are named, not numbered, and split by what the reader has seen', () => {
   const html = page({ summaries: [task] }), rail = words(html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0])
