@@ -24,15 +24,20 @@ test('text from the data is never markup', () => {
 test('a pair is headed Before, what changed, Now, with the difference between the two', () => {
   const html = draw(drawings.pair.example)
   const cap = words(html.match(/<figcaption>.*?<\/figcaption>/s)[0]).trim()
-  assert.equal(cap, `Before ${drawings.pair.example.what} Now`)
+  assert.equal(cap, `Before ${drawings.pair.example.what} ${drawings.pair.example.where} Now`)
   const at = c => html.indexOf(`data-cap="${c}"`)
   assert.ok(at('Before') < at('Difference') && at('Difference') < at('Now'))
 })
-test('changes are circled on both pictures, unless most of the picture changed', () => {
+test('a pair says where in the app it is', () => {
+  const { where, ...lost } = drawings.pair.example
+  assert.ok(where); assert.throws(() => draw(lost), /pair "The photo has its own row" does not say where/)
+})
+test('what is gone is circled before, what is new now, unless it is most of the picture', () => {
   const p = drawings.pair.example
-  assert.equal(count(draw(p), /class="circle"/g), p.circles.length * 2)
+  const box = [3, 40, 94, 8], n = c => draw({ ...p, circles: c }).split('data-cap="Now"').map(s => count(s, /class="circle"/g))
+  assert.deepEqual(n({ before: [box, box], now: [] }), [2, 0]); assert.deepEqual(n({ before: [], now: [box] }), [0, 1])
   assert.equal(count(draw({ ...p, share: 0.6 }), /class="circle"/g), 0)
-  assert.equal(count(draw({ ...p, circles: [[0, 0, 98, 70]] }), /class="circle"/g), 0)
+  assert.equal(count(draw({ ...p, circles: { before: [[0, 0, 98, 70]], now: [] } }), /class="circle"/g), 0)
 })
 test('a call has the same row before and now, also when it is only in one of them', () => {
   const html = draw(drawings.lanes.example), n = drawings.lanes.example.calls.length
@@ -58,7 +63,26 @@ test('one of something is not written as many', () => {
 test('every field in a relation drawing has its type', () => {
   const { types } = drawings.relations.example
   assert.throws(() => draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'x' }] }] }), /A\.x has no type/)
-  assert.equal(count(draw(drawings.relations.example), /class="type"/g), types.flatMap(t => t.fields).length)
+  assert.equal(count(draw(drawings.relations.example), /class="type"/g), types.flatMap(t => t.fields).reduce((n, f) => n + (f.was ? 2 : 1), 0))
+})
+test('yes, no, partly and not tried are icons that say what they are, and a word only where it says more', () => {
+  const html = draw({ type: 'table', cols: ['A', 'B', 'C', 'D'], rows: [{ name: 'X', cells: ['yes', { v: 'no', text: 'Refused' }, { v: 'partly', text: 'To the review' }, '-'] }] })
+  const cells = [...html.matchAll(/<td class="(\w+)".*?<\/td>/g)].map(m => [m[1], (m[0].match(/<svg[^>]*aria-label="([^"]*)"/) || [])[1], words(m[0].replace(/<svg[\s\S]*?<\/svg>/g, '')).trim()])
+  assert.deepEqual(cells, [['yes', 'Yes', ''], ['no', 'No', 'Refused'], ['partly', 'Partly', 'To the review'], ['nil', 'Not tried', '']])
+  assert.match(words(html.slice(html.indexOf('</table>'))), /Not tried/)
+  assert.ok(!draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: ['yes'] }] }).split('</table>')[1].includes('Not tried'))
+})
+test('a cell that changed shows both icons, the old one first', () => {
+  const html = draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: [{ v: 'yes', was: 'no' }] }] })
+  assert.deepEqual([...html.matchAll(/aria-label="([^"]*)"/g)].map(m => m[1]), ['Before: No', 'Yes'])
+})
+test('a field whose type changed is one row gone and one row new', () => {
+  const html = draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'place', was: 'String', type: 'B', to: 'B' }, { name: 'id', type: 'ID' }] }, { id: 'B', at: [2, 1], fields: [{ name: 'id', type: 'ID' }] }] })
+  assert.deepEqual([...html.matchAll(/<li class="(\w*)"[\s\S]*?<\/li>/g)].map(m => [m[1], words(m[0]).trim()]), [['gone', '− place String'], ['new', '+ place B'], ['', 'id ID'], ['', 'id ID']])
+})
+test('a relation to a new type is a new line', () => {
+  const html = draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'place', was: 'String', type: 'B', to: 'B' }] }, { id: 'B', at: [2, 1], fields: [{ name: 'id', type: 'ID' }] }] })
+  assert.match(html, /&quot;to&quot;:&quot;B&quot;,&quot;change&quot;:&quot;new&quot;/)
 })
 test('turns are named, not numbered, and split by what the reader has seen', () => {
   const html = page({ summaries: [task] }), rail = words(html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0])

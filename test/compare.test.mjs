@@ -6,18 +6,48 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { compare } from '../src/compare.mjs'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-')), f = n => path.join(dir, n)
-const draw = (name, ...boxes) => { execFileSync('magick', ['-size', '400x800', 'xc:white', '-fill', 'black', ...boxes.flatMap(b => ['-draw', `rectangle ${b}`]), f(name)]); return f(name) }
+const draw = (name, ...boxes) => { execFileSync('magick', ['-size', '400x800', 'xc:white', '-fill', 'black', ...boxes.flatMap(b => ['-fill', b === section ? '#dddddd' : 'black', '-draw', `rectangle ${b}`]), f(name)]); return f(name) }
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 test('the same picture has no difference', () => {
   const r = compare(draw('a.png', '20,20 100,60'), draw('b.png', '20,20 100,60'), f('d.jpg'))
-  assert.equal(r.share, 0); assert.deepEqual(r.circles, [])
+  assert.equal(r.share, 0); assert.deepEqual(r.circles, { before: [], now: [] })
 })
 test('each changed area gets one circle, around it, and close ones share one', () => {
   const r = compare(draw('a.png'), draw('b.png', '40,80 120,100', '130,80 200,100', '40,600 120,640'), f('d.jpg'))
-  assert.equal(r.circles.length, 2); assert.deepEqual(r.size, [400, 800])
-  const [x, y, w, h] = r.circles[0]; assert.ok(x <= 10 && x + w >= 50 && y <= 10 && y + h >= 12.5 && h < 10)
+  assert.equal(r.circles.now.length, 2); assert.equal(r.circles.before.length, 0); assert.deepEqual(r.size, [400, 800])
+  const [x, y, w, h] = r.circles.now[0]; assert.ok(x <= 10 && x + w >= 50 && y <= 10 && y + h >= 12.5 && h < 10)
   assert.ok(fs.existsSync(f('d.jpg')))
+})
+const colour = (file, x, y) => String(execFileSync('magick', [file, '-format', `%[fx:int(255*p{${x},${y}}.r)] %[fx:int(255*p{${x},${y}}.g)]`, 'info:'])).split(' ').map(Number)
+const red = ([r, g]) => r > g + 20, green = ([r, g]) => g > r + 20
+// A heading, a section, and two rows below it that differ from each other.
+const top = '20,20 300,60', section = '40,100 360,180', rows = y => [`40,${y} 200,${y + 30}`, `40,${y + 60} 320,${y + 80}`]
+test('a section that is gone is all that is marked, although everything below it moved up', () => {
+  const r = compare(draw('a.png', top, section, ...rows(220)), draw('b.png', top, ...rows(100)), f('d.png'))
+  assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1)
+  const [x, y, w, h] = r.circles.before[0]; assert.ok(x <= 10 && x + w >= 90 && y <= 12.5 && y + h >= 22.5 && h < 14, r.circles.before[0].join())
+  assert.ok(red(colour(f('d.png'), 45, 140))); const still = colour(f('d.png'), 45, 235); assert.ok(!red(still) && !green(still), still.join())
+})
+test('a section that is new is all that is marked, although everything below it moved down', () => {
+  const r = compare(draw('a.png', top, ...rows(100)), draw('b.png', top, section, ...rows(220)), f('d.png'))
+  assert.deepEqual(r.circles.before, []); assert.equal(r.circles.now.length, 1); assert.ok(green(colour(f('d.png'), 45, 140)))
+})
+test('what comes into view because something above it went is not new', () => {
+  const r = compare(draw('a.png', top, section, '40,240 200,700', '40,760 360,799'), draw('b.png', top, '40,120 200,580', '40,640 360,690', '40,720 200,790'), f('d.png'))
+  assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1)
+})
+test('a line between rows is not circled, and nor is a clock that is left out', () => {
+  assert.deepEqual(compare(draw('a.png', top, '40,100 360,101'), draw('b.png', top), f('d.png')).circles, { before: [], now: [] })
+  assert.deepEqual(compare(draw('a.png', '20,20 60,40', section), draw('b.png', '30,20 70,40', section), f('d.png'), { skip: 50 }).circles, { before: [], now: [] })
+})
+test('something gone above a button that stays at the bottom is marked where it was', () => {
+  const foot = '40,740 360,780', r = compare(draw('a.png', top, section, foot), draw('b.png', top, foot), f('d.png'))
+  assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1); assert.ok(red(colour(f('d.png'), 45, 140))); assert.ok(!red(colour(f('d.png'), 45, 760)))
+})
+test('a word that changed in its place is circled on both', () => {
+  const r = compare(draw('a.png', top, '40,100 80,130'), draw('b.png', top, '90,100 140,130'), f('d.png'))
+  assert.equal(r.circles.before.length, 1); assert.equal(r.circles.now.length, 1)
 })
 test('a change over the whole picture is told by its share', () => {
   assert.ok(compare(draw('a.png'), draw('b.png', '0,0 400,700'), f('d.jpg')).share > .5)

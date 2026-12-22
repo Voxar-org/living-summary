@@ -108,6 +108,36 @@ test('how to compare is one setting for every pair, remembered, and the pictures
   assert.ok(a[0] > b[0] && b[0] > c[0], [a, b, c].join(' '))
   await p.reload(); await wait(); assert.equal(await p.$eval('.compare', e => e.value), 'slider'); assert.deepEqual(await left(), c)
 })
+for (const w of [1280, 692, 390]) test('a screen keeps its size however it is compared, with nothing empty under it, at ' + w, async () => {
+  const p = await open(w, w < 500), look = () => p.$eval('.pair', e => { const v = e.querySelector('.views').getBoundingClientRect(); return [...e.querySelectorAll('.shot')].filter(s => s.checkVisibility({ visibilityProperty: true })).map(s => { const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(v.bottom - r.bottom), r.left >= v.left - 1 && r.right <= v.right + 1] }) })
+  const [first] = await look()
+  for (const how of ['side', 'diff', 'peek', 'slider']) { await choose(p, how); for (const s of await look()) assert.deepEqual(s, [first[0], 0, true], how) }
+})
+test('on a phone the difference takes the place of the old picture, and says so', async () => {
+  const p = await open(390, true); await choose(p, 'diff')
+  assert.deepEqual(await p.$eval('.pair', e => [...e.querySelectorAll('.shot')].filter(s => s.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map(s => s.dataset.cap)), ['Difference', 'Now'])
+  assert.equal(await p.$eval('.pair .how', e => getComputedStyle(e).visibility + getComputedStyle(e, '::before').content), 'visible"Difference"')
+})
+test('every icon can be seen, and has the same size in its column', async () => {
+  const p = await open(); await p.evaluate(() => document.querySelector('[data-go="drawings"]').click()); await wait()
+  const r = await p.$$eval('.view:not([hidden]) .table td .mark:last-child', x => x.map(e => { const b = e.getBoundingClientRect(), t = e.closest('td').getBoundingClientRect(); return [b.width, b.height, Math.abs(b.left + b.width / 2 - t.left - t.width / 2) < 1 && b.top >= t.top && b.bottom <= t.bottom, e.closest('td').matches('.part,.draw,.view')].join() }))
+  assert.equal(r.length, 9); assert.deepEqual([...new Set(r)], ['24,24,true,false'])
+})
+for (const w of [1280, 765, 692]) test('the data drawing has one line for each field, even gaps, and lines that cross no words, at ' + w, async () => {
+  const p = await open(w), r = await p.$eval('.graph', g => {
+    const box = e => e.getBoundingClientRect(), words = [...g.querySelectorAll('li>span,li>code,h4>span')].filter(e => e.checkVisibility() && box(e).width > 1)
+    const cards = [...g.querySelectorAll('.col')].map(c => [...c.children].map(box)), o = box(g)
+    return {
+      high: [...new Set([...g.querySelectorAll('li')].map(e => Math.round(box(e).height)))].length, cut: words.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
+      gaps: [...new Set(cards.flatMap(c => c.slice(1).map((r, i) => Math.round(r.top - c[i].bottom))))].length,
+      crossed: [...g.querySelectorAll('.links>path')].flatMap(l => Array.from({ length: 41 }, (_, i) => l.getPointAtLength(l.getTotalLength() * i / 40)).flatMap(q => words.filter(e => { const b = box(e), x = q.x + o.left, y = q.y + o.top; return x > b.left && x < b.right && y > b.top && y < b.bottom }).map(e => e.textContent))),
+    }
+  })
+  assert.deepEqual(r, { high: 1, cut: [], gaps: 1, crossed: [] })
+})
+test('a relation says its type on a phone, where it has no line, and leaves it to the line elsewhere', async () => {
+  const says = async p => p.$eval('[data-id="Ride.endPlace"] .to', e => e.checkVisibility()); assert.equal(await says(await open()), false); assert.equal(await says(await open(390, true)), true)
+})
 test('Difference puts the changes between the two, and lanes in one drawing', async () => {
   const p = await open(), x = c => p.$eval('.pair [data-cap="' + c + '"]', e => e.getBoundingClientRect().left), seen = () => p.$eval('.lanes .call.was', e => e.checkVisibility({ visibilityProperty: true }))
   assert.ok(await seen()); await choose(p, 'diff'); assert.ok(await x('Before') < await x('Difference') && await x('Difference') < await x('Now')); assert.ok(!await seen())
@@ -133,7 +163,7 @@ test('relations are drawn as lines, also the ones that did not change', async ()
   assert.equal(await p.$$eval('.relations .links>path', x => x.length), 3)
 })
 test('a picture opens at its own size, grows out of the page, and leaves room to press outside', async () => {
-  const p = await open(1600); await p.setViewport({ width: 1600, height: 1000 }); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200)
+  const p = await open(1600); await p.setViewport({ width: 1600, height: 1700 }); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200)
   const small = await p.$eval('.pair .shot[data-cap="Now"]', e => e.getBoundingClientRect().width), size = () => p.$eval('#full img', i => i.getBoundingClientRect().width)
   await p.click('.pair .shot[data-cap="Now"]'); await wait(60); const mid = await size(); await wait(400); assert.equal(await size(), 720); assert.ok(mid > small && mid < 720, small + ' ' + mid)
   await p.mouse.click(60, 500); await wait(400); assert.ok(!await p.$eval('#full', d => d.open))
@@ -144,12 +174,12 @@ test('Escape closes the picture', async () => {
 })
 test('trackpad: pinch zooms, two fingers move', async () => {
   const p = await full(); await wheel(p, { deltaY: -40, ctrlKey: true }); const z = await zoom(p); assert.ok(z > 1.2)
-  await wheel(p, { deltaY: -40, ctrlKey: true }); const z2 = await zoom(p), a2 = await at(p); await wheel(p, { deltaY: 12, deltaX: 5, notch: -36 }); const b = await at(p)
+  for (let n = 0; n < 4; n++) await wheel(p, { deltaY: -40, ctrlKey: true }); const z2 = await zoom(p), a2 = await at(p); await wheel(p, { deltaY: 12, deltaX: 5, notch: -36 }); const b = await at(p)
   assert.equal(await zoom(p), z2); assert.ok(b[1] < a2[1] && b[0] < a2[0])
 })
 test('mouse with a wheel: a notch zooms, dragging moves', async () => {
   const p = await full(); await wheel(p, { deltaY: -100, notch: 120 }); const z = await zoom(p); assert.ok(z > 1.1)
-  for (let n = 0; n < 4; n++) await wheel(p, { deltaY: -100, notch: 120 }); const a = await at(p)
+  for (let n = 0; n < 9; n++) await wheel(p, { deltaY: -100, notch: 120 }); const a = await at(p)
   await p.mouse.move(640, 430); await p.mouse.down(); await p.mouse.move(600, 400, { steps: 4 }); await p.mouse.up(); await wait()
   const b = await at(p); assert.ok(b[0] < a[0] && b[1] < a[1])
 })
@@ -219,9 +249,9 @@ const middle = async p => { await p.evaluate(() => document.querySelector('.pair
 test('looking through: the new picture shows, and a hole at the pointer shows the old one', async () => {
   const p = await open(); await choose(p, 'peek'); await p.mouse.move(2, 2); const [x, y] = await middle(p)
   assert.equal((await seen(p)).before, false)
-  await p.mouse.move(x, y); await wait(300); const a = await seen(p); assert.ok(a.before && a.rim && a.ring > 80, JSON.stringify(a)); assert.equal((await seen(p, 150)).before, false)
-  await p.mouse.move(x + 150, y); await wait(40); assert.equal((await seen(p, 150)).before, true); assert.equal((await seen(p)).before, false)
-  await p.mouse.move(2, 2); await wait(400); assert.equal((await seen(p, 150)).before, false)
+  await p.mouse.move(x, y); await wait(300); const a = await seen(p); assert.ok(a.before && a.rim && a.ring > 80, JSON.stringify(a)); assert.equal((await seen(p, 110)).before, false)
+  await p.mouse.move(x + 110, y); await wait(40); assert.equal((await seen(p, 110)).before, true); assert.equal((await seen(p)).before, false)
+  await p.mouse.move(2, 2); await wait(400); assert.equal((await seen(p, 110)).before, false)
   await p.mouse.click(x, y); await wait(400); assert.equal(await p.$eval('#full img', i => i.alt), 'Now')
 })
 test('looking through with a finger: holding shows the old picture above the finger and follows it, without opening the picture; a tap opens it', async () => {

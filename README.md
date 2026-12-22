@@ -15,16 +15,23 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 
 ## Rules the page follows
 
-- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, in words, with what it was beside what it is.
+- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried. A word is added only where it says more.
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
+- A pair of pictures shows the whole screen, never a cut-out that could be of anything, and its line says what is different and where in the app: "No depots on the customer page".
+- A picture has the same size however it is compared, so nothing is left empty beside it.
+- In the difference picture, what is new is green and what is gone is red, where it was. What only moved is not marked.
 - A picture opens at its own size, never larger, with room around it to press to close it.
 - The number in a row stays the same at every width. There is one other layout, for phones.
 - A part says what kind it is: new feature, changed, removed, how it works now, tested, not done.
-- What was not tried says "Not tried". A cost says whether it was counted, measured or estimated.
+- What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
+
+## Compare two photographs
+
+`compare` in `src/compare.mjs` takes the photographs of one screen before and now, writes the difference picture, and gives the size, the circles and the share that a pair needs. Give it the PNGs as they were taken. `skip` leaves out rows at the top, such as a phone's clock.
 
 ## Add a drawing
 
