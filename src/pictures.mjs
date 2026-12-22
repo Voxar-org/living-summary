@@ -6,11 +6,14 @@ import { execFileSync } from 'node:child_process'
 import { compare } from './compare.mjs'
 export const magick = (...args) => { try { return execFileSync('magick', args, { stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { throw new Error(e.code === 'ENOENT' ? 'Pictures need ImageMagick 7, and its command "magick" is not found' : String(e.stderr).trim().split('\n')[0]) } }
 export const sizeOf = f => String(magick('identify', '-format', '%w %h ', f)).trim().split(' ').slice(0, 2).map(Number)
+// Whether a picture has nothing on it.
+export const oneColour = f => +magick(f, '-format', '%k', 'info:') === 1
+export function keepPicture(f, img) { fs.mkdirSync(img, { recursive: true }); const name = createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12) + '.jpg'; if (!fs.existsSync(path.join(img, name))) magick(f, '-background', 'white', '-flatten', '-quality', '86', path.join(img, name)); return name }
 
 export function takeIn(draw, dir, cwd) {
   const img = path.join(dir, 'img'), kept = i => /^(data:|https?:)/.test(i) || fs.existsSync(path.join(img, i))
   const from = i => { const f = path.resolve(cwd, i); if (!fs.existsSync(f)) throw new Error(`There is no picture ${f}`); return f }
-  const store = f => { fs.mkdirSync(img, { recursive: true }); const name = createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12) + '.jpg'; if (!fs.existsSync(path.join(img, name))) magick(f, '-background', 'white', '-flatten', '-quality', '86', path.join(img, name)); return name }
+  const store = f => keepPicture(f, img)
   if (draw.type === 'pair') {
     for (const k of ['before', 'now']) if (!draw[k]) throw new Error(`pair "${draw.what}" has no picture "${k}"`)
     if (kept(draw.before) && kept(draw.now)) return draw
@@ -25,7 +28,7 @@ export function takeIn(draw, dir, cwd) {
   return draw
 }
 // The pictures a summary names that are not there.
-export const lost = (s, dir) => [...new Set([...JSON.stringify(s.parts).matchAll(/"(?:img|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))].filter(i => !fs.existsSync(path.join(dir, 'img', i)))
+export const lost = (s, dir) => [...new Set([...JSON.stringify(s.parts).matchAll(/"(?:img|dark|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))].filter(i => !fs.existsSync(path.join(dir, 'img', i)))
 export function folders(a, b, cwd, skip) {
   const names = d => { const p = path.resolve(cwd, d); if (!fs.existsSync(p)) throw new Error(`There is no folder ${p}`); return fs.readdirSync(p).filter(f => /\.png$/i.test(f)).sort() }, A = names(a), B = names(b), both = A.filter(f => B.includes(f))
   magick('-version'); const out = path.join(path.resolve(cwd, b), `.difference-${process.pid}.png`)

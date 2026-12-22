@@ -302,7 +302,7 @@ function fit(p) {
 }
 function show(n) {
   const s = set[i = (n + set.length) % set.length], p = $('img', s), before = img.style.width + img.style.height
-  img.src = p.src; img.alt = s.dataset.cap; fit(p); if (before !== img.style.width + img.style.height) { z = 1; x = y = 0 }
+  img.src = p.currentSrc || p.src; img.alt = s.dataset.cap; fit(p); if (before !== img.style.width + img.style.height) { z = 1; x = y = 0 }
   $('.tools b', full).textContent = set.length > 3 ? s.dataset.cap : ''; $$('button', seg).forEach((b, m) => b.setAttribute('aria-pressed', m === i)); place()
 }
 // Grows out of the picture that was pressed, and goes back into it.
@@ -354,5 +354,5 @@ pan.onpointerup = pan.onpointercancel = e => {
 }
 pan.onclick = e => { if (moved > 5 || e.detail > 1) return; if (e.target === pan) shut(); else z > 1 ? smooth(1 / z) : smooth(2.5, e.clientX, e.clientY) }
 
-go($('.view').id)
-compare(root.dataset.compare)
+// The picture for the chat has no turns, and nothing to choose with.
+if (!root.classList.contains('still')) { go($('.view').id); compare(root.dataset.compare) }

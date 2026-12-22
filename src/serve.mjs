@@ -7,6 +7,7 @@ import { read, save, valid } from './issues.mjs'
 import { home, readJson, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
 import { esc } from './html.mjs'
+import { answer } from './live.mjs'
 import { typeOf } from './types.mjs'
 const html = typeOf('x.html'), json = typeOf('x.json')
 // Another website that is open in the same browser reaches this address too. It cannot give our name as both the host and the origin.
@@ -26,9 +27,11 @@ export function serve(folder) {
   }
   const front = () => { const l = fs.readdirSync(root).filter(d => fs.existsSync(path.join(root, d, 'summary.json'))).map(d => summary(path.join(root, d))).sort((a, b) => a.at < b.at ? 1 : -1); return `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Summaries</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px}a{display:block;padding:12px 0;color:inherit}</style><h1>Summaries</h1>${l.map(s => `<a href="/${esc(s.id)}/">${esc(s.title)}</a>`).join('') || '<p>None yet.</p>'}</html>` }
   return http.createServer((q, r) => {
+    if (answer(q, r, root)) return
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
     const f = path.join(root, at), dir = path.dirname(f), name = path.basename(f)
-    if (!f.startsWith(root)) return no(r, 404, 'Not found')
+    // A copied app is only at its own origin, never at this one, where it could choose for the reader.
+    if (!f.startsWith(root) || /^\/[^/]+\/live(\/|$)/i.test(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
       if (at === '/drawings/') return end(r, 200, html, page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))

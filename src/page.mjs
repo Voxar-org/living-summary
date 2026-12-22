@@ -47,5 +47,6 @@ ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<b
 ${views.map(v => v[2]).join('\n')}
 <svg id="lines" aria-hidden="true"></svg>
 <dialog id="full" aria-label="Picture"><div class="pan"><img alt="" draggable="false"></div><button type="button" data-close>Close</button><div class="tools"><button type="button" data-step="-1" aria-label="Previous">‹</button><b></b><button type="button" data-step="1" aria-label="Next">›</button><div class="seg"></div></div></dialog>
-<script>'use strict';/* A name used twice is an error. */{${file('client.js')}}</script></body></html>`
+<script>'use strict';/* A name used twice is an error. */{${file('client.js')}
+${file('live.js')}}</script></body></html>`
 }
