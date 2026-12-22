@@ -43,7 +43,7 @@ const nears = new IntersectionObserver(es => { for (const e of es) { const s = e
 // Whoever scrolls down the page goes past the app: it gets the wheel only when the pointer has moved in it, and a finger only after a tap. Outside it, both are the page's again.
 let scrolled = 0, tabbed = -1e9, stood = 0
 for (const e of ['scroll', 'wheel']) addEventListener(e, () => { scrolled = performance.now(); stood = scrollY }, { passive: true })
-function use(s, yes) { $('.live-window', s).classList.toggle('in', yes && s.dataset.state === 'live') }
+function use(s, yes) { $('.live-window', s).classList.toggle('in', yes && !marking() && s.dataset.state === 'live') }
 for (const s of lives) {
   const w = $('.live-window', s); let from
   w.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const at = [e.screenX, e.screenY]; if (!from || performance.now() - scrolled < 200) from = at; else if (Math.hypot(at[0] - from[0], at[1] - from[1]) >= 4) use(s, true) })
@@ -66,13 +66,16 @@ for (const b of $$('.live-switch button')) b.onclick = () => { const d = b.close
 const asked = new Map(); let asks = 0
 addEventListener('message', e => {
   const m = e.data, s = typeof m?.livingSummary === 'string' && lives.find(s => s.dataset.copy && s.frame && s.frame.contentWindow === e.source); if (!s) return
-  if (m.livingSummary === 'drawn') { clearTimeout(s.late); is(s, 'live') }
+  if (m.livingSummary === 'drawn') { clearTimeout(s.late); s.began = s.dataset.route; is(s, 'live') }
   if (m.livingSummary === 'route') s.dataset.route = String(m.route)
+  if (m.livingSummary === 'places') { s.places = m.places; s.dispatchEvent(new Event('places')) }
   if (m.livingSummary === 'here') { asked.get(m.id)?.(m); asked.delete(m.id) }
 })
-// What is at a place in an app: { route, label, box: [x, y, width, height] in % of the frame }. frame: the iframe. x, y: CSS px of the app's own window, which the page shows smaller. null when nobody answers, as for an app at an address.
+// What is at a place in an app: { route, label, box: [x, y, width, height] in % of the frame, from: its corner, also when that is outside }. frame: the iframe. x, y: CSS px of the app's own window, which the page shows smaller. null when nobody answers, as for an app at an address.
 function liveAt(frame, x, y) {
   const s = lives.find(s => s.frame && s.frame === frame); if (!s?.dataset.copy || s.dataset.state !== 'live') return Promise.resolve(null)
-  return new Promise(r => { const id = ++asks, late = setTimeout(() => { asked.delete(id); r(null) }, 800); asked.set(id, ({ route, label, box }) => { clearTimeout(late); r({ route, label, box }) }); frame.contentWindow.postMessage({ livingSummary: 'at', id, x, y }, originOf(s)) })
+  return new Promise(r => { const id = ++asks, late = setTimeout(() => { asked.delete(id); r(null) }, 800); asked.set(id, ({ route, label, box, from }) => { clearTimeout(late); r({ route, label, box, from }) }); frame.contentWindow.postMessage({ livingSummary: 'at', id, x, y }, originOf(s)) })
 }
+// Keeps an eye on what was marked in it: { key: { route, label, from } }. Where each is comes in s.places, with the event "places".
+function watch(s, things) { if (s.dataset.copy && s.dataset.state === 'live') s.frame.contentWindow.postMessage({ livingSummary: 'follow', things }, originOf(s)) }
 window.livingSummary = { liveAt }

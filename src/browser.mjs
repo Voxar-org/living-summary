@@ -12,7 +12,7 @@ export async function photograph(shots) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'living-summary-browser-')), p = spawn(findBrowser(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] }), over = new Promise(r => p.once('exit', r))
   let ws
   try {
-    const address = await new Promise((r, no) => { let o = ''; const late = setTimeout(() => no(new Error('The browser did not start')), 15000); p.once('error', no); p.once('exit', () => no(new Error('The browser did not start: ' + o.trim().split('\n').at(-1)))); p.stderr.on('data', d => { o += d; const m = o.match(/listening on (ws:\S+)/); if (m) { clearTimeout(late); r(m[1]) } }) })
+    const address = await new Promise((r, no) => { let o = ''; const late = setTimeout(() => no(new Error('The browser did not start')), 60000); p.once('error', no); p.once('exit', () => no(new Error('The browser did not start: ' + o.trim().split('\n').at(-1)))); p.stderr.on('data', d => { o += d; const m = o.match(/listening on (ws:\S+)/); if (m) { clearTimeout(late); r(m[1]) } }) })
     ws = new WebSocket(address); await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error('The browser does not answer')) })
     let n = 0; const wait = new Map(), hear = new Set()
     ws.onmessage = e => { const m = JSON.parse(e.data), w = wait.get(m.id); if (w) { wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result) } else for (const f of hear) f(m) }

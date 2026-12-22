@@ -385,3 +385,40 @@ test('a cost that grows has a bar in the colour of its words', async () => {
   const p = await open(); await p.click('[data-go="drawings"]'); await wait()
   assert.deepEqual(await p.$$eval('.view:not([hidden]) .cost>div', x => x.map(d => getComputedStyle(d.querySelector('u.n')).backgroundColor === getComputedStyle(d.querySelector('strong')).color)), [true, true])
 })
+
+// ---- Shift and Alt: another way to compare for as long as the key is held
+const views = '.pair .views', lens = p => p.$eval(views, v => { const l = v.querySelector('.lens'); if (!l || !l.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null; const r = l.getBoundingClientRect(); return { how: l.dataset.how, on: l.dataset.on, shows: [...l.querySelectorAll('img')].filter(i => i.checkVisibility()).map(i => [...v.querySelectorAll('.shot')].find(s => s.querySelector('img').src === i.src).dataset.cap), at: [r.left, r.top, r.width, r.height].map(Math.round) } })
+const placeOf = (p, cap, x = 50, y = 50) => p.$eval(`${views} [data-cap="${cap}"]`, (e, x, y) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { at: [r.left + r.width * x / 100, r.top + r.height * y / 100], box: [r.left, r.top, r.width, r.height].map(Math.round) } }, x, y)
+test('while Shift is held, the picture that is pointed at is looked through to the other one', async () => {
+  const p = await open(); let { at, box } = await placeOf(p, 'Now'); const was = await places(p); await p.mouse.move(...at); assert.equal(await lens(p), null)
+  await p.keyboard.down('Shift'); await becomes(() => lens(p), { how: 'glass', on: 'Now', shows: ['Before'], at: box }); assert.deepEqual(await places(p), was)
+  // The hole is where the pointer is, and goes with it.
+  const hole = () => p.$eval(views + ' .lens', l => { const r = l.querySelector('.rim').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 60] }); await wait(250); assert.deepEqual(await hole(), [...at.map(Math.round), true]); await p.mouse.move(at[0] + 30, at[1] + 40); await becomes(hole, [Math.round(at[0] + 30), Math.round(at[1] + 40), true])
+  ;({ at, box } = await placeOf(p, 'Before')); await p.mouse.move(...at); await becomes(() => lens(p), { how: 'glass', on: 'Before', shows: ['Now'], at: box })
+  await p.mouse.move(2, 2); await becomes(() => lens(p), null); await p.mouse.move(...at); await becomes(async () => !!await lens(p), true); await p.keyboard.up('Shift'); await becomes(() => lens(p), null); assert.deepEqual(await places(p), was)
+})
+test('while Alt is held, the picture that is pointed at is divided there: before to the left, now to the right', async () => {
+  const p = await open(); await placeOf(p, 'Now'); const was = await places(p), cut = () => p.$$eval(views + ' .lens img', l => l.filter(i => i.checkVisibility()).map(i => getComputedStyle(i).clipPath.match(/[\d.]+/g).map(n => Math.round(+n))))
+  for (const cap of ['Now', 'Before']) {
+    const { at, box } = await placeOf(p, cap, 30, 40); await p.mouse.move(...at); await p.keyboard.down('Alt'); await becomes(() => lens(p), { how: 'divide', on: cap, shows: ['Before', 'Now'], at: box }); const [b, n] = await cut(), x = box[2] * .3
+    assert.ok(Math.abs(b[1] - (box[2] - x)) <= 1 && Math.abs(n[3] - x) <= 1, JSON.stringify([b, n, box])); await p.keyboard.up('Alt'); await becomes(() => lens(p), null)
+  }
+  assert.deepEqual(await places(p), was)
+})
+test('Shift and Alt work in every way to compare, and leave that way and the slider as they were', async () => {
+  const p = await open(), state = () => p.evaluate(() => [document.documentElement.dataset.compare, document.querySelector('.views input').value])
+  await choose(p, 'diff'); for (const [cap, how, shows] of [['Difference', 'Shift', ['Before']], ['Now', 'Shift', ['Before']], ['Difference', 'Alt', ['Before', 'Difference']]]) { const { at } = await placeOf(p, cap); await p.mouse.move(...at); await p.keyboard.down(how); await becomes(async () => (await lens(p))?.shows, shows); await p.keyboard.up(how); await becomes(() => lens(p), null) }
+  // With the slider, each side of the line is one of the pictures.
+  await choose(p, 'slider'); for (const [x, shows] of [[20, 'Now'], [80, 'Before']]) { const { at } = await placeOf(p, 'Now', x); await p.mouse.move(...at); await p.keyboard.down('Shift'); await becomes(async () => (await lens(p))?.shows, [shows]); await p.keyboard.up('Shift'); await becomes(() => lens(p), null) }
+  const { at } = await placeOf(p, 'Now', 20); await p.mouse.move(...at); await p.keyboard.down('Alt'); await becomes(async () => (await lens(p))?.how, 'divide'); await p.keyboard.up('Alt'); await becomes(() => lens(p), null); assert.deepEqual(await state(), ['slider', '50'])
+  // It looks through already, so Shift changes nothing there. Alt divides.
+  await choose(p, 'peek'); await p.mouse.move(at[0] + 3, at[1]); await p.keyboard.down('Shift'); await wait(120); assert.equal(await lens(p), null); await p.keyboard.up('Shift'); await p.keyboard.down('Alt'); await becomes(async () => (await lens(p))?.how, 'divide'); await p.keyboard.up('Alt'); assert.deepEqual(p.errors ?? [], [])
+})
+test('Shift and Alt work in the open picture too, also when it is zoomed in, and a press goes on as before', async () => {
+  const p = await open(), { at } = await placeOf(p, 'Now'); await p.mouse.click(...at); await wait(600); const full = () => p.evaluate(() => { const l = document.querySelector('#full .lens'); if (!l || !l.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null; const r = l.getBoundingClientRect(), i = document.querySelector('#full .pan>img').getBoundingClientRect(); return [l.dataset.how, l.dataset.on, Math.abs(r.left - i.left) + Math.abs(r.top - i.top) + Math.abs(r.width - i.width) < 2] })
+  await p.mouse.move(640, 400); await p.keyboard.down('Shift'); await becomes(full, ['glass', 'Now', true]); await p.keyboard.up('Shift'); await becomes(full, null); await p.mouse.click(640, 400); await wait(600); await p.mouse.move(650, 410); await p.keyboard.down('Alt'); await becomes(full, ['divide', 'Now', true]); await p.keyboard.up('Alt'); await becomes(full, null)
+})
+test('Shift and Alt do nothing while words are written, and end when the window loses the keyboard', async () => {
+  const p = await open(), { at } = await placeOf(p, 'Now'); await p.evaluate(() => { const t = document.createElement('textarea'); t.id = 'mine'; t.style.cssText = 'position:fixed;left:0;top:200px;width:60px'; document.body.append(t); t.focus() }); await p.mouse.move(...at); await p.keyboard.down('Shift'); await wait(150); assert.equal(await lens(p), null); await p.keyboard.up('Shift')
+  await p.evaluate(() => document.getElementById('mine').remove()); await p.keyboard.down('Shift'); await becomes(async () => !!await lens(p), true); await p.evaluate(() => dispatchEvent(new Event('blur'))); await becomes(() => lens(p), null); await p.keyboard.up('Shift')
+})

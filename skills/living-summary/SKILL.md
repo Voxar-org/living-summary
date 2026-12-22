@@ -68,7 +68,7 @@ When a change touches a screen, also let the reader use it: a `live` drawing in 
 
 ## The reader comments
 
-The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it.
+The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it. One in a live view names the thing, its page in the app and whether it is before or now; its picture, if there is one, shows the app as it began.
 
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.

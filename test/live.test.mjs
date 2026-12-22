@@ -210,3 +210,53 @@ test('in an artifact the app is the other artifact, and the picture where that d
   for (const use of ['null', '{}', `{ render: async () => { throw new Error('no') } }`, `{ render: async () => ({ status: 'fallback', onStatus() {} }) }`, `{ render: async () => ({ status: 'loading', onStatus: f => setTimeout(f, 50, { status: 'blocked' }) }) }`]) { const p = await asArtifact(t, `${db} window.claude = { use: async n => n === 'db' ? db : ${use} }`), was = await places(p); await soon(() => state(p, s), 'picture'); assert.ok(await p.$eval(s + ' img', i => i.checkVisibility() && i.naturalWidth > 0), use); assert.deepEqual(await places(p), was); assert.deepEqual(p.errors, []) }
   const none = await asArtifact(t, `${db} window.claude = { use: async n => { if (n === 'embed') window.asked = true; return db } }`, null); await soon(() => state(none, s), 'picture'); assert.equal(await none.evaluate(() => window.asked), undefined)
 })
+
+// ---- Comments on the app itself
+const said = () => Object.values(JSON.parse(fs.readFileSync(path.join(d.dir(), 'comments.json'), 'utf8')))
+const rect = (p, q) => p.$eval(q, e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })
+// Where something in the app is on the page.
+const over = async (p, s, f, q) => { const i = await f.$eval(q, e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }); return p.$eval(s + ' iframe', (e, [x, y, w, h]) => { const r = e.getBoundingClientRect(), k = r.width / e.offsetWidth; return [r.left + x * k, r.top + y * k, w * k, h * k] }, i) }
+const close = (a, b, by) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= by)
+const marking = async (t, o) => { fs.rmSync(path.join(d.dir(), 'comments.json'), { force: true }); const p = await open(t, o), s = at(B); await live(p, s); await near(p, s); await wait(300); const f = await inside(p, s); await soon(() => p.$eval('.talk [data-mark]', b => b.disabled), false); await p.click('.talk [data-mark]'); return { p, s, f } }
+const write = async (p, text) => { await soon(() => p.evaluate(() => document.activeElement.matches('.write textarea')), true); await p.keyboard.type(text); await p.keyboard.press('Enter'); await soon(() => p.$('.write:not([hidden])'), null) }
+// The tip of the speech bubble, which is at the right upper corner of what it is on.
+const tipAt = async (p, [x, y, w]) => { const r = await rect(p, '.pin'); return Math.abs(r[0] - x - w) < 8 && Math.abs(r[1] + r[3] - y) < 8 }
+
+test('in the app, what is pointed at is outlined, and a click marks it without pressing it', async t => {
+  const { p, s, f } = await marking(t), link = await over(p, s, f, 'a'); await p.mouse.move(link[0] + 5, link[1] + 5); await p.mouse.move(link[0] + 12, link[1] + 7)
+  await soon(async () => close(await rect(p, '.aim'), link, 8), true); await p.mouse.click(link[0] + 12, link[1] + 7); await write(p, 'Call it Receipt'); assert.equal(await f.$eval('h1', e => e.textContent), 'Rides now')
+  const [{ text, on }] = said(); assert.equal(text, 'Call it Receipt'); assert.deepEqual([on.part, on.draw, on.live.side, on.live.route, on.live.label, on.img], ['bill', 0, 'Now', '/', 'Bill', drawn(d).now.img]); assert.equal(on.box.length, 4)
+  await p.keyboard.press('Escape'); assert.ok(await tipAt(p, link)); assert.deepEqual(p.errors, [])
+  // Out of marking it is used as before, beside the speech bubble.
+  await p.mouse.move(link[0] + 30, link[1] + 40); await p.mouse.move(link[0] + 4, link[1] + 10, { steps: 5 }); await p.mouse.click(link[0] + 4, link[1] + 10); await soon(() => f.$eval('h1', e => e.textContent), 'Bill now')
+})
+test('the mark follows what it is on when the app scrolls, and on another page of the app it says where that is', async t => {
+  const { p, s, f } = await marking(t), b = await over(p, s, f, 'button'); await p.mouse.click(b[0] + 5, b[1] + 5); await write(p, 'Larger'); await p.keyboard.press('Escape'); assert.ok(await tipAt(p, b))
+  await f.evaluate(() => { document.scrollingElement.scrollTop = 60 }); await soon(async () => tipAt(p, await over(p, s, f, 'button')), true); const w = await rect(p, s + ' .live-window')
+  // Away from there it waits at the corner of the app.
+  const corner = async () => { const r = await rect(p, '.pin'); return Math.abs(r[0] - w[0] - w[2]) < 20 && Math.abs(r[1] + r[3] - w[1]) < 20 }
+  await f.evaluate(() => { document.scrollingElement.scrollTop = 1500 }); await soon(corner, true); await f.evaluate(() => { document.scrollingElement.scrollTop = 0 }); await soon(() => tipAt(p, b), true)
+  await f.$eval('a', a => a.click()); await soon(corner, true); await p.hover('.pin'); await soon(() => p.$eval('.said', e => e.checkVisibility() && e.querySelector('.lost').textContent), 'On “Add a photo”, at / in the app'); await p.mouse.move(5, 400)
+  await p.click(s + ' [data-again]'); await live(p, s); await soon(async () => tipAt(p, await over(p, s, await inside(p, s), 'button')), true)
+  // The page opened again finds it as well.
+  await p.reload(); await live(p, s); await near(p, s); await soon(async () => tipAt(p, await over(p, s, await inside(p, s), 'button')), true); assert.deepEqual(p.errors, [])
+})
+test('a box is drawn on the app, and nothing in the app is used while marking', async t => {
+  const { p, s, f } = await marking(t), [x, y] = await rect(p, s + ' .live-window'); assert.equal(await p.$eval(s + ' iframe', e => getComputedStyle(e).pointerEvents), 'none')
+  await p.mouse.move(x + 20, y + 200); await p.mouse.down(); await p.mouse.move(x + 60, y + 230, { steps: 4 }); await p.mouse.move(x + 120, y + 260, { steps: 4 }); await p.mouse.up(); await write(p, 'Fewer rows'); const [{ on }] = said(), w = await rect(p, s + ' .live-window')
+  assert.ok(close(on.box, [20 / w[2] * 100, 200 / w[3] * 100, 100 / w[2] * 100, 60 / w[3] * 100], 1), on.box.join()); assert.equal(on.live.route, '/'); assert.equal(await f.evaluate(() => document.scrollingElement.scrollTop), 0); assert.deepEqual(p.errors, [])
+})
+test('an app at an address is marked as well, without knowing what is there', async t => {
+  fs.rmSync(path.join(d.dir(), 'comments.json'), { force: true }); const p = await open(t), s = at(D); await near(p, s); await live(p, s); await near(p, s); await wait(300); await soon(() => p.$eval('.talk [data-mark]', b => b.disabled), false); await p.click('.talk [data-mark]')
+  const [x, y, w, h] = await rect(p, s + ' .live-window'); await p.mouse.click(x + w / 2, y + h / 2); await write(p, 'Here'); const [{ on }] = said(); assert.deepEqual(on.live, { side: 'Now' }); assert.ok(close(on.box, [50, 50, 0, 0], 1)); await p.keyboard.press('Escape'); assert.ok(await tipAt(p, [x + w / 2, y + h / 2, 0])); assert.deepEqual(p.errors, [])
+})
+test('with the keyboard the arrows go past the app, and a finger marks in it', async t => {
+  const { p } = await marking(t), what = new Set(); await p.evaluate(() => scrollTo(0, 0)); for (let i = 0; i < 9; i++) { await p.keyboard.press('ArrowDown'); await wait(60); what.add(await p.$eval('.says', e => e.textContent)) } assert.ok(what.has('Live app: Now'), [...what].join()); assert.ok(what.size > 5, [...what].join())
+  const m = await marking(t, { width: 390, height: 780, touch: true }), a = await over(m.p, m.s, m.f, 'button'); await m.p.touchscreen.tap(a[0] + a[2] / 2, a[1] + a[3] / 2); await write(m.p, 'Larger'); assert.equal(said()[0].on.live.label, 'Add a photo'); assert.deepEqual(m.p.errors, [])
+})
+test('an agent is told what in the app a comment is on, and sees it where the app began', async t => {
+  const e = desk(t); app(path.join(e.cwd, 'dist')); await e.ok(['start', 'Rides', '--turn', 'Photo']); await e.ok(['add'], part({ now: { folder: 'dist' } })); const img = drawn(e).now.img
+  const say = (id, on) => { const f = path.join(e.dir(), 'comments.json'), was = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; fs.writeFileSync(f, JSON.stringify({ ...was, [`rides.${id}`]: { text: 'Larger', on: { part: 'bill', draw: 0, ...on }, at: '2026-01-01T10:00:00.000Z' } })) }
+  say('aaaa', { box: [10, 12, 20, 6], img, live: { side: 'Now', route: '/', label: 'Add a photo' } }); const one = await e.ok(['comments']); assert.match(one, /Photo added to the bill: “Add a photo”, at \/ in the live app, Now, on the bill/); assert.match(one, /as the app began.*\.png/i)
+  say('aaaa', { box: [10, 88.4, 20, 6], live: { side: 'Now', route: '/bill', label: 'Pay' } }); const two = await e.ok(['comments']); assert.match(two, /“Pay”, at \/bill in the live app, Now/); assert.match(two, /20% from the left and 91% from the top/); assert.doesNotMatch(two, /\.png/)
+})

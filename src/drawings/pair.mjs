@@ -39,6 +39,9 @@ export default {
 .views{transition:--s .16s}.views .hole{position:absolute;z-index:2;left:calc(var(--mid) + var(--hx,0px));top:var(--hy,0px);width:calc(2*var(--s));height:calc(2*var(--s));translate:-50% -50%;border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 4px #0006,0 6px 22px #0007;opacity:0;pointer-events:none}.views.live .hole{opacity:1}
 [data-compare=peek] .views .shot{left:var(--mid);touch-action:pan-y;user-select:none;-webkit-touch-callout:none}[data-compare=peek] .views [data-cap=Before]{z-index:1;pointer-events:none;clip-path:inset(calc(var(--hy,0px) - var(--s)) calc(100% - var(--hx,0px) - var(--s)) calc(100% - var(--hy,0px) - var(--s)) calc(var(--hx,0px) - var(--s)) round var(--s))}
 [data-compare=peek] .views [data-cap=Before]:focus-visible{clip-path:inset(0)}
+/* The same for as long as a key is held (lens.js), laid on the picture that is pointed at. */
+.lens{position:absolute;z-index:4;pointer-events:none;transition:--s .16s}.lens img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:top;border-radius:12px}.lens .rim{position:absolute;left:var(--hx);top:var(--hy)}
+[data-how=glass] img{clip-path:circle(var(--s) at var(--hx) var(--hy))}[data-how=glass] .rim{width:calc(2*var(--s));height:calc(2*var(--s));translate:-50% -50%;border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 4px #0006,0 6px 22px #0007}[data-how=divide] .rim{top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 1px #0006}
 /* The line lies outside what it goes around. Around one line of text it is thinner, since the next line is close. */
 .shot .circle{box-sizing:content-box;padding:2px;margin:-5px}.shot .thin{padding:1px 3px;margin:-3px -5px;border-width:2px;border-radius:9px;box-shadow:none}
 [data-compare=slider] .pair .circle{opacity:0!important}
