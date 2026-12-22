@@ -193,6 +193,16 @@ function circle(d) {
 const drawn = $$('.draw:not(.pair)'), resized = new ResizeObserver(es => es.forEach(e => circle(e.target)))
 for (const d of drawn) { resized.observe(d); d.addEventListener('pointerenter', () => circle(d)) }
 
+// ---- What the task is about opens when its title is pointed at. A finger and the keyboard press it.
+for (const d of $$('.task details')) {
+  let timer, how
+  const open = v => { clearTimeout(timer); d.open = v }
+  d.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(timer); timer = setTimeout(open, 120, true) })
+  d.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(timer); timer = setTimeout(open, 250, false) })
+  d.addEventListener('pointerdown', e => { how = e.pointerType })
+  $('summary', d).addEventListener('click', e => { if (e.detail && how === 'mouse') { e.preventDefault(); open(true) } })
+}
+
 // ---- A picture, at its own size. Works with a trackpad, a mouse with a wheel, a Magic Mouse and touch.
 const full = $('#full'), pan = $('.pan', full), img = $('img', full), seg = $('.seg', full)
 let set = [], i = 0, z = 1, x = 0, y = 0

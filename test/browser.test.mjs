@@ -99,7 +99,7 @@ test('the circles come when a pair is pointed at, and are always there on touch'
 for (const w of [1280, 765, 390]) test('no control moves the layout at ' + w, async () => {
   const p = await open(w, w < 500), was = await places(p)
   for (const v of ['diff', 'peek', 'slider', 'side']) { await choose(p, v); assert.deepEqual(await places(p), was, v) }
-  await p.click('.task summary'); await wait(400); assert.deepEqual(await places(p), was, 'details'); await p.click('.task summary'); await wait(400)
+  if (w > 500) { await p.hover('.task h1'); await wait(500); assert.ok(await p.$eval('.task details', d => d.open)); assert.deepEqual(await places(p), was, 'details'); await p.mouse.move(2, 850); await wait(700) } else { await p.tap('.task summary'); await wait(400); assert.deepEqual(await places(p), was, 'details'); await p.tap('.task summary'); await wait(400) }
   await p.evaluate(() => document.querySelector('[data-turn="return"]').click()); await wait(700); assert.deepEqual(await places(p), was, 'turn')
   if (w > 500) for (const e of ['.rail [data-turn="photo"] i', '.pair .shot', '.relations .card']) { await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), e); await p.mouse.move(2, 2); await wait(250); const rest = await places(p); await p.hover(e); await wait(250); assert.deepEqual(await places(p), rest, e) }
 })
@@ -133,6 +133,13 @@ test('on touch the circles of a drawing are always there, also after the way to 
 test('with the difference chosen, the calls are circled in the one drawing there is', async () => {
   const p = await open(); await choose(p, 'diff'); await p.evaluate(() => document.querySelector('.lanes').scrollIntoView({ block: 'center' })); await p.hover('.lanes .card.is'); await wait(350)
   const r = await rings(p, '.lanes'); assert.equal(r.circles, 2); assert.deepEqual([r.missed, r.wrong], [[], []])
+})
+test('the task opens when its title is pointed at, stays while its text is read, and closes after', async () => {
+  const p = await open(), is = () => p.$eval('.task details', d => d.open)
+  await p.hover('.task h1'); await wait(400); assert.ok(await is()); await p.click('.task h1'); await wait(200); assert.ok(await is(), 'a click does not close it')
+  await p.hover('.task dl dd'); await wait(500); assert.ok(await is(), 'reading'); await p.mouse.move(640, 840); await wait(700); assert.ok(!await is())
+  await p.hover('.compare'); await wait(400); assert.ok(!await is(), 'the setting beside it does not open it')
+  await p.focus('.task summary'); await p.keyboard.press('Enter'); await wait(300); assert.ok(await is(), 'keyboard')
 })
 test('how to compare is one setting for every pair, remembered, and the pictures glide there', async () => {
   const p = await open(), left = () => p.$$eval('.pair .shot[data-cap="Now"]', x => x.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().left)))
@@ -243,7 +250,7 @@ test('every call lies on its card, at the same height before and now', async () 
 test('the task stays at the top, and opens to its details', async () => {
   const p = await open(); await p.evaluate(() => scrollTo(0, 1500)); await wait()
   assert.equal(await p.$eval('.view:not([hidden]) .task', h => Math.round(h.getBoundingClientRect().top)), 0)
-  await p.click('.view:not([hidden]) .task summary'); await wait(400)
+  await p.hover('.view:not([hidden]) .task h1'); await wait(400)
   assert.ok(await p.$eval('.task dl', d => d.checkVisibility()))
 })
 test('a new turn comes in at the top of the list and brings its parts', async () => {
