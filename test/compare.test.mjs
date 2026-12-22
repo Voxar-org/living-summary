@@ -45,6 +45,13 @@ test('something gone above a button that stays at the bottom is marked where it 
   const foot = '40,740 360,780', r = compare(draw('a.png', top, section, foot), draw('b.png', top, foot), f('d.png'))
   assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1); assert.ok(red(colour(f('d.png'), 45, 140))); assert.ok(!red(colour(f('d.png'), 45, 760)))
 })
+test('a row that is gone from a list is marked from its own top to its own end, not from the middle of its words', () => {
+  // Rows of 60 that differ in their words only, which all start with the same few lines of pixels. A line of words has no two rows of pixels alike.
+  const list = widths => widths.flatMap((w, i) => { const y = 100 + i * 60; return [`40,${y + 20} 60,${y + 26}`, ...Array.from({ length: 14 }, (_, k) => `40,${y + 27 + k} ${w + k * 37 % 41},${y + 27 + k}`), `20,${y + 58} 380,${y + 59}`] })
+  const r = compare(draw('a.png', top, ...list([100, 160, 220, 280])), draw('b.png', top, ...list([100, 220, 280])), f('d.png'))
+  assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1)
+  const [, y, , h] = r.circles.before[0].map(v => v * 8); assert.ok(y > 160 && y <= 180 && y + h >= 200 && y + h < 240, [y, y + h].join())
+})
 test('a word that changed in its place is circled on both', () => {
   const r = compare(draw('a.png', top, '40,100 80,130'), draw('b.png', top, '90,100 140,130'), f('d.png'))
   assert.equal(r.circles.before.length, 1); assert.equal(r.circles.now.length, 1)
