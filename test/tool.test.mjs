@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
 import { openBrowser } from './open.mjs'
+import { page } from '../src/page.mjs'
 import { bin, desk, git, temp } from './desk.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', draw: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
@@ -32,7 +33,7 @@ test('a part is drawn by its data, gets the turn, and a later change marks only 
   const [p] = d.saved().parts, r = p.draw[0].rows; assert.deepEqual(p.turns, ['return', 'phone'])
   assert.deepEqual(r[0].cells, ['yes', { v: 'yes', turns: ['phone'] }]); assert.deepEqual(r[1], { name: 'Pay', cells: ['yes', 'no'] }); assert.deepEqual(r[2].turns, ['phone'])
   await d.ok(['add'], { id: 'where', title: 'Tried in two places' }); assert.equal(d.saved().parts.length, 1); assert.equal(d.saved().parts[0].title, 'Tried in two places'); assert.equal(d.saved().parts[0].draw[0].rows.length, 3)
-  await d.ok(['remove', 'where']); assert.equal(d.saved().parts.length, 0); await d.no(/no part "where"/, ['remove', 'where'])
+  await d.ok(['remove', 'where']); assert.equal(d.saved().parts.length, 0); await d.no(/no part or issue "where"/, ['remove', 'where'])
 })
 test('a mistake is one line that names it, and nothing is saved', async t => {
   const d = desk(t); await begin(d); const was = JSON.stringify(d.saved())
@@ -104,6 +105,21 @@ test('the page for the chat is a picture of what is new, and a page can be photo
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere', text: 'With a photo.' }); const file = (await d.ok(['picture'])).trim().split('\n').at(-1)
   const size = f => String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
   await d.ok(['turn', 'Photo']); await d.ok(['add'], table({ name: 'Pay', cells: ['yes', 'no'] })); await d.ok(['photograph', 'shots', 'data:text/html,<title>Hi</title><body style="margin:0;height:1200px">Hi', '--width', '400']); const [one] = fs.readdirSync(path.join(d.cwd, 'shots')); assert.deepEqual(size(path.join(d.cwd, 'shots', one)), [800, 2400])
+})
+test('a picture for the chat is seen without scrolling: the first change whole, a line for each of the others, and how many issues are left', async t => {
+  const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, draw: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
+  const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number) }
+  await d.ok(['add'], [1, 2, 3, 4, 5, 6].map(tall)); for (const n of ['One', 'Two', 'Three', 'Four']) await d.ok(['issue', n + ' is slow']); const [w, h] = await look(); assert.equal(w, 1520); assert.ok(h > 1200 && h <= 2000, String(h))
+  await d.ok(['add'], Array.from({ length: 30 }, (_, i) => tall(i + 10))); assert.ok((await look())[1] <= 2000)
+  const s = d.saved(), b = await openBrowser(); t.after(() => b.close()); const p = await b.newPage(); await p.setViewport({ width: 760, height: 844 }); await p.setContent(page({ summaries: [{ ...s, parts: s.parts.slice(0, 6) }], picture: true })); await p.evaluate(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 100))))
+  const seen = await p.evaluate(() => { const on = e => e.checkVisibility(); return { whole: [...document.querySelectorAll('.part h2')].filter(on).map(e => e.firstChild.data), lines: [...document.querySelectorAll('.rest li')].filter(on).map(e => e.innerText.replace(/\s+/g, ' ').trim()), buttons: [...document.querySelectorAll('button')].filter(on).filter(e => !e.matches('.shot')).length } })
+  assert.equal(seen.whole[0], 'Change 1'); assert.equal(seen.whole.length + seen.lines.length, 7); assert.match(seen.lines[0], /Change \d Changed/); assert.equal(seen.lines.at(-1), '4 issues to decide'); assert.equal(seen.buttons, 0)
+})
+test('an issue is changed by its id or its title, never doubled, and one written by mistake is taken away in the same turn only', async t => {
+  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo', '--text', 'Five seconds']); await d.no(/already.*slow-photo.*--change/s, ['issue', 'Slow photo']); assert.equal(d.saved().issues.length, 1)
+  await d.ok(['issue', 'Photo takes five seconds', '--change', 'slow-photo', '--text', 'On a slow line']); assert.deepEqual(d.saved().issues.map(i => [i.id, i.title, i.text]), [['slow-photo', 'Photo takes five seconds', 'On a slow line']])
+  await d.ok(['issue', 'By mistake']); await d.ok(['remove', 'by-mistake']); assert.equal(d.saved().issues.length, 1); await d.no(/no part or issue "x"/, ['remove', 'x'])
+  await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix it']); await d.no(/reader/, ['remove', 'slow-photo']); await d.ok(['choose', 'slow-photo', 'none', '--said', 'wait']); await d.ok(['turn', 'Later']); await d.no(/fixed/, ['remove', 'slow-photo']); assert.equal(d.saved().issues.length, 1)
 })
 test('the page is served from the data, saves what is chosen, and remembers what was new until something newer comes', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere' }); await d.ok(['issue', 'Slow photo'])
