@@ -1,0 +1,16 @@
+// A small made-up task that uses every drawing's own example.
+import { drawings } from '../src/drawings/index.mjs'
+export const task = {
+  id: 'bikes', title: 'Riders can return a bike without a station',
+  details: { Asked: 'Let riders end a ride anywhere.', 'Not checked': 'Real locks.' },
+  turns: [{ id: 'return', name: 'Return' }, { id: 'photo', name: 'Photo' }, { id: 'phone', name: 'On a phone' }],
+  seen: 'photo',
+  parts: [
+    { kind: 'new', title: 'A ride ends anywhere', text: 'With a photo.', turns: ['return'], draw: [drawings.flow.example] },
+    { kind: 'changed', title: 'The bill', turns: ['return', 'phone'], draw: [drawings.pair.example] },
+    { kind: 'changed', title: 'Calls', turns: ['photo'], draw: [drawings.lanes.example] },
+    { kind: 'now', title: 'What works where', turns: ['return', 'phone'], draw: [
+      { type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Return', cells: ['yes', { v: 'yes', turns: ['phone'] }] }, { name: 'Pay', cells: ['no', '-'] }] }] },
+    { kind: 'changed', title: 'Data', turns: ['photo'], draw: [drawings.relations.example] },
+  ],
+}
