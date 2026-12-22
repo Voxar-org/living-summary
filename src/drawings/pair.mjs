@@ -1,6 +1,6 @@
 import { esc, by, src } from '../html.mjs'
 import { screen } from '../screen.mjs'
-const bill = (last, red) => screen({ title: 'Your ride', h: 320, red, lines: [['Time', '18 min'], ['Price', '24 kr'], last] })
+const bill = (last, changed) => screen({ title: 'Your ride', h: 320, changed, lines: [['Time', '18 min'], ['Price', '24 kr'], last] })
 // Circles help only while they point at a part of the picture.
 const most = d => d.share > .5 || (d.circles || []).reduce((n, [, , w, h]) => n + w * h, 0) > 6000
 // circles: [x, y, width, height] of each changed area, in % of the picture. share: how much of it changed, 0 to 1.
@@ -32,7 +32,7 @@ export default {
 .views{transition:--s .16s}.views .hole{position:absolute;z-index:2;left:calc((100% - var(--w))/2 + var(--hx,0px));top:var(--hy,0px);width:calc(2*var(--s));height:calc(2*var(--s));translate:-50% -50%;border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 4px #0006,0 6px 22px #0007;opacity:0;pointer-events:none}.views.live .hole{opacity:1}
 [data-compare=peek] .views .shot{left:calc((100% - var(--w))/2);touch-action:pan-y;user-select:none;-webkit-touch-callout:none}[data-compare=peek] .views [data-cap=Before]{z-index:1;pointer-events:none;clip-path:inset(calc(var(--hy,0px) - var(--s)) calc(100% - var(--hx,0px) - var(--s)) calc(100% - var(--hy,0px) - var(--s)) calc(var(--hx,0px) - var(--s)) round var(--s))}
 [data-compare=peek] .views [data-cap=Before]:focus-visible{clip-path:inset(0)}
-.circle{position:absolute;border:3px solid #ff1f6b;border-radius:16px;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;opacity:0;transition:opacity .2s;pointer-events:none}
+.circle{position:absolute;border:3px solid var(--mark);border-radius:16px;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;opacity:0;transition:opacity .2s;pointer-events:none}
 .pair:hover .circle{opacity:1}@media(hover:none){.circle{opacity:1}}[data-compare=slider] .circle{opacity:0!important}
 @media(max-width:640px){.pair figcaption{grid-template-columns:1fr 1fr}.pair figcaption>span{grid-area:1/1/2/3;max-width:none}.views{--g:8px}}`,
 }

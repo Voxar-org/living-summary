@@ -267,3 +267,29 @@ test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); await wait(350); assert.ok((await list(p)).names)
   await p.evaluate(() => document.querySelector('.compare').focus()); await wait(350); assert.equal((await list(p)).names, false)
 })
+test('the colours: a ground without a tint, words and marks that stand out, and changes always in green, light and dark', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const p = await open(1280); await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]); await wait()
+    assert.deepEqual(await p.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), probe = document.body.appendChild(document.createElement('i')), bad = []
+      const rgb = v => { probe.style.color = v; c.fillStyle = getComputedStyle(probe).color; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3) }
+      const lum = v => rgb(v).map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((n, x, i) => n + x * [.2126, .7152, .0722][i], 0)
+      const need = (a, b, least) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m), r = (x + .05) / (y + .05); if (r < least) bad.push(a + ' on ' + b + ' ' + r.toFixed(2)) }
+      for (const v of ['--bg', '--card', '--line', '--mute', '--ink']) { const q = rgb('var(' + v + ')'); if (Math.max(...q) - Math.min(...q) > 6) bad.push(v + ' has a tint') }
+      for (const a of ['--ink', '--mute', '--new', '--bad']) for (const b of ['--bg', '--card']) need('var(' + a + ')', 'var(' + b + ')', 4.5)
+      need('var(--ink)', 'var(--soft)', 4.5); need('var(--bg)', 'var(--new)', 4.5)
+      const q = rgb('var(--new)'); if (q[1] <= q[0] || q[1] <= q[2]) bad.push('--new is not green')
+      const b = document.querySelector('.rail [data-turn]'); b.click()
+      for (const t of document.querySelectorAll('[data-turn]')) { const v = t.style.getPropertyValue('--c'); need(v, 'var(--bg)', 3); need(getComputedStyle(b).color, v, 4.5) }
+      return bad
+    }), [], scheme)
+  }
+})
+test('with the difference chosen, every call still has its words', async () => {
+  const p = await open(); await choose(p, 'diff')
+  const said = await p.$$eval('.view:not([hidden]) .lanes .call.is .txt', x => x.map(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))); assert.ok(said.length > 2 && said.every(Boolean), said.join())
+})
+test('a cost that grows has a bar in the colour of its words', async () => {
+  const p = await open(); await p.click('[data-go="drawings"]'); await wait()
+  assert.deepEqual(await p.$$eval('.view:not([hidden]) .cost>div', x => x.map(d => getComputedStyle(d.querySelector('u.n')).backgroundColor === getComputedStyle(d.querySelector('strong')).color)), [true, true])
+})

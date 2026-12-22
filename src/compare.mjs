@@ -1,4 +1,4 @@
-// Compares two pictures of the same screen: how much changed, where, and a picture with the changes in red.
+// Compares two pictures of the same screen: how much changed, where, and a picture with the changes in green.
 // Needs ImageMagick 7 (magick).
 import fs from 'node:fs'
 import os from 'node:os'
@@ -22,8 +22,8 @@ export function compare(before, now, out) {
     outside('a', 'b', 'm1'); outside('b', 'a', 'm2')
     M(t('m1'), t('m2'), '-compose', 'Lighten', '-composite', t('mask'))
     const share = +M(t('mask'), '-format', '%[fx:mean]', 'info:')
-    // What is the same fades; what changed keeps its colours under a red tint, so it can still be read.
-    M('(', t('b'), '-fill', 'white', '-colorize', '60%', ')', '(', t('b'), '-size', `${W}x${H}`, 'xc:#ffb3c1', '-compose', 'Multiply', '-composite', ')', '(', t('mask'), '-morphology', 'Dilate', 'Square:3', ')', '-compose', 'Over', '-composite', '-quality', '88', out)
+    // What is the same fades; what changed keeps its colours under a green tint, so it can still be read.
+    M('(', t('b'), '-fill', 'white', '-colorize', '60%', ')', '(', t('b'), '-size', `${W}x${H}`, 'xc:#9be8bf', '-compose', 'Multiply', '-composite', ')', '(', t('mask'), '-morphology', 'Dilate', 'Square:3', ')', '-compose', 'Over', '-composite', '-quality', '88', out)
     // Areas closer than about 6% of the width grow together, and become one circle.
     const grow = Math.round(W * .03), list = share ? M(t('mask'), '-morphology', 'Dilate', `Rectangle:${grow * 2 + 1}x${grow * 2 + 1}`, '-define', 'connected-components:verbose=true', '-define', 'connected-components:area-threshold=9', '-connected-components', '8', 'null:') : ''
     const circles = [...list.matchAll(/(\d+)x(\d+)\+(\d+)\+(\d+) \S+ \d+ (\S+)/g)].filter(m => /255|white|gray\(100%\)/.test(m[5])).map(m => m.slice(1, 5).map(Number))

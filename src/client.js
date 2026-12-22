@@ -191,7 +191,7 @@ function show(n) {
 }
 // Grows out of the picture that was pressed, and goes back into it.
 function fly(way) {
-  const t = $('img', set[i]).getBoundingClientRect(), r = pan.getBoundingClientRect(), dark = ['rgb(4 7 16 / 0)', 'rgb(4 7 16 / .72)']
+  const t = $('img', set[i]).getBoundingClientRect(), r = pan.getBoundingClientRect(), dark = ['rgb(0 0 0 / 0)', 'rgb(0 0 0 / .76)']
   const small = shown(set[i]) && t.width ? { transform: `translate(${t.left + t.width / 2 - r.left - r.width / 2}px,${t.top + t.height / 2 - r.top - r.height / 2}px) scale(${t.width / img.offsetWidth})` } : { opacity: 0 }
   const o = { duration: still.matches ? 0 : 240, easing: 'cubic-bezier(.2,.7,.2,1)', direction: way, fill: 'both' }
   full.animate({ backgroundColor: dark }, { ...o, fill: 'none' }); const a = img.animate([small, { transform: img.style.transform, opacity: 1 }], o)
