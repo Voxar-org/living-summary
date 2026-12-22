@@ -4,6 +4,8 @@ const NS = 'http://www.w3.org/2000/svg', make = (n, a) => { const e = document.c
 const shown = e => e.checkVisibility({ visibilityProperty: true })
 const still = matchMedia('(prefers-reduced-motion:reduce)')
 const wide = matchMedia('(min-width:641px)')
+// Between a phone and a page with room beside it, the turn list is a pill of dots.
+const slim = matchMedia('(min-width:641px) and (max-width:1239.98px)'), PILL = 42
 
 // ---- Turns: outlines, and lines from the margin to what each changed
 let view, on = new Set(), peek = null
@@ -29,7 +31,7 @@ function lines() {
   const svg = $('#lines'), top = $('.task', view).getBoundingClientRect().bottom, end = innerHeight - (wide.matches ? 0 : $('.rail', view)?.offsetHeight || 0)
   svg.replaceChildren(); $$('.rail small', view).forEach(s => s.textContent = s.dataset.all)
   for (const [n, t] of active().entries()) {
-    const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = r.right, y = r.top + r.height / 2, G = $('main', view).getBoundingClientRect().left - 14 - n * 6
+    const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
     let above = 0, below = 0
     for (const e of targets(t)) {
       const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call') ? 0 : 6), Y = q.top + Math.min(q.height / 2, 34)
@@ -59,6 +61,15 @@ for (const g of $$('.group')) g.onclick = () => {
   const ts = $$('[data-turn]', g.nextElementSibling).filter(shown).map(b => b.dataset.turn), off = ts.every(t => on.has(t))
   for (const t of ts) off ? on.delete(t) : on.add(t)
   mark(); if (!off) find(ts)
+}
+// The pill unfolds while it is pointed at or has the keyboard's focus. A finger opens it first, then chooses.
+for (const r of $$('.rail')) {
+  const set = open => r.classList.toggle('open', open)
+  r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') set(true) }); r.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') set(false) })
+  r.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) set(true) }); r.addEventListener('focusout', e => { if (!r.contains(e.relatedTarget)) set(false) })
+  let finger; r.addEventListener('pointerdown', e => { finger = e.pointerType !== 'mouse' && slim.matches })
+  r.addEventListener('click', e => { if (!finger || !e.detail) return; if (!r.matches('.open')) e.stopPropagation(); r.classList.toggle('open'); finger = false }, true)
+  addEventListener('pointerdown', e => { if (!r.contains(e.target)) set(false) })
 }
 for (const p of $$('.part[data-t]')) {
   p.onpointerenter = e => { if (e.pointerType === 'mouse') for (const b of $$('[data-turn]', view)) b.classList.toggle('lit', has(p, b.dataset.turn)) }

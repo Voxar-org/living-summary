@@ -16,7 +16,7 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 ## Rules the page follows
 
 - Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, in words, with what it was beside what it is.
-- Turns have names and colours, never numbers.
+- Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
