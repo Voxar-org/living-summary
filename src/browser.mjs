@@ -26,5 +26,5 @@ export async function photograph(shots) {
       await size(Math.max(1, Math.min(height, 8000))); await run('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))))')
       const { data } = await send('Page.captureScreenshot', { format: 'png' }, s); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(data, 'base64')); await send('Target.closeTarget', { targetId })
     }
-  } finally { ws?.close(); p.kill(); await Promise.race([over, new Promise(r => setTimeout(r, 3000))]); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
+  } finally { ws?.close(); p.kill(); await Promise.race([over, new Promise(r => setTimeout(r, 3000).unref())]); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
 }
