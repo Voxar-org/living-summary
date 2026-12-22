@@ -14,6 +14,7 @@ import { stamp } from './stamp.mjs'
 import { folders, takeIn } from './pictures.mjs'
 import { photograph } from './browser.mjs'
 import { serve } from './serve.mjs'
+import { silent, takeLive, tidy } from './live.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = 8198, bullets = l => l.map(x => '- ' + x)
@@ -53,15 +54,17 @@ export const commandsOf = {
     const s = current(); s.turns.push(named(s, name)); if (at.branch && !on && !s.branches.includes(at.branch)) s.branches.push(at.branch); commit(s); const w = waiting(s)
     say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its collections choices and comments with: take <file>`)
   } },
-  add: { use: '[file]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: ([file]) => {
-    const s = current(), list = [input(file)].flat().map(p => put(s, p)); commit(s); const near = [...new Set(list.flatMap(l => l.after()))]
+  add: { use: '[file]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file]) => {
+    const was = current(); let list
+    try { const parts = await takeLive([input(file)].flat(), was.parts, dirOf(was), cwd), s = current(); list = parts.map(p => put(s, p)); commit(s) } finally { tidy(current(), dirOf(was)) }
+    const near = [...new Set(list.flatMap(l => l.after()))]
     say(`Saved: ${list.map(l => l.part.id).join(', ')}`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
   remove: { use: '<part>   or an issue that was written by mistake in this turn', run: ([id]) => {
     const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
     // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
-    l.splice(i, 1); commit(s); say(`Removed ${id}`) } },
+    l.splice(i, 1); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}`) } },
   describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
   issue: { use: '"<title>" [--text "<more>"] [--change <issue>]   something found and left, or new words for one', run: ([title], o) => {
     const s = current(); if (!title) stop('An issue needs a title'); if (o.change) { Object.assign(issue(s, o.change), { title }, o.text && { text: o.text }); commit(s); return say(`Changed: ${o.change}`) }
@@ -96,11 +99,11 @@ export const commandsOf = {
     say(...(hits.length ? hits : ['Nothing found']))
   } },
   data: { use: '[type]   what is known of this project\'s data', run: ([id]) => { const k = known(at.repo); if (id) return say(JSON.stringify({ id, fields: k[id] || stop(`The type "${id}" is not known`) })); const l = Object.entries(k).map(([n, f]) => `${n}: ${f.map(x => x.name + (x.to ? ` → ${x.to}` : '')).join(', ')}`); say(...(l.length ? l : ['Nothing yet'])) } },
-  drawings: { use: '[name]   when to use which, or one\'s data', run: ([name]) => { if (!name) return say(...Object.entries(drawings).map(([n, d]) => `${n}: ${d.title}. ${d.when.join('. ')}.`)); const d = drawings[name] || stop(`No drawing "${name}". There are: ${Object.keys(drawings).join(', ')}`), pic = (k, v) => typeof v === 'string' && v.startsWith('data:') ? '/path/to/picture.png' : ['diff', 'size', 'share', 'circles'].includes(k) && ['pair', 'flow'].includes(name) ? undefined : v; say(JSON.stringify(d.example, pic), d.note) } },
+  drawings: { use: '[name]   when to use which, or one\'s data', run: ([name]) => { if (!name) return say(...Object.entries(drawings).map(([n, d]) => `${n}: ${d.title}. ${d.when.join('. ')}.`)); const d = drawings[name] || stop(`No drawing "${name}". There are: ${Object.keys(drawings).join(', ')}`), pic = (k, v) => k === 'img' && name === 'live' ? undefined : typeof v === 'string' && v.startsWith('data:') ? '/path/to/picture.png' : ['diff', 'size', 'share', 'circles'].includes(k) && ['pair', 'flow'].includes(name) ? undefined : v; say(JSON.stringify(d.example, pic), d.note) } },
   compare: { use: '<folder before> <folder now> [--skip <rows>]   photographs, paired by their file names', run: ([a, b], o) => { if (!a || !b) stop('compare needs two folders'); const r = folders(a, b, cwd, +(o.skip || 0)); say(`${r.list.length} of ${r.both.length} differ`, ...r.list.map(f => `${(f.share * 100).toFixed(1).padStart(5)}%  ${f.name}`), ...r.only.map(([d, l]) => `Only in ${d}: ${l.join(', ')}`)) } },
   photograph: { use: '<folder> <address>... [--width 390] [--dark]   whole pages, that need no sign-in', run: async ([dir, ...urls], o) => { if (!urls.length) stop('photograph needs a folder and addresses'); const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname.replace(/\.\w+$/, '').split('/').slice(-2).join('/') + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file) } },
-  check: { use: '   may a pull request be opened? Ends with 1 when not', run: () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.') } },
+  check: { use: '   may a pull request be opened? Ends with 1 when not', run: async () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.', ...(await silent(s)).map(a => `${a} does not answer, so its live view shows only the picture.`)) } },
   page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`

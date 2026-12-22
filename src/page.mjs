@@ -50,5 +50,6 @@ ${views.map(v => v[2]).join('\n')}
 <dialog id="full" aria-label="Picture"><div class="pan"><img alt="" draggable="false"></div><button type="button" data-close>Close</button><div class="tools"><button type="button" data-step="-1" aria-label="Previous">‹</button><b></b><button type="button" data-step="1" aria-label="Next">›</button><div class="seg"></div></div></dialog>
 ${picture ? '' : kit}
 <script>'use strict';/* A name used twice is an error. */{${file('client.js')}
+${file('live.js')}
 ${file(picture ? 'still.js' : 'comments.js')}}</script></body></html>`
 }
