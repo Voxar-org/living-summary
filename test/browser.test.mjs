@@ -25,6 +25,8 @@ const open = async (width = 1280, touch = false) => {
   return p
 }
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
+// What is read must become this, soon: a busy computer takes longer.
+const becomes = async (read, want) => { const end = Date.now() + 3000; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const lines = p => p.$$eval('#lines path', x => x.length)
 const ringed = p => p.$$eval('[data-on]', x => x.length)
 const zoom = p => p.$eval('#full img', i => new DOMMatrix(getComputedStyle(i).transform).a)
@@ -65,8 +67,8 @@ test('a line goes only to what is on the screen; the rest is counted on the turn
   const p = await open(); await p.click('.rail [data-turn="phone"]'); await wait()
   const more = () => p.$eval('[data-turn="phone"] small', s => s.textContent)
   assert.equal(await lines(p), 1); assert.equal(await more(), '1 below')
-  await p.evaluate(() => document.querySelector('td[data-on]').scrollIntoView({ block: 'center' })); await wait(150)
-  assert.equal(await lines(p), 1); assert.equal(await more(), '1 above')
+  await p.evaluate(() => document.querySelector('td[data-on]').scrollIntoView({ block: 'center' }))
+  await becomes(more, '1 above'); await becomes(() => lines(p), 1)
 })
 test('on a phone the turns do not overlap, and the full size buttons are in one row', async () => {
   const p = await full(390, true)
@@ -154,7 +156,7 @@ test('the slider uncovers one picture over the other, and a press without a drag
 test('a removed call is outlined where it was, and where it is drawn when there is one drawing', async () => {
   const p = await open(), was = () => p.$$eval('.call.gone[data-on]', x => x.map(e => e.classList.contains('was')))
   await p.evaluate(() => document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }))
-  await p.click('.rail [data-turn="photo"]'); await wait(); assert.deepEqual(await was(), [true]); await choose(p, 'diff'); assert.deepEqual(await was(), [false])
+  await p.click('.rail [data-turn="photo"]'); await becomes(was, [true]); await choose(p, 'diff'); await becomes(was, [false])
 })
 test('no card lies in another card, and a card stands out from the page', async () => {
   const p = await open(); await p.click('[data-go="drawings"]'); await wait()
