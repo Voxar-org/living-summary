@@ -14,25 +14,25 @@ const sideOf = e => { const f = e.closest('.two>figure,.cols>.was,.cols>.is'); r
 const fileOf = s => $('img', s).getAttribute('src').match(/^img\/(.+)$/)?.[1]
 const drawOf = e => { const d = e.closest('[data-part]>.draw'); return d ? $$(':scope>.draw', d.parentElement).indexOf(d) : undefined }
 const corner = r => ({ x: r.r - 10, y: r.t + 10 }), wordBox = e => joined([...words(e), ...$$('.kind', e).map(rectOf)]), beside = e => { const r = wordBox(e); return { x: r.r + 8, y: (r.t + r.b) / 2 + 13 } }, partOf = (r, [x, y, w, h]) => { const W = (r.r - r.l) / 100, H = (r.b - r.t) / 100; return { l: r.l + x * W, t: r.t + y * H, r: r.l + (x + w) * W, b: r.t + (y + h) * H } }
-const noteKinds = [
-  { is: '[data-part] .shot', box: true, on: s => ({ picture: s.dataset.cap, img: fileOf(s) }), says: s => `Picture: ${s.dataset.cap}`,
+const onPicture = { is: '[data-part] .shot', box: true, on: s => ({ picture: s.dataset.cap, img: fileOf(s) }), says: s => `Picture: ${s.dataset.cap}`,
     // A picture is known by its file, so a place on it is never shown on the one that replaced it.
     fits: (s, on) => !!on.picture && (on.img ? fileOf(s) === on.img : s.dataset.cap === on.picture), frame: (s, layer) => rectOf(layer === inFull ? img : $('img', s)),
     tip: (s, on, layer) => {
-      const r = noteKinds[0].frame(s, layer), p = on.box ? partOf(r, on.box) : null, tip = p ? { x: p.r, y: p.t } : corner(r), v = s.closest('.views')
+      const r = onPicture.frame(s, layer), p = on.box ? partOf(r, on.box) : null, tip = p ? { x: p.r, y: p.t } : corner(r), v = s.closest('.views')
       // With the slider, each picture shows on one side of it.
       if (layer === onPage && v && root.dataset.compare === 'slider' && (s.dataset.cap === 'Before') !== tip.x <= r.l + (r.r - r.l) * $('input', v).value / 100) return null
       return tip
-    } },
-  { is: '[data-part]>.draw :is(tbody td,tbody th,.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
-    on: e => { const d = detailOf(e), side = sideOf(e), n = $$(noteKinds[1].is, e.closest('.draw')).filter(o => detailOf(o) === d && sideOf(o) === side).indexOf(e); return { detail: d, side, nth: n || undefined } },
-    fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && detailOf(e) === on.detail },
+    } }
+const onDetail = { is: '[data-part]>.draw :is(tbody td,tbody th,.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
+    on: e => { const d = detailOf(e), side = sideOf(e), n = $$(onDetail.is, e.closest('.draw')).filter(o => detailOf(o) === d && sideOf(o) === side).indexOf(e); return { detail: d, side, nth: n || undefined } },
+    fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && detailOf(e) === on.detail }
+const noteKinds = [onPicture, onDetail,
   { is: '.issue[data-about]', on: e => ({ issue: e.dataset.about }), fits: (e, on) => e.dataset.about === on.issue, says: e => wordsIn($('b', e)), frame: rectOf, tip: e => beside($('b', e)) },
   { is: '[data-part]>:is(h2,p)', on: e => e.matches('p') ? { detail: wordsIn(e) } : {}, fits: (e, on) => on.draw === undefined && !on.picture && !on.live && (e.matches('p') ? wordsIn(e) === on.detail : !on.detail), says: e => wordsIn(e), frame: e => grown(wordBox(e), 6, 3), tip: beside },
   { is: '[data-part]>.draw', on: () => ({}), fits: (e, on) => on.draw === drawOf(e) && !on.detail && !on.picture && !on.live, says: () => 'The whole drawing', frame: e => grown(rectOf(e), 3), tip: e => corner(rectOf(e)) },
 ]
 // A target: { kind, el }. In the open picture there is only that picture.
-const targetAt = (e, layer = onPage) => { if (layer === inFull) return e === img ? { kind: noteKinds[0], el: set[i] } : null; for (const kind of noteKinds) { const el = e.closest(kind.is); if (el) return { kind, el } } return null }
+const targetAt = (e, layer = onPage) => { if (layer === inFull) return e === img ? { kind: onPicture, el: set[i] } : null; for (const kind of noteKinds) { const el = e.closest(kind.is); if (el) return { kind, el } } return null }
 const onOf = ({ kind, el }, box) => JSON.parse(JSON.stringify({ part: el.closest('[data-part]')?.dataset.part, draw: drawOf(el), ...kind.on(el), box }))
 // The old picture is only seen through the hole when looking through.
 const inSight = e => shown(e) && !(e.dataset.cap === 'Before' && root.dataset.compare === 'peek')
@@ -86,7 +86,7 @@ const mine = () => [...notes].filter(([k, c]) => c.text !== null && k.startsWith
 function placeNotes(l = onPage) {
   const all = pinned.get(l), used = []
   for (const [key, b] of all) {
-    const s = spotOf(key), here = l === onPage ? shown(s.el) : s.kind === noteKinds[0] && s.el === set[i], tip = here ? s.lost !== undefined ? s.tip() : s.kind.tip(s.el, notes.get(key).on, l) : null
+    const s = spotOf(key), here = l === onPage ? shown(s.el) : s.kind === onPicture && s.el === set[i], tip = here ? s.lost !== undefined ? s.tip() : s.kind.tip(s.el, notes.get(key).on, l) : null
     // A way through the screens may scroll sideways, and what is scrolled away has no mark.
     const row = tip && l === onPage && s.el.closest('.steps'), q = row && row.getBoundingClientRect(); b.hidden = !tip || (row && row.scrollWidth > row.clientWidth && (tip.x < q.left || tip.x > q.right)); if (b.hidden) { b.on = null; continue }
     // None lies on another one, or beyond the edge of the page.
@@ -163,7 +163,7 @@ for (const b of $$('[data-mark]')) b.onclick = () => setMarking(!marking())
 const boxOf = (r, a, b = a) => { const X = v => clamp((v - r.l) / (r.r - r.l) * 100, 0, 100), Y = v => clamp((v - r.t) / (r.b - r.t) * 100, 0, 100), x = [X(a[0]), X(b[0])].sort((p, q) => p - q), y = [Y(a[1]), Y(b[1])].sort((p, q) => p - q); return [x[0], y[0], x[1] - x[0], y[1] - y[0]].map(n => Math.round(n * 100) / 100) }
 function markOn(surface, l) {
   // What floats over the page keeps working.
-  const on = (type, f) => surface.addEventListener(type, e => { if (marking() && !e.target.closest('.talk,.tally')) f(e) }, true), quietly = e => { if (l === onPage) e.stopPropagation() }, box = e => boxOf(noteKinds[0].frame(press.target.el, l), press.from, [e.clientX, e.clientY])
+  const on = (type, f) => surface.addEventListener(type, e => { if (marking() && !e.target.closest('.talk,.tally')) f(e) }, true), quietly = e => { if (l === onPage) e.stopPropagation() }, box = e => boxOf(onPicture.frame(press.target.el, l), press.from, [e.clientX, e.clientY])
   on('pointerdown', e => {
     quietly(e); drawing = false; if (!e.isPrimary) { press = null; if (!writing) outline(); return }
     press = e.button || (writing && dirty()) ? null : { id: e.pointerId, from: [e.clientX, e.clientY], target: targetAt(e.target, l) }
