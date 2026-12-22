@@ -9,7 +9,7 @@ const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested', left: 'Not done' }
 const colours = ['#7a3cff', '#d96b00', '#0089b8', '#c2179a', '#5d7a00', '#b0443c']
 
-const compare = '<select class="compare" aria-label="How to compare before and now"><option value="side">Side by side</option><option value="diff">Difference</option><option value="slider">Slider</option></select>'
+const compare = '<select class="compare" aria-label="How to compare before and now"><option value="side">Side by side</option><option value="diff">Difference</option><option value="peek">Look through</option><option value="slider">Slider</option></select>'
 
 function part(p, s) {
   const say = `"${p.title}" in "${s.title}"`

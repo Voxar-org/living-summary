@@ -96,7 +96,7 @@ test('the circles come when a pair is pointed at, and are always there on touch'
 })
 for (const w of [1280, 765, 390]) test('no control moves the layout at ' + w, async () => {
   const p = await open(w, w < 500), was = await places(p)
-  for (const v of ['diff', 'slider', 'side']) { await choose(p, v); assert.deepEqual(await places(p), was, v) }
+  for (const v of ['diff', 'peek', 'slider', 'side']) { await choose(p, v); assert.deepEqual(await places(p), was, v) }
   await p.click('.task summary'); await wait(400); assert.deepEqual(await places(p), was, 'details'); await p.click('.task summary'); await wait(400)
   await p.evaluate(() => document.querySelector('[data-turn="return"]').click()); await wait(700); assert.deepEqual(await places(p), was, 'turn')
   if (w > 500) for (const e of ['.rail [data-turn="photo"]', '.pair .shot', '.relations .card']) { await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), e); await p.mouse.move(2, 2); await wait(250); const rest = await places(p); await p.hover(e); await wait(250); assert.deepEqual(await places(p), rest, e) }
@@ -206,4 +206,37 @@ test('with the difference chosen, the calls say Difference, and the pictures sta
   const was = await gap(); assert.deepEqual(await said(), ['Before', 'Now'])
   await p.select('.view:not([hidden]) .compare', 'diff'); await wait(600)
   assert.equal(await gap(), was); assert.deepEqual(await said(), ['Difference'])
+})
+// What the reader sees at a point of the first pair, measured from the middle of the new picture.
+const seen = (p, dx = 0, dy = 0) => p.evaluate((dx, dy) => {
+  const v = document.querySelector('.pair .views'), n = v.querySelector('[data-cap="Now"]').getBoundingClientRect(), h = v.querySelector('.hole').getBoundingClientRect(), old = v.querySelector('[data-cap="Before"]')
+  const o = old.getBoundingClientRect(), sides = getComputedStyle(old).clipPath.match(/calc\([^)]*\)|-?[\d.]+(px|%)/g).slice(0, 4)
+  const cut = sides.map((s, i) => [...s.matchAll(/([-+] ?)?([\d.]+)(px|%)/g)].reduce((n, [, sign, v, u]) => n + (sign?.startsWith('-') ? -1 : 1) * (u === '%' ? v / 100 * (i % 2 ? o.width : o.height) : +v), 0)), x = n.left + n.width / 2 + dx, y = n.top + n.height / 2 + dy
+  const box = { l: o.left + cut[3], r: o.right - cut[1], t: o.top + cut[0], b: o.bottom - cut[2] }, size = box.r - box.l
+  return { before: size > 1 && Math.hypot(x - (box.l + box.r) / 2, y - (box.t + box.b) / 2) < size / 2, ring: Math.round(h.width), rim: size > 1 && Math.abs(h.left - box.l) < 5 }
+}, dx, dy)
+const middle = async p => { await p.evaluate(() => document.querySelector('.pair .views').scrollIntoView({ block: 'center' })); await wait(200); return p.$eval('.pair [data-cap="Now"]', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }) }
+test('looking through: the new picture shows, and a hole at the pointer shows the old one', async () => {
+  const p = await open(); await choose(p, 'peek'); await p.mouse.move(2, 2); const [x, y] = await middle(p)
+  assert.equal((await seen(p)).before, false)
+  await p.mouse.move(x, y); await wait(300); const a = await seen(p); assert.ok(a.before && a.rim && a.ring > 80, JSON.stringify(a)); assert.equal((await seen(p, 150)).before, false)
+  await p.mouse.move(x + 150, y); await wait(40); assert.equal((await seen(p, 150)).before, true); assert.equal((await seen(p)).before, false)
+  await p.mouse.move(2, 2); await wait(400); assert.equal((await seen(p, 150)).before, false)
+  await p.mouse.click(x, y); await wait(400); assert.equal(await p.$eval('#full img', i => i.alt), 'Now')
+})
+test('looking through with a finger: holding shows the old picture above the finger and follows it, without opening the picture; a tap opens it', async () => {
+  const p = await open(390, true); await choose(p, 'peek'); const [x, y] = await middle(p), c = await p.createCDPSession()
+  const t = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x == null ? [] : [{ x, y }] }), top = await p.evaluate(() => scrollY)
+  await t('touchStart', x, y); await wait(450); const h = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(h < y - 30, [h, y].join(' '))
+  await t('touchMove', x, y + 20); await t('touchMove', x, y + 50); await wait(60)
+  const l = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(Math.abs(l - h - 50) < 3, [h, l].join(' ')); assert.equal(await p.evaluate(() => scrollY), top)
+  await t('touchEnd'); await wait(400); assert.equal(await p.$eval('#full', d => d.open), false); assert.equal((await seen(p)).ring < 2, true)
+  await p.touchscreen.tap(x, y); await wait(400); assert.equal(await p.$eval('#full', d => d.open), true)
+})
+test('the words above a picture say how to see the old one: point with a mouse, hold with a finger', async () => {
+  for (const [w, touch, says] of [[1280, false, 'Point to see before'], [390, true, 'Hold to see before']]) { const p = await open(w, touch); await choose(p, 'peek'); assert.equal(await p.$eval('.pair figcaption b', b => [...b.children].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.innerText || getComputedStyle(e, '::before').content.slice(1, -1)).join()), says) }
+})
+test('looking through with the keyboard: the old picture shows while it has the focus', async () => {
+  const p = await open(); await choose(p, 'peek'); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.pair [data-cap="Before"]').focus({ focusVisible: true })); await wait(500)
+  assert.equal(await p.$eval('.pair [data-cap="Before"]', e => /^inset\(0(px|%)?\)$/.test(getComputedStyle(e).clipPath)), true)
 })

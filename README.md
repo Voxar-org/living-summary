@@ -19,7 +19,7 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 - Turns have names and colours, never numbers.
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
-- How to compare before and now (side by side, with the difference, or with a slider) is one setting for the whole page, and it is remembered.
+- How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
 - A picture opens at its own size, never larger, with room around it to press to close it.
 - The number in a row stays the same at every width. There is one other layout, for phones.
 - A part says what kind it is: new feature, changed, removed, how it works now, tested, not done.

@@ -111,6 +111,22 @@ for (const r of $$('.views input')) {
 }
 
 // ---- Lines inside a drawing: states, and data that belongs together
+// Looking through: a hole at the pointer shows the old picture. A finger holds or drags, and the hole is above it.
+for (const v of $$('.views')) {
+  const now = $('[data-cap="Now"]', v); let timer, start
+  const hole = (e, up = 0) => {
+    const r = now.getBoundingClientRect(), s = Math.max(44, Math.min(80, r.width * .19))
+    v.style.setProperty('--hx', e.clientX - r.left + 'px'); v.style.setProperty('--hy', e.clientY - r.top - (up && s + up) + 'px'); v.style.setProperty('--s', s + 'px'); v.classList.add('live')
+  }
+  const away = () => { clearTimeout(timer); start = null; if (v.style.getPropertyValue('--s') === '0px' || !v.style.getPropertyValue('--s')) return; v.style.setProperty('--s', '0px'); setTimeout(() => { if (v.style.getPropertyValue('--s') === '0px') v.classList.remove('live') }, 200) }
+  now.addEventListener('pointermove', e => { if (root.dataset.compare !== 'peek') return; if (e.pointerType !== 'touch') hole(e); else if (v.matches('.held')) hole(e, 14); else start = e })
+  now.addEventListener('pointerdown', e => { v.classList.remove('held'); if (root.dataset.compare !== 'peek' || e.pointerType !== 'touch') return; start = e; timer = setTimeout(() => { v.classList.add('held'); hole(start, 14) }, 220) })
+  for (const end of ['pointerleave', 'pointercancel']) now.addEventListener(end, away)
+  // The press that ends a hold comes after the finger has left, so the hold is forgotten a little later.
+  now.addEventListener('pointerup', e => { if (e.pointerType === 'touch') { away(); setTimeout(() => v.classList.remove('held'), 60) } })
+  now.addEventListener('touchmove', e => { if (v.matches('.held')) e.preventDefault() }, { passive: false }); now.addEventListener('contextmenu', e => { if (v.matches('.held')) e.preventDefault() })
+}
+
 const linked = $$('.linked')
 function link(box) {
   const svg = $('.links', box), o = box.getBoundingClientRect(), all = JSON.parse(box.dataset.links), graph = box.matches('.graph')
@@ -178,7 +194,7 @@ function open(s) {
   seg.replaceChildren(...(few ? set.map((e, m) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.to = m; b.textContent = e.dataset.cap; b.onclick = () => show(m); return b }) : [])); seg.hidden = !few
   $$('[data-step],.tools b', full).forEach(b => { b.hidden = few }); full.showModal(); show(i); fly('normal')
 }
-for (const s of $$('.shot')) s.onclick = () => open(s)
+for (const s of $$('.shot')) s.onclick = () => { if (!s.closest('.held')) open(s) }
 $$('[data-step]', full).forEach(b => { b.onclick = () => show(i + +b.dataset.step) }); $('[data-close]', full).onclick = shut
 full.oncancel = e => { e.preventDefault(); shut() }
 full.onkeydown = e => { const k = { ArrowLeft: () => show(i - 1), ArrowRight: () => show(i + 1), '+': () => smooth(1.5), '-': () => smooth(.67) }[e.key]; if (k) { e.preventDefault(); k() } }
