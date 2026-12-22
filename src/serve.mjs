@@ -4,21 +4,31 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { read, save, valid } from './issues.mjs'
+import * as comments from './comments.mjs'
 import { home, readJson, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
 import { esc } from './html.mjs'
 const types = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' }
 // Another website that is open in the same browser reaches this address too. It cannot give our name as both the host and the origin.
 const ours = q => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(q.headers.host || '') && (!q.headers.origin || q.headers.origin === 'http://' + q.headers.host) && q.headers['content-type'] === 'application/json'
+// The most a request may hold, by the file it is for.
+const most = { 'choices.json': 1000, 'comments.json': 9000, 'seen.json': 1000, 'sent.json': 1000 }
 export function serve(folder) {
   const root = path.resolve(folder), end = (r, code, type, body) => { r.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); r.end(body) }, no = (r, code, why) => end(r, code, 'text/plain', why)
+  // The agents that wait for comments, by folder. Each holds its connection open, so one that was stopped in any way is gone from here at once.
+  const listeners = new Map(), listen = (q, r, dir) => {
+    const l = listeners.get(dir) || new Set(); listeners.set(dir, l); l.add(r); r.on('close', () => l.delete(r)); r.writeHead(200, { 'cache-control': 'no-store' }); r.flushHeaders(); if (comments.unread(dir)) r.end('sent')
+  }
+  const send = dir => { comments.send(dir); for (const r of listeners.get(dir) || []) r.end('sent') }
   const summary = dir => readJson(path.join(dir, 'summary.json')), put = (q, r, dir, name) => {
     let body = ''
-    q.setEncoding('utf8'); q.on('data', d => { if (body.length <= 1000) body += d }); q.on('end', () => {
+    q.setEncoding('utf8'); q.on('data', d => { if (body.length <= most[name]) body += d }); q.on('end', () => {
       if (!ours(q)) return no(r, 403, 'Not from this page')
-      let c; try { c = body.length <= 1000 && JSON.parse(body) } catch { /* Not JSON: not a choice, as below. */ }
+      let c; try { c = body.length <= most[name] && JSON.parse(body) } catch { /* Not JSON: not a choice, as below. */ }
       try {
-        if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
+        if (name === 'sent.json') send(dir)
+        else if (name === 'comments.json') { if (!c || !comments.valid(c.id, c)) return no(r, 400, 'Not a comment'); comments.save(dir, [[c.id, c]]) }
+        else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
         end(r, 200, types['.json'], '{}')
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
@@ -31,7 +41,11 @@ export function serve(folder) {
     try {
       if (at === '/living-summary') return no(r, 200, root)
       if (at === '/drawings/') return end(r, 200, types['.html'], page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
-      if (['choices.json', 'seen.json'].includes(name) && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) return q.method === 'PUT' ? put(q, r, dir, name) : end(r, 200, types['.json'], JSON.stringify(name === 'seen.json' ? {} : read(dir)))
+      if ((Object.hasOwn(most, name) || name === 'listen') && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) {
+        if (name === 'listen') return ours(q) ? listen(q, r, dir) : no(r, 403, 'Not from the command')
+        if (q.method === 'PUT') return put(q, r, dir, name)
+        return end(r, 200, types['.json'], JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
+      }
       if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, types['.html'], page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, types['.html'], front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
     const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, types[path.extname(file)] || 'application/octet-stream', d))

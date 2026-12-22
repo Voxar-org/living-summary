@@ -1,5 +1,5 @@
 // Where summaries are kept: a folder for each task, outside every repository, so that nothing of them is committed by mistake.
-// <home>/<id>/summary.json, img/, choices.json (what the reader chose) and seen.json (what the reader has seen). <home>/data/ has what is known of each project's data.
+// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them). <home>/data/ has what is known of each project's data.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,6 +14,10 @@ export const place = cwd => ({ repo: git(cwd, 'rev-parse', '--path-format=absolu
 export const readJson = (file, none) => { if (!fs.existsSync(file)) return none; try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { throw new Error(`${file} cannot be read: ${e.message}`) } }
 // Written beside and moved, so that a reader never gets half a file.
 export function writeJson(file, data) { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}`; fs.writeFileSync(part, JSON.stringify(data, null, 1) + '\n'); fs.renameSync(part, file) }
+// A time as the page writes it, so that two can be compared as text.
+export const timed = at => typeof at === 'string' && !isNaN(Date.parse(at)) && new Date(at).toISOString() === at
+// Saves a list of [key, { at, ... }] beside what is there. The latest of each key counts.
+export function saveLatest(file, list) { const all = readJson(file, {}); for (const [k, v] of list) if (!all[k] || all[k].at < v.at) all[k] = v; writeJson(file, all); return all }
 
 export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(f => readJson(f)).sort((a, b) => a.at < b.at ? 1 : -1)
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.

@@ -1,9 +1,11 @@
 // The command an agent runs. Each answer is a few lines: what an agent reads costs.
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { all, dirOf, here, home, keep, place, seenTo, slug } from './store.mjs'
 import { choices, read, save, sorted } from './issues.mjs'
+import * as comments from './comments.mjs'
 import { waits } from './check.mjs'
 import { page } from './page.mjs'
 import { drawings } from './drawings/index.mjs'
@@ -23,6 +25,8 @@ const commit = s => { only(s); return keep(s) }
 const input = file => { const t = fs.readFileSync(file ? path.resolve(cwd, file) : 0, 'utf8'); try { return JSON.parse(t) } catch (e) { return stop(`That is not JSON: ${e.message}`) } }
 const named = (s, name) => { if (!/\p{L}/u.test(name || '') || /^(turn|step|part)?\s*#?\d+$/i.test(name.trim())) stop('A turn has a name that says what it did, never a number: "Photo", "All screens"'); if (s.turns.some(t => t.name.toLowerCase() === name.trim().toLowerCase())) stop(`There is already a turn "${name}"`); return { id: slug(name, s.turns.map(t => t.id)), name: name.trim() } }
 const issue = (s, id) => (s.issues || []).find(i => i.id === id) || stop(`There is no issue "${id}". There are: ${(s.issues || []).map(i => i.id).join(', ') || 'none'}`)
+const comment = (s, id) => { const all = comments.read(dirOf(s)), key = `${s.id}.${id}`; return Object.hasOwn(all, key) && all[key].text !== null ? { key, id, ...all[key] } : stop(`There is no comment "${id}". Open: ${comments.open(s, dirOf(s)).map(c => c.id).join(', ') || 'none'}`) }
+const local = port => `http://127.0.0.1:${port}/`, running = port => fetch(local(port) + 'living-summary', { signal: AbortSignal.timeout(1000) }).then(r => r.text(), () => '').then(t => t === home())
 const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { decide: [], next: [], later: [] }, names = l => bullets(l.map(i => `${i.title} (${i.id})`))
 
 function put(s, p) {
@@ -47,7 +51,7 @@ export const commandsOf = {
   } },
   turn: { use: '"<name>"', run: ([name]) => {
     const s = current(); s.turns.push(named(s, name)); if (at.branch && !on && !s.branches.includes(at.branch)) s.branches.push(at.branch); commit(s); const w = waiting(s)
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all its comments, and take in its choices with: take <file>`)
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its collections choices and comments with: take <file>`)
   } },
   add: { use: '[file]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: ([file]) => {
     const s = current(), list = [input(file)].flat().map(p => put(s, p)); commit(s); const near = [...new Set(list.flatMap(l => l.after()))]
@@ -59,10 +63,25 @@ export const commandsOf = {
   'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: () => { const s = current(), n = (s.issues || []).filter(i => i.turns.includes(now(s).id) && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved') } },
   fixed: { use: '<issue>', run: ([id]) => { const s = current(); issue(s, id).fixed = now(s).id; s.told = now(s).id; commit(s); say(`Fixed: ${id}`) } },
   choose: { use: `<issue> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(); issue(s, id); if (c !== 'none' && !choices[c]) stop(`A choice is one of: ${Object.keys(choices).join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
-  take: { use: '<file>   choices from an artifact\'s database, one JSON object { id, data } on each line', run: ([file]) => { const s = current(), l = fs.readFileSync(path.resolve(cwd, file || stop('take needs a file')), 'utf8').split('\n').filter(x => x.trim()).map(x => JSON.parse(x)); save(dirOf(s), l.map(d => [d.id, d.data])); say(`Took in ${l.length}`) } },
+  comments: { use: '[id]   what the reader wrote on the page and is not answered, each with a picture of the place', run: ([id]) => {
+    const s = current(), dir = dirOf(s); if (!id) return say(comments.give(s, dir) || 'No comment waits')
+    const c = comment(s, id), a = s.answers?.[c.key]; say(comments.line(c, s, dir), a && `      Answered${comments.answered(c, a) ? '' : ', before it was changed'}: ${a.text}`)
+  } },
+  answer: { use: '<comment> "<what was done, or why not>"', run: ([id, text]) => { const s = current(), c = comment(s, id); if (!text?.trim()) stop('answer needs what was done, or why not'); s.answers = { ...s.answers, [c.key]: { text: text.trim(), turn: now(s).id, at: c.at } }; commit(s); comments.forget(id, dirOf(s)); const n = comments.open(s, dirOf(s)).length; say(`Answered ${id}. ${n ? comments.waiting(n) : 'No comment waits'}`) } },
+  listen: { use: `[--port ${PORT}]   waits until the reader sends comments from the page, then prints them. Run it in the background`, run: async (_, o) => {
+    const s = current(), port = +(o.port ?? PORT); if (!await running(port)) stop('Listening needs the local server. Start it first, in the background: serve')
+    // The server holds the connection until the reader sends, so nothing is asked again and again, and the page knows that somebody listens.
+    const got = await new Promise((r, no) => { http.get(`${local(port)}${s.id}/listen`, { headers: { 'content-type': 'application/json' } }, a => { let t = ''; a.setEncoding('utf8'); a.on('data', d => { t += d }); a.on('end', () => r(t)); a.on('error', () => r('')) }).on('error', no) })
+    if (got !== 'sent') stop('The local server stopped. Start it again with serve, then listen'); say(comments.give(current(), dirOf(s)) || 'No comment waits')
+  } },
+  take: { use: '<file>   choices and comments from an artifact\'s database, one JSON object { id, data } on each line', run: ([file]) => {
+    const s = current(), l = fs.readFileSync(path.resolve(cwd, file || stop('take needs a file')), 'utf8').split('\n').filter(x => x.trim()).map(x => JSON.parse(x)), of = k => l.filter(d => d.data && k in d.data).map(d => [d.id, d.data]), chosen = of('choice'), said = of('text')
+    const odd = l.find(d => !d.data || ('choice' in d.data) === ('text' in d.data)); if (odd) stop(`"${odd.id}" is neither a choice nor a comment`)
+    if (chosen.length) save(dirOf(s), chosen); if (said.length) comments.save(dirOf(s), said); say(`Took in ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} and ${said.length} ${said.length === 1 ? 'comment' : 'comments'}`)
+  } },
   show: { use: '[part]   the outline, or one part in full', run: ([id]) => {
     const s = current(); if (id) return say(JSON.stringify(s.parts.find(p => p.id === id) || (s.issues || []).find(i => i.id === id) || stop(`There is no part "${id}"`)))
-    const c = read(dirOf(s)); say(`${s.id}: ${s.title}`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. Seen: to ${s.turns.find(t => t.id === seenTo(s))?.name}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${p.draw ? ': ' + p.draw.map(d => d.type).join(', ') : ''}] ${p.title}`), ...(s.issues || []).map(i => `issue ${i.id}  [${i.fixed ? 'fixed' : choices[c[`${s.id}.${i.id}`]?.choice]?.name || 'not decided'}] ${i.title}`))
+    const c = read(dirOf(s)), n = comments.open(s, dirOf(s)).length; say(`${s.id}: ${s.title}`, n && `${comments.waiting(n)}. See: comments`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. Seen: to ${s.turns.find(t => t.id === seenTo(s))?.name}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${p.draw ? ': ' + p.draw.map(d => d.type).join(', ') : ''}] ${p.title}`), ...(s.issues || []).map(i => `issue ${i.id}  [${i.fixed ? 'fixed' : choices[c[`${s.id}.${i.id}`]?.choice]?.name || 'not decided'}] ${i.title}`))
   } },
   find: { use: '[words]   in every summary', run: words => {
     const q = words.join(' ').toLowerCase().split(/\s+/).filter(Boolean), l = all(); if (!q.length) return say(...l.map(s => `${s.id}  ${s.title}  (${s.at.slice(0, 10)}, ${path.basename(path.dirname(s.repo))})`), !l.length && 'Nothing yet')
@@ -74,15 +93,15 @@ export const commandsOf = {
   compare: { use: '<folder before> <folder now> [--skip <rows>]   photographs, paired by their file names', run: ([a, b], o) => { if (!a || !b) stop('compare needs two folders'); const r = folders(a, b, cwd, +(o.skip || 0)); say(`${r.list.length} of ${r.both.length} differ`, ...r.list.map(f => `${(f.share * 100).toFixed(1).padStart(5)}%  ${f.name}`), ...r.only.map(([d, l]) => `Only in ${d}: ${l.join(', ')}`)) } },
   photograph: { use: '<folder> <address>... [--width 390] [--dark]   whole pages, that need no sign-in', run: async ([dir, ...urls], o) => { if (!urls.length) stop('photograph needs a folder and addresses'); const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname.replace(/\.\w+$/, '').split('/').slice(-2).join('/') + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file) } },
-  check: { use: '   may a pull request be opened? Ends with 1 when not', run: () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.') } },
+  check: { use: '   may a pull request be opened? Ends with 1 when not', run: () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.') } },
   page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
-    const port = +(o.port ?? PORT), s = here(at)[0], url = p => `http://127.0.0.1:${p}/${s ? s.id + '/' : ''}`
-    if (port && await fetch(`http://127.0.0.1:${port}/living-summary`, { signal: AbortSignal.timeout(1000) }).then(r => r.text(), () => '') === home()) return say(url(port), 'It is already running.')
+    const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
+    if (port && await running(port)) return say(url(port), 'It is already running.')
     const server = serve(home()); await new Promise((r, no) => { server.once('error', e => no(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Choose another with --port` : e.message))); server.listen(port, '127.0.0.1', r) }); say(url(server.address().port))
   } },
 }
-const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another'], issue: ['text'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'] }
+const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another'], issue: ['text'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)
