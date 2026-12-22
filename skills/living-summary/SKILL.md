@@ -12,10 +12,10 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 ## In a turn that changes something
 
 1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer says what the reader chose to have fixed first. Do that before anything else.
-2. **Before you change a screen,** photograph it as it is. Afterwards it is too late.
+2. **Before you change a screen,** photograph it as it is. Afterwards it is too late. Keep before and now in two folders outside the repository, and use the same address for both, so that the file names match.
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
-4. **Say what is left.** `living-summary issue "<title>" --text "<more>"` for each thing you found and did not fix, did not try, or changed by testing. `living-summary fixed <issue>` when one is fixed. Nothing left: `living-summary no-issues`. One of these in every turn.
-5. **Look at it.** Open the page or the picture yourself before you show it, and compare it with the rules below.
+4. **Say what is left.** `living-summary issue "<title>" --text "<more>"` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. `living-summary fixed <issue>` when one is fixed. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
+5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
 6. **Show it.** `living-summary picture` gives a picture of what is new: send it in the chat. Show the page beside the chat where that is possible: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already.
 
 The page never replaces your answer in the chat.
@@ -31,7 +31,7 @@ The page never replaces your answer in the chat.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
-- A list of parts in one file is saved in one go.
+- A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 `living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
 
@@ -41,11 +41,12 @@ The page never replaces your answer in the chat.
 - **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
+- **One screen, one pair,** from before the task to now. When a later turn changes the screen again, change that part: the same `before`, the new `now`, and a title that covers both.
 - **Turns have names,** never numbers.
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
 - **Do not build a native app only for the summary,** unless the change is important. Use the pictures from testing.
-- **Always a `cost` drawing** when a change alters calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
-- **Always a `tested` part** with a table of where it was seen to work. What was not tried is `"-"`, never left out. Automatic tests are not the same as seen.
+- **Always a `cost` drawing** when a change alters what it costs to run or to wait for: calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
+- **Always a `tested` part** with a table of where it was seen to work. What was not tried is `"-"`, never left out. Automatic tests are not the same as seen: give them a column of their own.
 - **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.
 - **One size for all:** a small task has fewer parts, not another kind of page.
 

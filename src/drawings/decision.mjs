@@ -1,10 +1,10 @@
 import { esc, by, tree } from '../html.mjs'
 // Before and now are each { steps, loop, note }: a row of steps, where loop leads back to the first,
-// or { question, answers: [{ if, then }] }: one question, and where each answer leads. An answer is found again by its if, so what changed is worked out here.
-const change = (a, other, only) => { const o = other.find(x => x.if === a.if); return !o ? only : o.then === a.then ? undefined : 'changed' }
+// or { question, answers: [{ if, then }] }: one question, and where each answer leads. An answer is found again by its if, so what changed is worked out here. One that leads where a lost one led is the same answer, for other cases.
+const change = (a, other, only, own) => { const o = other.find(x => x.if === a.if); return !o ? (other.some(x => x.then === a.then && !own.some(y => y.if === x.if)) ? 'changed' : only) : o.then === a.then ? undefined : 'changed' }
 const side = (s, other, only) => s.steps
   ? `<div class="steplist${s.loop ? ' loop' : ''}"><div>${s.steps.map(x => `<p class="node">${esc(x)}</p>`).join('<i class="down"></i>')}</div>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}</div>`
-  : tree({ html: esc(s.question), change: s.question === other.question ? undefined : other.question ? 'changed' : only }, s.answers.map(a => ({ name: a.if, html: `<b>${esc(a.then)}</b>`, change: change(a, other.answers || [], only), turns: a.turns })))
+  : tree({ html: esc(s.question), change: s.question === other.question ? undefined : other.question ? 'changed' : only }, s.answers.map(a => ({ name: a.if, html: `<b>${esc(a.then)}</b>`, change: change(a, other.answers || [], only, s.answers), turns: a.turns })))
 export default {
   title: 'A decision with several outcomes',
   when: ['A rule, a permission or an error has new outcomes', 'What happens depends on several things'],

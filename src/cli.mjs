@@ -1,9 +1,8 @@
 // The command an agent runs. Each answer is a few lines: what an agent reads costs.
 import fs from 'node:fs'
 import path from 'node:path'
-import http from 'node:http'
 import { pathToFileURL } from 'node:url'
-import { all, dirOf, here, home, keep, place, readJson, seenTo, slug } from './store.mjs'
+import { all, dirOf, here, home, keep, place, seenTo, slug } from './store.mjs'
 import { choices, read, save, sorted } from './issues.mjs'
 import { waits } from './check.mjs'
 import { page } from './page.mjs'
@@ -29,11 +28,12 @@ const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { decide: [], next: 
 function put(s, p) {
   const turn = now(s).id, i = s.parts.findIndex(x => x.id === p.id), was = s.parts[i]
   if (!was && !p.title) stop('A part needs a title that says what happened')
-  let more = []
-  const draw = p.draw?.map(d => { const r = takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd); return r })
+  const draw = p.draw?.map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd))
   const part = { ...was, ...p, id: p.id || slug(p.title, s.parts.map(x => x.id)), ...(draw && { draw: was ? stamp(was.draw || [], draw, turn) : draw }), turns: [...new Set([...(was?.turns || p.turns || []), turn])] }
   was ? s.parts.splice(i, 1, part) : s.parts.push(part)
-  return { part, after: () => { for (const d of draw || []) if (d.type === 'relations') more.push(...remember(d, s.repo)); return more } }
+  // Its old picture is what another part shows as now.
+  const old = s.parts.filter(x => x !== part && x.draw?.some(a => a.type === 'pair' && draw?.some(b => b.type === 'pair' && b.before === a.now && b.now !== a.now))).map(x => x.id)
+  return { part, old, after: () => (draw || []).filter(d => d.type === 'relations').flatMap(d => remember(d, s.repo)) }
 }
 const text = p => [p.title, p.text, ...JSON.stringify(p.draw || []).matchAll(/"(?:text|name|cap|what|page|id|rule|home|if|then|was|now|question)":"((?:[^"\\]|\\.)*)"/g)].map(x => Array.isArray(x) ? x[1] : x).filter(Boolean).join(' · ')
 
@@ -51,12 +51,12 @@ export const commandsOf = {
   } },
   add: { use: '[file]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: ([file]) => {
     const s = current(), list = [input(file)].flat().map(p => put(s, p)); commit(s); const near = [...new Set(list.flatMap(l => l.after()))]
-    say(`Saved: ${list.map(l => l.part.id).join(', ')}`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`)
+    say(`Saved: ${list.map(l => l.part.id).join(', ')}`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
   remove: { use: '<part>', run: ([id]) => { const s = current(), i = s.parts.findIndex(p => p.id === id); if (i < 0) stop(`There is no part "${id}"`); s.parts.splice(i, 1); commit(s); say(`Removed ${id}`) } },
   describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
   issue: { use: '"<title>" [--text "<more>"]   something found and left', run: ([title], o) => { const s = current(); if (!title) stop('An issue needs a title'); const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(o.text && { text: o.text }), turns: [now(s).id] }; s.issues = [...(s.issues || []), i]; s.told = now(s).id; commit(s); say(`Saved: ${i.id}`) } },
-  'no-issues': { use: '   nothing was found and left in this turn', run: () => { const s = current(), n = (s.issues || []).filter(i => i.turns.includes(now(s).id) && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved') } },
+  'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: () => { const s = current(), n = (s.issues || []).filter(i => i.turns.includes(now(s).id) && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved') } },
   fixed: { use: '<issue>', run: ([id]) => { const s = current(); issue(s, id).fixed = now(s).id; s.told = now(s).id; commit(s); say(`Fixed: ${id}`) } },
   choose: { use: `<issue> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(); issue(s, id); if (c !== 'none' && !choices[c]) stop(`A choice is one of: ${Object.keys(choices).join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
   take: { use: '<file>   choices from an artifact\'s database, one JSON object { id, data } on each line', run: ([file]) => { const s = current(), l = fs.readFileSync(path.resolve(cwd, file || stop('take needs a file')), 'utf8').split('\n').filter(x => x.trim()).map(x => JSON.parse(x)); save(dirOf(s), l.map(d => [d.id, d.data])); say(`Took in ${l.length}`) } },
@@ -71,8 +71,8 @@ export const commandsOf = {
   } },
   data: { use: '[type]   what is known of this project\'s data', run: ([id]) => { const k = known(at.repo); if (id) return say(JSON.stringify({ id, fields: k[id] || stop(`The type "${id}" is not known`) })); const l = Object.entries(k).map(([n, f]) => `${n}: ${f.map(x => x.name + (x.to ? ` → ${x.to}` : '')).join(', ')}`); say(...(l.length ? l : ['Nothing yet'])) } },
   drawings: { use: '[name]   when to use which, or one\'s data', run: ([name]) => { if (!name) return say(...Object.entries(drawings).map(([n, d]) => `${n}: ${d.title}. ${d.when.join('. ')}.`)); const d = drawings[name] || stop(`No drawing "${name}". There are: ${Object.keys(drawings).join(', ')}`), pic = (k, v) => typeof v === 'string' && v.startsWith('data:') ? '/path/to/picture.png' : ['diff', 'size', 'share', 'circles'].includes(k) && ['pair', 'flow'].includes(name) ? undefined : v; say(JSON.stringify(d.example, pic), d.note) } },
-  compare: { use: '<folder before> <folder now> [--skip <rows>]   photographs with the same names', run: ([a, b], o) => { if (!a || !b) stop('compare needs two folders'); const r = folders(a, b, cwd, +(o.skip || 0)); say(`${r.list.length} of ${r.both.length} differ`, ...r.list.map(f => `${(f.share * 100).toFixed(1).padStart(5)}%  ${f.name}`), ...r.only.map(([d, l]) => `Only in ${d}: ${l.join(', ')}`)) } },
-  photograph: { use: '<folder> <address>... [--width 390] [--dark]   whole pages, that need no sign-in', run: async ([dir, ...urls], o) => { if (!urls.length) stop('photograph needs a folder and addresses'); const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
+  compare: { use: '<folder before> <folder now> [--skip <rows>]   photographs, paired by their file names', run: ([a, b], o) => { if (!a || !b) stop('compare needs two folders'); const r = folders(a, b, cwd, +(o.skip || 0)); say(`${r.list.length} of ${r.both.length} differ`, ...r.list.map(f => `${(f.share * 100).toFixed(1).padStart(5)}%  ${f.name}`), ...r.only.map(([d, l]) => `Only in ${d}: ${l.join(', ')}`)) } },
+  photograph: { use: '<folder> <address>... [--width 390] [--dark]   whole pages, that need no sign-in', run: async ([dir, ...urls], o) => { if (!urls.length) stop('photograph needs a folder and addresses'); const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname.replace(/\.\w+$/, '').split('/').slice(-2).join('/') + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file) } },
   check: { use: '   may a pull request be opened? Ends with 1 when not', run: () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.') } },
   page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },

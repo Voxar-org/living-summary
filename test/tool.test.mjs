@@ -90,6 +90,16 @@ test('two folders of photographs are compared: the ones that differ first, and w
   for (const n of ['old', 'now']) png(f(n, 'same.png'), '-draw', 'rectangle 20,20 90,60'); png(f('old', 'bill.png')); png(f('now', 'bill.png'), '-draw', 'rectangle 20,20 90,60'); png(f('old', 'gone.png'))
   const out = await d.ok(['compare', 'old', 'now']); assert.match(out, /1 of 2 differ/); assert.match(out, /[\d.]+%\s+bill/); assert.match(out, /only in old: gone/i); assert.doesNotMatch(out, /% +same/)
 })
+test('photographs are named after the end of their address, and never two the same', async t => {
+  const d = desk(t), deep = path.join(d.cwd, 'a', 'very', 'long', 'way', 'down', 'to', 'the', 'pages'); fs.mkdirSync(deep, { recursive: true }); for (const n of ['bill', 'map']) fs.writeFileSync(path.join(deep, n + '.html'), '<title>x</title>x')
+  await d.ok(['photograph', 'shots', ...['bill', 'map'].map(n => 'file://' + path.join(deep, n + '.html'))]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'shots')).sort(), ['pages-bill.png', 'pages-map.png'])
+})
+test('a pair that goes on from another one says that the other shows an old screen', async t => {
+  const d = desk(t); await begin(d); const pic = (n, c) => execFileSync('magick', ['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
+  const pair = (id, before, now) => ({ id, kind: 'changed', title: id, draw: [{ type: 'pair', what: id, page: 'on the bill', before: before + '.png', now: now + '.png' }] })
+  assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'b')), /old screen/); await d.ok(['turn', 'Later']); assert.match(await d.ok(['add'], pair('second', 'b', 'c')), /first.*old screen/s)
+  await d.ok(['remove', 'second']); assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'c')), /old screen/)
+})
 test('the page for the chat is a picture of what is new, and a page can be photographed', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere', text: 'With a photo.' }); const file = (await d.ok(['picture'])).trim().split('\n').at(-1)
   const size = f => String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
@@ -103,6 +113,6 @@ test('the page is served from the data, saves what is chosen, and remembers what
   assert.match(await get(''), /A ride ends anywhere/); assert.equal(await put('choices.json', { id: 'rides-end-anywhere.slow-photo', choice: 'later', at: '2026-01-01T10:00:00.000Z' }), 200); assert.match(await get(''), /data-choice="later"/); await d.ok(['check'])
   const see = turn => put('seen.json', { id: 'rides-end-anywhere', turn }); assert.deepEqual(await fresh(), ['return']); assert.equal(await see('return'), 200); assert.deepEqual(await fresh(), ['return'])
   await d.ok(['turn', 'Photo']); assert.deepEqual(await fresh(), ['photo']); await see('photo'); await see('photo'); assert.deepEqual(await fresh(), ['photo']); await d.ok(['turn', 'More']); await d.ok(['turn', 'Even more']); assert.deepEqual(await fresh(), ['even-more', 'more'])
-  const b = await openBrowser(); t.after(() => b.close()); const v = await b.newPage(); await v.goto(url); const look = () => JSON.parse(fs.readFileSync(path.join(d.dir(), 'seen.json'), 'utf8'))['rides-end-anywhere'].turn, end = Date.now() + 9000; assert.equal(look(), 'photo'); while (look() !== 'even-more' && Date.now() < end) await new Promise(r => setTimeout(r, 200)); assert.equal(look(), 'even-more'); assert.deepEqual(await fresh(), ['even-more', 'more'])
+  const b = await openBrowser(); t.after(() => b.close()); const v = await b.newPage(); await v.goto(url); await new Promise(r => setTimeout(r, 5500)); assert.equal(JSON.parse(fs.readFileSync(path.join(d.dir(), 'seen.json'), 'utf8'))['rides-end-anywhere'].turn, 'photo', 'a page that is only opened, as an agent does, is not seen'); await v.mouse.move(200, 300); await v.mouse.move(220, 320); const look = () => JSON.parse(fs.readFileSync(path.join(d.dir(), 'seen.json'), 'utf8'))['rides-end-anywhere'].turn, end = Date.now() + 9000; assert.equal(look(), 'photo'); while (look() !== 'even-more' && Date.now() < end) await new Promise(r => setTimeout(r, 200)); assert.equal(look(), 'even-more'); assert.deepEqual(await fresh(), ['even-more', 'more'])
   assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/drawings/'), /Which drawing to use when/)
 })

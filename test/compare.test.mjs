@@ -33,6 +33,12 @@ test('a section that is new is all that is marked, although everything below it 
   const r = compare(draw('a.png', top, ...rows(100)), draw('b.png', top, section, ...rows(220)), f('d.png'))
   assert.deepEqual(r.circles.before, []); assert.equal(r.circles.now.length, 1); assert.ok(green(colour(f('d.png'), 45, 140)))
 })
+test('a word that became another on a button is one blue mark around the word, also when it is a little taller', () => {
+  // The first word has a letter that stands higher, and one that hangs lower.
+  const button = (name, ...word) => { execFileSync('magick', ['-size', '400x800', 'xc:white', '-fill', '#113355', '-draw', 'rectangle 20,300 380,360', '-fill', 'white', ...word.flatMap(b => ['-draw', `rectangle ${b}`]), f(name)]); return f(name) }
+  const r = compare(button('a.png', '170,320 176,340', '180,325 200,340', '205,325 225,343'), button('b.png', '172,322 190,340', '195,326 228,340'), f('d.png'))
+  for (const list of [r.circles.before, r.circles.now]) { assert.equal(list.length, 1, JSON.stringify(r.circles)); assert.equal(list[0][4], 'changed'); assert.ok(list[0][2] < 25, list[0].join()) }
+})
 test('what comes into view because something above it went is not new', () => {
   const r = compare(draw('a.png', top, section, '40,240 200,700', '40,760 360,799'), draw('b.png', top, '40,120 200,580', '40,640 360,690', '40,720 200,790'), f('d.png'))
   assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1)

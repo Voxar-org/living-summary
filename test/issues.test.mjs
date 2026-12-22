@@ -113,7 +113,7 @@ test('in an artifact, what the reader has seen is remembered in its database, an
     window.claude = { use: async () => ({ collection: c => ({ onSnapshot: f => setTimeout(() => f({ docs: [], metadata: { fromCache: false } }), 20), doc: id => ({ get: async () => ({ exists: c === 'seen' && id in window.seen, data: () => window.seen[id] }), set: async d => { if (c === 'seen') window.seen[id] = d } }) }) }) }
   })
   const lists = () => p.$$eval('.rail ul', x => x.map(u => [...u.querySelectorAll('[data-turn]')].map(b => b.dataset.turn)))
-  await becomes(lists, [['phone'], ['photo', 'return']]); await wait(5000); const s = await p.evaluate(() => window.seen.bikes); assert.equal(s.turn, 'phone'); assert.equal(s.before, 'photo'); assert.deepEqual(await lists(), [['phone'], ['photo', 'return']]); assert.deepEqual(p.errors, [])
+  await becomes(lists, [['phone'], ['photo', 'return']]); await p.mouse.move(200, 300); await p.mouse.move(220, 320); await wait(5000); const s = await p.evaluate(() => window.seen.bikes); assert.equal(s.turn, 'phone'); assert.equal(s.before, 'photo'); assert.deepEqual(await lists(), [['phone'], ['photo', 'return']]); assert.deepEqual(p.errors, [])
 })
 for (const w of [1280, 765, 390]) test('choosing moves nothing, and all of it fits, at ' + w, async t => {
   const { url } = await listen(t, folder(t)), p = await open(url, w); await usable(p)

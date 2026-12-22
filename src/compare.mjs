@@ -52,6 +52,15 @@ function settle(list, a, b) {
   })
   return list
 }
+// A word is a few rows taller than the one it replaced, and the empty rows around it make up for that a little further on. Then nothing moved, and it is one change in its place.
+function level(list, W) {
+  const by = p => p[3] - p[2] - (p[1] - p[0])
+  for (let i = 0; i < list.length; i++) for (let j = i, sum = 0; j < list.length; j++) {
+    if (Math.abs(by(list[j])) > W * .025 || (j > i && list[j][0] - list[j - 1][1] > W * .1)) break
+    if (!(sum += by(list[j]))) { if (j > i) list.splice(i, j - i + 1, [list[i][0], list[j][1], list[i][2], list[j][3]]); break }
+  }
+  return list
+}
 // Boxes [x, y, right, bottom] that lie closer than d become one.
 function join(boxes, d) {
   const list = boxes.map(b => [...b])
@@ -89,7 +98,7 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     for (let i = 0; i < n; i++) { const here = left.filter(q => i >= q[1] - 3 && i < q[3] + 3); add(b, z0 + i, here.map(q => ({ l: q[0] - 3, r: q[2] + 3, how: q[4], from: q[4] === 'gone' ? y0 + i : null }))) }
   }
   let y = 0
-  for (const [a0, a1, b0, b1] of [...settle(parts(a.keys, b.keys), a.keys, b.keys), [a.h, a.h, b.h, b.h]]) {
+  for (const [a0, a1, b0, b1] of [...level(settle(parts(a.keys, b.keys), a.keys, b.keys), W), [a.h, a.h, b.h, b.h]]) {
     for (; y < b0; y++) add(b, y)
     if (a1 - a0 === b1 - b0) inPlace(a0, b0, a1 - a0)
     else for (const [p, from, to, list, tint] of [[a, a0, a1, gone, 'gone'], [b, b0, b1, fresh, 'new']]) {

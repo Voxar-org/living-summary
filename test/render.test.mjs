@@ -54,6 +54,10 @@ test('a cost says whether it was counted, measured or estimated', () => {
   assert.match(words(draw(drawings.cost.example)), /Counted|Measured|Estimated/)
   assert.throws(() => draw({ type: 'cost', items: [{ what: 'Calls', unit: 'calls', before: 2, now: 1 }] }), /counted, measured or estimated/)
 })
+test('where it was tested comes after what changed, in the page and in the picture', () => {
+  const s = { id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 't', kind: 'tested', title: 'Seen on the web', turns: ['a'] }, { id: 'c', kind: 'changed', title: 'Close renamed', turns: ['a'] }, { id: 'n', kind: 'new', title: 'Fee added', turns: ['a'] }] }
+  for (const picture of [false, true]) { const h = page({ summaries: [s], picture }), at = ['Close renamed<', 'Fee added<', 'Seen on the web<'].map(x => h.indexOf(x)); assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], at.join()) }
+})
 test('a decision shows before and now as two drawings, a rule that moved as one', () => {
   const d = words(draw(drawings.decision.example)); assert.ok(d.indexOf('Before') < d.indexOf('Now'))
   const m = words(draw(drawings.moved.example)); assert.ok(!m.includes('Before')); assert.match(m, /Receipt Own sum Uses it/)
@@ -93,6 +97,7 @@ test('what changed is marked for a circle, and what did not is not', () => {
   assert.deepEqual(n({ type: 'timeline', unit: 's', max: 2, tracks: [{ name: 'A', when: 'before', marks: [{ at: 0 }] }, { name: 'B', when: 'now', marks: [{ at: 1 }] }] }), ['gone', 'new'])
   assert.deepEqual(n({ type: 'moved', rule: 'R', home: 'H', places: [{ name: 'A', now: 'Uses it' }, { name: 'B', was: 'Used it' }] }), ['new', 'gone'])
   const ask = (question, ...a) => ({ question, answers: a.map(([x, then]) => ({ if: x, then })) }), decide = (before, now) => n({ type: 'decision', before, now })
+  assert.deepEqual(decide(ask('Q', ['Anywhere', '10']), ask('Q', ['At a station', '10'], ['Outside', '15'])), ['changed', 'changed', 'new'])
   assert.deepEqual(ex('decision'), ['gone', 'new', 'new']); assert.deepEqual(decide(ask('Q', ['a', '1'], ['b', '2']), ask('Q', ['a', '1'], ['b', '3'])), ['changed', 'changed'])
   assert.deepEqual(decide({ steps: ['Fails'] }, ask('Q', ['a', '1'])), ['new', 'new']); assert.deepEqual(decide(ask('Q', ['a', '1']), ask('P', ['a', '1'])), ['changed', 'changed'])
 })

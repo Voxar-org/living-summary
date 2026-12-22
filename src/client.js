@@ -146,11 +146,13 @@ async function shared() {
 }
 $$('.view').forEach(tally)
 if (issues.length || !$('[data-replay]')) (window.claude?.use ? shared() : local()).catch(e => { console.warn(e); can(false) })
-// Seen is what has been on the screen for a few seconds.
+// Seen is what has been on the screen for a few seconds, for someone who moved, scrolled or pressed something: an agent that only looks at the page has not seen it for the reader.
 if (!$('[data-replay]')) {
-  const looked = new Map(), done = new Set(), clock = setInterval(() => {
+  let someone = false; const looked = new Map(), done = new Set()
+  for (const e of ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown']) addEventListener(e, v => { if (v.isTrusted && (e !== 'pointermove' || v.movementX || v.movementY)) someone = true }, { passive: true })
+  const clock = setInterval(() => {
     if (done.size === $$('.view[data-seen]').length) return clearInterval(clock)
-    const id = view.id, last = order.get(id).at(-1); if (!tell || !last || done.has(id) || document.visibilityState !== 'visible') return
+    const id = view.id, last = order.get(id).at(-1); if (!someone || !tell || !last || done.has(id) || document.visibilityState !== 'visible') return
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
