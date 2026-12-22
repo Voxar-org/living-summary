@@ -92,7 +92,7 @@ Everything the agent found and did not fix is an issue. The reader chooses for e
 
 A pull request waits while a comment has no answer, while an issue has no choice, while one for the next turn is not fixed, and while the last turn has not said what is left. The hook stops the usual ways to open one: `gh pr create`, the same through `gh api`, `glab mr create`, and tools named `create_pull_request`. It is a reminder that holds, not a lock: a script that opens one by itself is not seen. After the pull request, the agent is told to bring up what was left for later. That also happens when the next task starts in the same project.
 
-The local server saves the choices and comments beside the summary. In an artifact they are saved in its database, and the agent takes them in. The latest of each counts.
+The local server saves the choices and comments beside the summary. When the tool itself is changed, the server starts again by itself at the same address, so a page never mixes two versions. In an artifact they are saved in its database, and the agent takes them in. The latest of each counts.
 
 ## Add a drawing
 
