@@ -83,7 +83,8 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     const spots = []
     for (let i = Math.max(0, skip - z0); i < n; i++) for (let x = 0; x < W; x++) if (outside(a, y0 + i, b, z0 + i, x) || outside(b, z0 + i, a, y0 + i, x)) { changed++; const s = spots.at(-1); if (s && s[3] === i + 1 && x - s[2] < 24) s[2] = x + 1; else spots.push([x, i, x + 1, i + 1]) }
     const areas = join(join(spots, W * .008), W * .02).filter(hair)
-    const plain = (p, y, [l, t, r, u]) => { const f = o => p.px.readUIntBE(o, 3), c = f((y + t) * row + l * 3); for (let v = t; v < u; v++) for (let x = l; x < r; x++) if (f((y + v) * row + x * 3) !== c) return false; return true }
+    // Nothing there: one colour, the same as beside it. A button of one colour is something.
+    const plain = (p, y, [l, t, r, u]) => { const f = o => p.px.readUIntBE(o, 3), c = f((y + t) * row + (l > 3 ? l - 4 : Math.min(W - 1, r + 3)) * 3); for (let v = t; v < u; v++) for (let x = l; x < r; x++) if (f((y + v) * row + x * 3) !== c) return false; return true }
     const left = areas.map(q => { const g = plain(b, z0, q), w = !g && plain(a, y0, q), at = y => [q[0], q[1] + y, q[2], q[3] + y]; if (!w) gone.push(at(y0)); if (!g) fresh.push(at(z0)); return [...q, g] })
     for (let i = 0; i < n; i++) { const here = left.filter(q => i >= q[1] - 3 && i < q[3] + 3); add(b, z0 + i, here.map(q => ({ l: q[0] - 3, r: q[2] + 3, from: q[4] ? y0 + i : null }))) }
   }
