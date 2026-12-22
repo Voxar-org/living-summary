@@ -84,6 +84,11 @@ test('a relation to a new type is a new line', () => {
   const html = draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'place', was: 'String', type: 'B', to: 'B' }] }, { id: 'B', at: [2, 1], fields: [{ name: 'id', type: 'ID' }] }] })
   assert.match(html, /&quot;to&quot;:&quot;B&quot;,&quot;change&quot;:&quot;new&quot;/)
 })
+test('what changed is marked for a circle, and what did not is not', () => {
+  const n = d => count(draw(d), / data-change/g), ex = k => n(drawings[k].example)
+  assert.equal(n({ type: 'table', cols: ['A', 'B', 'C'], rows: [{ name: 'X', cells: ['yes', { v: 'yes', was: 'no' }, { v: 'yes', change: 'new' }] }] }), 2)
+  assert.deepEqual(['lanes', 'relations', 'timeline', 'moved', 'decision'].map(ex), [3, 5, 1, 3, 3])
+})
 test('turns are named, not numbered, and split by what the reader has seen', () => {
   const html = page({ summaries: [task] }), rail = words(html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0])
   assert.match(rail, /New since you looked On a phone 2 changes.*Earlier Photo 2 changes Return 3 changes/)

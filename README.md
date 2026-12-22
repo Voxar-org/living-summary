@@ -22,6 +22,7 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered.
 - A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out.
 - A title and the line above a pair say what happened, never only how it is, which would leave the reader to work out the change: "Home depot removed from the user page", not "The user page has no home depot".
+- What changed gets a circle when its picture or drawing is pointed at, and always on touch. Around nearly everything there is no circle, since it would point at nothing.
 - A picture has the same size however it is compared, so nothing is left empty beside it.
 - In the difference picture, what is new is green and what is gone is red, where it was. What only moved is not marked.
 - A picture opens at its own size, never larger, with room around it to press to close it.
@@ -41,7 +42,7 @@ When none of the drawings fits, add one. Put a file in `src/drawings/`. It is fo
 - `title`: what the drawing answers.
 - `when`: the cases to use it in. If it must be used in some, start with "Always".
 - `example`: data that draws it, made up and free of anybody's real project.
-- `html(data)`: the drawing, in an element with the class `draw`, and also `card` unless it is made of pictures or of several cards. Text goes through `esc`, and `by(detail)` lets a turn point at a detail.
+- `html(data)`: the drawing, in an element with the class `draw`, and also `card` unless it is made of pictures or of several cards. Text goes through `esc`, `by(detail)` lets a turn point at a detail, and `changed(detail.change)` gives what changed its circle.
 - `css`: its styles, if it needs any.
 
 A mistake in the data throws an error that names it.

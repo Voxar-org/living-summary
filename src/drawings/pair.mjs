@@ -7,7 +7,7 @@ const most = (d, list) => d.share > .5 || list.reduce((n, [, , w, h]) => n + w *
 // So the pictures show the page from its top, and the line above says what happened to it, never only how it is.
 // what: what was added, removed, moved or replaced ("Home depot removed"). page: the rest of the sentence, from, to or on which page.
 // circles: { before: what is gone, now: what is new }, each [x, y, width, height] in % of the picture. share: how much changed, 0 to 1. compare.mjs measures both.
-const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.what)} ${esc(d.page)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
+const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.what)} ${esc(d.page)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle${h * d.size[1] < 11 * d.size[0] ? ' thin' : ''}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
 export default {
   title: 'A screen before and now',
   when: ['A page looks different', 'A part came to a page, went from it or moved: show the page, not the part', 'Proving that a screen did not change'],
@@ -39,7 +39,8 @@ export default {
 .views{transition:--s .16s}.views .hole{position:absolute;z-index:2;left:calc(var(--mid) + var(--hx,0px));top:var(--hy,0px);width:calc(2*var(--s));height:calc(2*var(--s));translate:-50% -50%;border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 4px #0006,0 6px 22px #0007;opacity:0;pointer-events:none}.views.live .hole{opacity:1}
 [data-compare=peek] .views .shot{left:var(--mid);touch-action:pan-y;user-select:none;-webkit-touch-callout:none}[data-compare=peek] .views [data-cap=Before]{z-index:1;pointer-events:none;clip-path:inset(calc(var(--hy,0px) - var(--s)) calc(100% - var(--hx,0px) - var(--s)) calc(100% - var(--hy,0px) - var(--s)) calc(var(--hx,0px) - var(--s)) round var(--s))}
 [data-compare=peek] .views [data-cap=Before]:focus-visible{clip-path:inset(0)}
-.circle{position:absolute;border:3px solid var(--mark);border-radius:16px;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;opacity:0;transition:opacity .2s;pointer-events:none}
-.pair:hover .circle{opacity:1}@media(hover:none){.circle{opacity:1}}[data-compare=slider] .circle{opacity:0!important}
+/* The line lies outside what it goes around. Around one line of text it is thinner, since the next line is close. */
+.shot .circle{box-sizing:content-box;padding:2px;margin:-5px}.shot .thin{padding:1px 3px;margin:-3px -5px;border-width:2px;border-radius:9px;box-shadow:none}
+[data-compare=slider] .pair .circle{opacity:0!important}
 @media(max-width:640px){.pair figcaption{grid-template-columns:1fr 1fr}.pair figcaption>span{grid-area:1/1/2/3;max-width:none}.pair{--g:8px}.pair.tall{--w:calc((100cqi - var(--g))/2)}.tall .views [data-cap=Difference]{left:calc(50% - var(--w) - var(--g)/2)}[data-compare=diff] .differs [data-cap=Before],[data-compare=diff] .differs figcaption b>span{opacity:0;visibility:hidden}[data-compare=diff] .differs figcaption b>span+span{opacity:1;visibility:visible}}`,
 }

@@ -1,4 +1,4 @@
-import { esc, by, tag } from '../html.mjs'
+import { esc, by, tag, changed } from '../html.mjs'
 const arrow = (c, k) => { const a = Math.min(c.from, c.to), w = Math.abs(c.to - c.from); return `<span class="txt" style="left:${a / k * 100}%;width:${(w + 1) / k * 100}%">${esc(c.text)}${tag(c.change)}</span><i class="${c.to < c.from ? 'left' : 'right'}" style="left:${(a + .5) / k * 100}%;width:${w / k * 100}%"></i>` }
 export default {
   title: 'Who asks whom, in what order',
@@ -8,7 +8,7 @@ export default {
   html: ({ who, calls, ...d }) => {
     const k = who.length, head = `<div class="who">${who.map(w => `<b class="node">${esc(w)}</b>`).join('')}</div>`
     return `<figure class="draw lanes" style="--k:${k};--end:${calls.length + 3}"${by(d)}><div class="cols"><figcaption class="was"><span>Before</span></figcaption><figcaption class="is"><span>Now</span><span>Difference</span></figcaption><i class="card was"></i><i class="card is"></i><div class="was">${head}</div><div class="is">${head}</div>
-${calls.map((c, i) => `<div class="call was ${c.change || ''}" style="grid-row:${i + 3}"${c.change === 'gone' ? by(c) : ''}>${c.change === 'new' ? '' : arrow(c, k)}</div><div class="call is ${c.change || ''}" style="grid-row:${i + 3}"${by(c)}>${arrow(c, k)}</div>`).join('')}</div></figure>`
+${calls.map((c, i) => `<div class="call was ${c.change || ''}" style="grid-row:${i + 3}"${c.change === 'gone' ? changed(1) + by(c) : ''}>${c.change === 'new' ? '' : arrow(c, k)}</div><div class="call is ${c.change || ''}" style="grid-row:${i + 3}"${changed(c.change)}${by(c)}>${arrow(c, k)}</div>`).join('')}</div></figure>`
   },
   // In one drawing, Before fades and Now glides to the middle. Neither changes size, so nothing else moves.
   css: `

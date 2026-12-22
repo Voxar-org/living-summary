@@ -1,4 +1,4 @@
-import { esc, by, tag } from '../html.mjs'
+import { esc, by, tag, changed } from '../html.mjs'
 // at: [column, place in the column]. A field with to: is a relation: its line says the type, and the words only what the line cannot ("list"). was: the type it had. context: a type that did not change, drawn quieter, for when it helps to see what the change touches.
 // types: 'show' when the kinds of data matter here, else they come when a type is pointed at.
 export default {
@@ -11,9 +11,9 @@ export default {
   html: d => {
     const links = d.types.flatMap(t => t.fields.filter(f => f.to).map(f => ({ from: `${t.id}.${f.name}`, to: f.to, change: f.change || (f.was ? 'new' : undefined) })))
     const sign = { gone: '<i role="img" aria-label="Removed">−</i>', new: '<i role="img" aria-label="New">+</i>' }
-    const row = (t, f, type, change, id) => `<li class="${change || ''}"${id ? ` data-id="${esc(t.id + '.' + f.name)}"${by(f)}` : ''}>${sign[change] || ''}<span>${esc(f.name)}</span><code class="type">${f.to && type.startsWith(f.to) ? `<span class="to">${esc(f.to)}</span>${esc(type.slice(f.to.length))}` : esc(type)}</code></li>`
+    const row = (t, f, type, change, id) => `<li class="${change || ''}"${changed(change)}${id ? ` data-id="${esc(t.id + '.' + f.name)}"${by(f)}` : ''}>${sign[change] || ''}<span>${esc(f.name)}</span><code class="type">${f.to && type.startsWith(f.to) ? `<span class="to">${esc(f.to)}</span>${esc(type.slice(f.to.length))}` : esc(type)}</code></li>`
     const field = (t, f) => { if (!f.type) throw new Error(`${t.id}.${f.name} has no type`); return f.was ? row(t, f, f.was, 'gone') + row(t, f, f.type, 'new', true) : row(t, f, f.type, f.change, true) }
-    const type = t => `<section class="card${t.context ? ' context' : ''} ${t.change || ''}" data-id="${esc(t.id)}" tabindex="0"${by(t)}><h4><span>${esc(t.id)}</span>${tag(t.change)}</h4><ul>${t.fields.map(f => field(t, f)).join('')}</ul></section>`
+    const type = t => `<section class="card${t.context ? ' context' : ''} ${t.change || ''}" data-id="${esc(t.id)}" tabindex="0"${changed(t.change)}${by(t)}><h4><span>${esc(t.id)}</span>${tag(t.change)}</h4><ul>${t.fields.map(f => field(t, f)).join('')}</ul></section>`
     const cols = [...new Set(d.types.map(t => t.at[0]))].sort((a, b) => a - b)
     return `<div class="draw relations${d.show === 'types' ? ' types' : ''}"${by(d)}><div class="linked graph" data-links="${esc(JSON.stringify(links))}"><svg class="links" aria-hidden="true"></svg>${cols.map(c => `<div class="col">${d.types.filter(t => t.at[0] === c).sort((a, b) => a.at[1] - b.at[1]).map(type).join('')}</div>`).join('')}</div></div>`
   },

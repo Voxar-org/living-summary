@@ -103,6 +103,37 @@ for (const w of [1280, 765, 390]) test('no control moves the layout at ' + w, as
   await p.evaluate(() => document.querySelector('[data-turn="return"]').click()); await wait(700); assert.deepEqual(await places(p), was, 'turn')
   if (w > 500) for (const e of ['.rail [data-turn="photo"] i', '.pair .shot', '.relations .card']) { await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), e); await p.mouse.move(2, 2); await wait(250); const rest = await places(p); await p.hover(e); await wait(250); assert.deepEqual(await places(p), rest, e) }
 })
+const rings = (p, name) => p.$eval('.view:not([hidden]) ' + name, d => {
+  const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }, circles = [...d.querySelectorAll('.circle')].filter(c => getComputedStyle(c).opacity === '1').map(box)
+  const seen = [...d.querySelectorAll('.call,td:not(:first-child),.graph li,.track:not(.axis),.tree li,.links text')].filter(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.textContent.trim() + e.innerHTML)
+  const mid = e => { const t = e.matches('.call') ? e.querySelector('.txt') : e.matches('.tree li') ? e.querySelector('span') : e; if (!t || getComputedStyle(t).opacity === '0') return; const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect(); return b.width && [b.left + b.width / 2, b.top + b.height / 2] }
+  const inside = e => { const m = mid(e); return m && circles.some(c => m[0] > c[0] && m[0] < c[2] && m[1] > c[1] && m[1] < c[3]) }
+  // A ring's line may lie on no word, and on no other ring.
+  const texts = []; for (const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); w.nextNode();) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.closest('.says,title,option')) continue; const r = document.createRange(); r.selectNodeContents(w.currentNode); const b = r.getBoundingClientRect(); if (b.width) texts.push([e.textContent, b.left, b.top + 3, b.right, b.bottom - 3]) }
+  for (const e of d.querySelectorAll('.tag')) if (e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) texts.push(['label ' + e.textContent, ...box(e)])
+  const cut = circles.flatMap(c => texts.filter(([, l, t, r, b]) => l < c[2] && r > c[0] && t < c[3] && b > c[1] && !(l >= c[0] + 3 && r <= c[2] - 3 && t >= c[1] + 3 && b <= c[3] - 3)).map(t => t[0]))
+  const crossed = circles.filter((a, i) => circles.some((b, j) => j > i && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1)).length
+  const empty = circles.filter(c => !texts.some(([, l, t, r, b]) => l > c[0] && r < c[2] && t > c[1] && b < c[3]) && ![...d.querySelectorAll('.mark')].some(m => { const b = box(m); return b[0] > c[0] && b[2] < c[2] && b[1] > c[1] && b[3] < c[3] })).length
+  return { cut, crossed, empty, circles: circles.length, missed: seen.filter(e => mid(e) && e.closest('[data-change]') && !inside(e)).map(e => e.textContent), wrong: seen.filter(e => mid(e) && !e.closest('[data-change]') && inside(e)).map(e => e.textContent) }
+})
+const kinds = { table: '.draw:has(>.table)', lanes: '.lanes', relations: '.relations', states: '.draw:has(>.states)', timeline: '.time', moved: '.moved', decision: '.draw.two' }
+test('pointing at any drawing circles what changed in it, and only that', async () => {
+  const p = await open(); await p.evaluate(() => document.querySelector('[data-go="drawings"]').click()); await wait()
+  for (const [kind, where] of Object.entries(kinds)) {
+    await p.evaluate(s => document.querySelector('.view:not([hidden]) ' + s).scrollIntoView({ block: 'center' }), where); await p.mouse.move(2, 2); await wait(300); assert.equal((await rings(p, where)).circles, 0, kind)
+    const was = await places(p); await p.hover('.view:not([hidden]) ' + where); await wait(350); const r = await rings(p, where)
+    assert.ok(r.circles > 0, kind); assert.deepEqual([r.missed, r.wrong, r.cut, r.crossed, r.empty], [[], [], [], 0, 0], kind); assert.deepEqual(await places(p), was, kind)
+  }
+  assert.deepEqual(p.errors, [])
+})
+test('on touch the circles of a drawing are always there, also after the way to compare changed', async () => {
+  const p = await open(390, true); await p.evaluate(() => document.querySelector('[data-go="drawings"]').click()); await wait(400)
+  for (const how of ['side', 'diff']) { await choose(p, how); await wait(300); for (const [kind, where] of Object.entries(kinds)) { const r = await rings(p, where); assert.ok(r.circles > 0, how + kind); assert.deepEqual([r.missed, r.wrong, r.cut, r.crossed, r.empty], [[], [], [], 0, 0], how + kind) } }
+})
+test('with the difference chosen, the calls are circled in the one drawing there is', async () => {
+  const p = await open(); await choose(p, 'diff'); await p.evaluate(() => document.querySelector('.lanes').scrollIntoView({ block: 'center' })); await p.hover('.lanes .card.is'); await wait(350)
+  const r = await rings(p, '.lanes'); assert.equal(r.circles, 2); assert.deepEqual([r.missed, r.wrong], [[], []])
+})
 test('how to compare is one setting for every pair, remembered, and the pictures glide there', async () => {
   const p = await open(), left = () => p.$$eval('.pair .shot[data-cap="Now"]', x => x.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().left)))
   assert.equal(await p.$$eval('.part :is(select,[data-mode],[data-flag])', x => x.length), 0)
