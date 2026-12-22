@@ -4,15 +4,16 @@ const bill = (last, changed) => screen({ title: 'Your ride', changed, lines: [['
 // Circles help only while they point at a part of the picture.
 const most = (d, list) => d.share > .5 || list.reduce((n, [, , w, h]) => n + w * h, 0) > 6000
 // A pair is about a page, also when a single part of it came or went: the page is what changed for whoever uses it.
-// So the pictures show the page from its top, and the line above starts with it. page: its name. what: the rest of the sentence, what is different about it.
+// So the pictures show the page from its top, and the line above says what happened to it, never only how it is.
+// what: what was added, removed, moved or replaced ("Home depot removed"). page: the rest of the sentence, from, to or on which page.
 // circles: { before: what is gone, now: what is new }, each [x, y, width, height] in % of the picture. share: how much changed, 0 to 1. compare.mjs measures both.
-const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.page)} ${esc(d.what)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
+const shot = (d, img, cap) => { const list = d.circles?.[cap.toLowerCase()] || []; return `<button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.what)} ${esc(d.page)}. Open the picture"><img src="${src(img)}" alt="" width="${d.size[0]}" height="${d.size[1]}" loading="lazy">${most(d, list) ? '' : list.map(([x, y, w, h]) => `<i class="circle" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</button>` }
 export default {
   title: 'A screen before and now',
   when: ['A page looks different', 'A part came to a page, went from it or moved: show the page, not the part', 'Proving that a screen did not change'],
-  example: { type: 'pair', page: 'The bill', what: 'has a row for the photo', size: [720, 1280], share: 0.03, circles: { before: [[3, 36.2, 94, 10]], now: [[3, 36.2, 94, 10]] }, before: bill(['Station', 'Central']), now: bill(['Photo', '1 attached', 1]), diff: bill(['Photo', '1 attached', 1], 1) },
+  example: { type: 'pair', what: 'Station replaced by photo', page: 'on the bill', size: [720, 1280], share: 0.03, circles: { before: [[3, 36.2, 94, 10]], now: [[3, 36.2, 94, 10]] }, before: bill(['Station', 'Central']), now: bill(['Photo', '1 attached', 1]), diff: bill(['Photo', '1 attached', 1], 1) },
   html: d => { if (!d.page) throw new Error(`pair "${d.what}" does not name its page`)
-    return `<figure class="draw pair${d.diff ? ' differs' : ''}${d.size[1] > d.size[0] * 1.2 ? ' tall' : ''}" style="--long:${d.size[1] / d.size[0]}"${by(d)}><figcaption><b><span>Before</span><span class="how"></span></b><span>${esc(d.page)} <span>${esc(d.what)}</span></span><b>Now</b></figcaption>
+    return `<figure class="draw pair${d.diff ? ' differs' : ''}${d.size[1] > d.size[0] * 1.2 ? ' tall' : ''}" style="--long:${d.size[1] / d.size[0]}"${by(d)}><figcaption><b><span>Before</span><span class="how"></span></b><span>${esc(d.what)} <span>${esc(d.page)}</span></span><b>Now</b></figcaption>
 <div class="views" style="--r:${d.size[0]}/${d.size[1]}">${shot(d, d.before, 'Before')}${d.diff ? shot(d, d.diff, 'Difference') : ''}${shot(d, d.now, 'Now')}<i class="bar"></i><i class="hole"></i><input type="range" min="0" max="100" value="50" aria-label="Slide between before and now" tabindex="-1"></div></figure>` },
   // A picture has one size, however it is compared, so nothing moves and nothing is left empty. Tall ones leave room for three beside each other; of others, and on a phone, the difference takes the place of the old one.
   css: `
