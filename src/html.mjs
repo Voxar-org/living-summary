@@ -1,4 +1,4 @@
-// Shared by the page and every drawing.
+// Shared by the page and every attachment.
 export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 // The turns that made a detail: a line can go straight to it.
 export const by = d => d?.turns?.length ? ` data-t="${esc(d.turns.join(' '))}"` : ''
@@ -20,3 +20,5 @@ export const changed = c => known(c) ? ` data-change="${c}"` : ''
 export const turned = ({ was, now }) => `<span class="turned">${was ? `<s>${esc(was)}</s> ` : ''}${now ? `<b>${esc(now)}</b>` : ''}</span>`
 // One box, and a branch from it to each outcome. A branch: { name, html, change, turns }.
 export const tree = (top, branches) => `<div class="tree"><p class="node ${top.change || ''}"${changed(top.change)}>${top.html}</p><ul>${branches.map(b => `<li class="${b.change || ''}"${changed(b.change)}${by(b)}><span>${esc(b.name)}</span>${b.html}</li>`).join('')}</ul></div>`
+// A speech bubble: with lines while it waits, with a tick when it is answered.
+export const bubble = '<svg class="bubble" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 2.5h12.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1-3.1 3.1H8.8l-6.3 5V5.6a3.1 3.1 0 0 1 3.1-3.1z"/><path class="lines" d="M7.3 7.5h9.4M7.3 11.5h6"/><path class="tick" d="M7.8 9.7l3 3 5.4-6"/></svg>'

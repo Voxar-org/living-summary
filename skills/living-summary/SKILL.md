@@ -14,7 +14,7 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer gives what the reader wrote on the page, then what they chose to have fixed first. Do that before anything else.
 2. **Before you change a screen,** photograph it as it is. Afterwards it is too late. Keep before and now in two folders outside the repository, and use the same address for both, so that the file names match.
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
-4. **Say what is left.** `living-summary issue "<title>" --text "<more>"` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. `living-summary fixed <issue>` when one is fixed, and `--change <issue>` with new words for one. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
+4. **Say what is left.** `living-summary issue "<title>" --text "<more>" --attach <file>` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. Attach what makes it clear at a glance: a screenshot of the place, the screen before and now, a live view, a drawing. The file is a picture, or JSON with one attachment or a list. `living-summary fixed <issue>` when one is fixed, and `--change <issue>` with new words or attachments for one. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
 5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
 6. **Show it.** `living-summary picture` gives a picture of what is new, one screen tall: the first change whole, and a line for each of the others. Send it in the chat, so put the change that matters most first. Then show the page beside the chat: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Open that address yourself in the browser pane of the app you run in, and bring the pane to the front (in Claude's desktop app: the built-in browser's `navigate`, then `show_pane` with the pane `preview`). **Never write the address in the chat:** a link there opens in the reader's own browser. Say "it is open beside the chat". Only where there is no such pane, give the address. Then listen for comments (below).
 
@@ -24,20 +24,21 @@ The page never replaces your answer in the chat.
 
 ```json
 { "kind": "changed", "title": "Station replaced by a photo on the bill", "text": "One short line, only if it says more.",
-  "draw": [{ "type": "pair", "what": "Station replaced by photo", "page": "on the bill", "before": "old/bill.png", "now": "new/bill.png" }] }
+  "attachments": [{ "type": "pair", "what": "Station replaced by photo", "page": "on the bill", "before": "old/bill.png", "now": "new/bill.png" }] }
 ```
 
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
+- It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
-`living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
+An attachment is any extra data: a screenshot, a screen before and now, a live view, a drawing, a table. Parts and issues take the same ones. `living-summary attachments` says when to use which, and `living-summary attachments <name>` shows one's data. Look there instead of guessing.
 
 ## A live view
 
-When a change touches a screen, also let the reader use it: a `live` drawing in the same part, after the pair and never instead of it.
+When a change touches a screen, also let the reader use it: a `live` attachment in the same part, after the pair and never instead of it.
 
 ```json
 { "type": "live", "what": "Photo row added", "page": "on the bill", "shows": "app", "now": { "folder": "dist", "path": "/bill" }, "size": [390, 844] }
@@ -61,7 +62,7 @@ When a change touches a screen, also let the reader use it: a `live` drawing in 
 - **Turns have names,** never numbers.
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
 - **Do not build a native app only for the summary,** unless the change is important. Use the pictures from testing.
-- **Always a `cost` drawing** when a change alters what it costs to run or to wait for: calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
+- **Always a `cost` attachment** when a change alters what it costs to run or to wait for: calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
 - **Always a `tested` part** with a table of where it was seen to work. What was not tried is `"-"`, never left out. Automatic tests are not the same as seen: give them a column of their own.
 - **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.
 - **One size for all:** a small task has fewer parts, not another kind of page.
@@ -77,7 +78,7 @@ The reader marks a place on the page and writes what they want there. `living-su
 
 ## The reader decides
 
-Each issue has three buttons on the page. There is no choice until the reader makes one, and you never choose for them. If they say it in the chat: `living-summary choose <issue> next|later|no|none --said "<their words>"`.
+Each issue has four buttons and a comment box on the page. There is no choice until the reader makes one, and you never choose for them. If they say it in the chat: `living-summary choose <issue> next|later|no|explain|none --said "<their words>"`.
 
 | Choice | You |
 |---|---|
@@ -85,8 +86,22 @@ Each issue has three buttons on the page. There is no choice until the reader ma
 | Fix next turn | Fix it first in the next turn |
 | Fix later | Remind them after the pull request, and when the next task starts |
 | Don't fix | Leave it |
+| Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what. Then the choice is theirs again |
 
 **Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
+
+## When a summary was not kept from the start
+
+Do this when you are asked to, or when you notice that the task has earlier turns that are not in its summary. The command reads the session's transcript, and tells what can be told without judgement. You check it and fill in the rest.
+
+1. **The outline.** `living-summary past this` for your own session, or `living-summary sessions [words]` to find another and `living-summary past <session>`. It gives each turn's time and words, its files, commits, pictures and tests, and ends with what is missing.
+2. **One turn at a time.** `living-summary past <session> <turn>` gives all that was asked, and writes its pictures as files: open them, and find the ones that show the same screen before and after. `<from>-<to>` takes several turns as one, for what was asked in more than one message, and a path at the end gives that file's diff. Never read the transcript itself. A long one can be shared among subagents: one turn or a few each, that return only the parts' JSON.
+3. **Name each turn that changed something** after what it did, and put it in at its time: `living-summary start "<title>" --turn "<name>" --at "<time>"` for the first, then `living-summary turn "<name>" --at "<time>"`, and `living-summary add part.json --turn <turn>` for its parts.
+4. **Check every claim** against `git log`, `git show` and the code as it is now, before you write it. What an agent said in a transcript is not proof, and neither is a commit's message. What was changed back later is not in the summary.
+5. **Fill what is missing.** A new "now": run the app and photograph it. A "before": check out the commit before the change in a worktree of its own, never in the reader's folder, if it can still be built. Pictures from a transcript may be scaled, and have another clock or a notice in them, which is marked as a change: then take both anew. When there can be no picture, make a drawing, or say it in words.
+6. **Say what cannot be shown or was not checked.** Never guess it.
+
+If there is a summary that was begun late, go on with it: put the earlier turns in, and give the ones that have the wrong time their own with `living-summary turn "<its name>" --at "<time>"`. Never make it again: what the reader chose and wrote is in it.
 
 ## Data
 
@@ -94,7 +109,7 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 ## Finding things
 
-`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
+`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. Never delete or rebuild a summary's folder: what the reader chose and wrote is in it. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
 
 `living-summary photograph <folder> <address>...` photographs web pages that need no sign-in. For the rest, use the project's own way.
 
@@ -109,4 +124,4 @@ For sharing, or for comments. `living-summary page` writes the page and its pict
 
 ## When something is missing
 
-Extend it: a drawing for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.
+Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.

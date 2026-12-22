@@ -1,12 +1,13 @@
 import fs from 'node:fs'
 import { esc, shape } from './html.mjs'
-// How many things in a part a turn changed: details that name the turn, else the part's drawings, else the part.
+// How many things in a part a turn changed: details that name the turn, else what is attached to the part, else the part.
 const named = (x, t) => { if (!x || typeof x !== 'object') return 0; const inner = Object.values(x).reduce((n, v) => n + named(v, t), 0); return inner || (Array.isArray(x.turns) && x.turns.includes(t) ? 1 : 0) }
-const changes = (s, t) => s.parts.filter(p => p.turns.includes(t)).reduce((n, p) => n + (named(p.draw, t) || p.draw?.length || 1), 0)
+const changes = (s, t) => s.parts.filter(p => p.turns.includes(t)).reduce((n, p) => n + (named(p.attachments, t) || p.attachments?.length || 1), 0)
 const counted = n => `${n} ${n === 1 ? 'change' : 'changes'}`
-import { drawings, draw, css } from './drawings/index.mjs'
+import { attachments, draw, css } from './attachments/index.mjs'
 import { issues, sorted, css as issuesCss } from './issues.mjs'
 import { kit, talk } from './comments.mjs'
+import { asAdded, since } from './turns.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
 // Of the same strength, and none near the green of what is new or the red of what is wrong.
@@ -19,30 +20,30 @@ function part(p, s) {
   const say = `"${p.title}" in "${s.title}"`
   if (!kinds[p.kind]) throw new Error(`${say} has the kind "${p.kind}". There are: ${Object.keys(kinds).join(', ')}`)
   for (const t of p.turns) if (!s.turns.some(x => x.id === t)) throw new Error(`${say}: there is no turn "${t}"`)
-  return `<section class="part"${p.id ? ` data-part="${esc(p.id)}"` : ''} data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${(p.draw || []).map(draw).join('\n')}</section>`
+  return `<section class="part"${p.id ? ` data-part="${esc(p.id)}"` : ''} data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${(p.attachments || []).map(draw).join('\n')}</section>`
 }
 // What changed comes first, and where it was tested after it.
 const inOrder = parts => [...parts.filter(p => p.kind !== 'tested'), ...parts.filter(p => p.kind === 'tested')]
 function summary(s, choices, comments) {
-  const seen = s.turns.findIndex(t => t.id === s.seen) + 1
-  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
-  const turns = s.turns.map(button), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
+  const fresh = since(s.turns, s.seen), added = asAdded(s.turns), when = t => t.at ? ` title="${esc(new Date(t.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}"` : ''
+  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" data-nth="${i}" data-added="${added.indexOf(t)}"${when(t)} aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
+  const turns = isNew => s.turns.map(button).filter((_, i) => fresh.includes(s.turns[i]) === isNew), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
   return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
-<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns.slice(seen))}${group('old', 'Earlier', turns.slice(0, seen))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
+<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns(true))}${group('old', 'Earlier', turns(false))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
 }
-const gallery = () => `<article class="view" id="drawings"><header class="task"><details><summary><h1>Which drawing to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/drawings. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
-<div class="body"><main>${Object.values(drawings).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
+const examples = () => `<article class="view" id="attachments"><header class="task"><details><summary><h1>Which attachment to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/attachments. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
+<div class="body"><main>${Object.values(attachments).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
 
 // What is new to the reader, for a picture in the chat: no list of turns, and nothing to press. still.js makes it fit.
 function still(s, choices) {
-  const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
+  const fresh = since(s.turns, s.seen).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
   return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.length ? `<li>${shape('nil')}${left.length === 1 ? `To decide: ${esc(left[0].title)}` : `${left.length} issues to decide`}</li>` : ''}</ul></div></main></div></article>`
 }
-// summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.
-export function page({ summaries, drawings: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false }) {
-  const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices, comments)]), ...(all ? [['drawings', 'All drawings', gallery()]] : [])]
+// summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. gallery: also a page with every kind of attachment. replay: a button that plays the turns, to try the page.
+export function page({ summaries, gallery: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false }) {
+  const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices, comments)]), ...(all ? [['attachments', 'All attachments', examples()]] : [])]
   return `<!DOCTYPE html><html lang="en"${picture ? ' class="still"' : ''}><head><meta charset="utf-8"><title>${esc(title)}</title>${about ? `<meta name="claude:search" content="${esc(about)}">` : ''}
-<script>/* Before anything is drawn, so that nothing glides as the page opens. A page may not be allowed to keep anything. */try{document.documentElement.dataset.compare=localStorage.getItem('compare')||'side'}catch{}</script>
+<script>/* Before anything is drawn, so that nothing glides as the page opens. A page may not be allowed to keep anything. */try{const s=localStorage,own=${replay ? 'null' : `JSON.parse(s.getItem(${JSON.stringify('living-summary.' + (summaries[0]?.id || '')).replaceAll('<', '\\u003c')}))`};document.documentElement.dataset.compare=own?.compare||s.getItem('compare')||'side'}catch{}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap"><style>${file('page.css')}${css}${issuesCss}${file('comments.css')}</style></head><body>
 ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<button type="button" data-go="${esc(id)}">${esc(name)}</button>`).join('')}${replay ? '<button type="button" data-replay>Replay the turns</button>' : ''}</div>` : ''}
 ${views.map(v => v[2]).join('\n')}

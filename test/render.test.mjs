@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { drawings, draw } from '../src/drawings/index.mjs'
+import { attachments, draw } from '../src/attachments/index.mjs'
 import { page } from '../src/page.mjs'
 import { task } from './fixture.mjs'
 
 const words = html => html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const count = (s, re) => (s.match(re) || []).length
 
-test('every file in the drawings folder is a drawing with cases, an example that draws, and no list to add it to', () => {
-  const files = fs.readdirSync(new URL('../src/drawings/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
-  assert.deepEqual(Object.keys(drawings).sort(), files)
-  for (const [name, d] of Object.entries(drawings)) {
+test('every file in the attachments folder is a kind of attachment with cases, an example that draws, and no list to add it to', () => {
+  const files = fs.readdirSync(new URL('../src/attachments/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
+  assert.deepEqual(Object.keys(attachments).sort(), files)
+  for (const [name, d] of Object.entries(attachments)) {
     assert.ok(d.title && d.when.length, name)
     assert.equal(d.example.type, name)
     assert.ok(draw(d.example).length > 100, name)
@@ -22,18 +22,18 @@ test('text from the data is never markup', () => {
   assert.ok(!/<b>|<img|<i>/.test(html))
 })
 test('a pair is headed Before, what changed, Now, with the difference between the two', () => {
-  const html = draw(drawings.pair.example)
+  const html = draw(attachments.pair.example)
   const cap = words(html.match(/<figcaption>.*?<\/figcaption>/s)[0]).trim()
-  assert.equal(cap, `Before ${drawings.pair.example.what} ${drawings.pair.example.page} Now`)
+  assert.equal(cap, `Before ${attachments.pair.example.what} ${attachments.pair.example.page} Now`)
   const at = c => html.indexOf(`data-cap="${c}"`)
   assert.ok(at('Before') < at('Difference') && at('Difference') < at('Now'))
 })
 test('a pair says what changed, and on which page', () => {
-  const { page: name, ...lost } = drawings.pair.example
+  const { page: name, ...lost } = attachments.pair.example
   assert.ok(name); assert.throws(() => draw(lost), /pair "Station replaced by photo" does not name its page/)
 })
 test('what is gone is circled before, what is new now, unless it is most of the picture', () => {
-  const p = drawings.pair.example
+  const p = attachments.pair.example
   const box = [3, 40, 94, 8], n = c => draw({ ...p, circles: c }).split('data-cap="Now"').map(s => [...s.matchAll(/class="circle (\w+)/g)].map(m => m[1]))
   assert.deepEqual(n({ before: [box, box], now: [] }), [['gone', 'gone'], []]); assert.deepEqual(n({ before: [], now: [box] }), [[], ['new']])
   assert.deepEqual(n({ before: [[...box, 'changed']], now: [[...box, 'changed'], box] }), [['changed'], ['changed', 'new']])
@@ -41,17 +41,17 @@ test('what is gone is circled before, what is new now, unless it is most of the 
   assert.equal(count(draw({ ...p, circles: { before: [[0, 0, 98, 70]], now: [] } }), /class="circle/g), 0)
 })
 test('a call has the same row before and now, also when it is only in one of them', () => {
-  const html = draw(drawings.lanes.example), n = drawings.lanes.example.calls.length
+  const html = draw(attachments.lanes.example), n = attachments.lanes.example.calls.length
   assert.equal(count(html, /class="call was/g), n)
   assert.equal(count(html, /class="call is/g), n)
 })
 test('a change says New, Removed or Changed in words, and nothing else is a change', () => {
-  const t = words(draw(drawings.lanes.example)), step = change => words(draw({ ...drawings.flow.example, steps: [{ ...drawings.flow.example.steps[0], change }] }))
+  const t = words(draw(attachments.lanes.example)), step = change => words(draw({ ...attachments.flow.example, steps: [{ ...attachments.flow.example.steps[0], change }] }))
   assert.match(t, /New/); assert.match(t, /Removed/); assert.match(step('changed'), /Changed/); assert.match(step('gone'), /Removed/); assert.match(step('new'), /New/)
   assert.throws(() => step('modified'), /"modified" is not new, gone or changed/)
 })
 test('a cost says whether it was counted, measured or estimated', () => {
-  assert.match(words(draw(drawings.cost.example)), /Counted|Measured|Estimated/)
+  assert.match(words(draw(attachments.cost.example)), /Counted|Measured|Estimated/)
   assert.throws(() => draw({ type: 'cost', items: [{ what: 'Calls', unit: 'calls', before: 2, now: 1 }] }), /counted, measured or estimated/)
 })
 test('where it was tested comes after what changed, in the page and in the picture', () => {
@@ -59,17 +59,17 @@ test('where it was tested comes after what changed, in the page and in the pictu
   for (const picture of [false, true]) { const h = page({ summaries: [s], picture }), at = ['Close renamed<', 'Fee added<', 'Seen on the web<'].map(x => h.indexOf(x)); assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], at.join()) }
 })
 test('a decision shows before and now as two drawings, a rule that moved as one', () => {
-  const d = words(draw(drawings.decision.example)); assert.ok(d.indexOf('Before') < d.indexOf('Now'))
-  const m = words(draw(drawings.moved.example)); assert.ok(!m.includes('Before')); assert.match(m, /Receipt Own sum Uses it/)
+  const d = words(draw(attachments.decision.example)); assert.ok(d.indexOf('Before') < d.indexOf('Now'))
+  const m = words(draw(attachments.moved.example)); assert.ok(!m.includes('Before')); assert.match(m, /Receipt Own sum Uses it/)
 })
 test('one of something is not written as many', () => {
   const cost = (before, now) => words(draw({ type: 'cost', items: [{ what: 'X', unit: ['call', 'calls'], before, now, how: 'counted' }] }))
   assert.match(cost(4, 3), /1 call fewer/); assert.match(cost(4, 6), /2 calls more/)
 })
 test('every field in a relation drawing has its type', () => {
-  const { types } = drawings.relations.example
+  const { types } = attachments.relations.example
   assert.throws(() => draw({ type: 'relations', types: [{ id: 'A', at: [1, 1], fields: [{ name: 'x' }] }] }), /A\.x has no type/)
-  assert.equal(count(draw(drawings.relations.example), /class="type"/g), types.flatMap(t => t.fields).reduce((n, f) => n + (f.was ? 2 : 1), 0))
+  assert.equal(count(draw(attachments.relations.example), /class="type"/g), types.flatMap(t => t.fields).reduce((n, f) => n + (f.was ? 2 : 1), 0))
 })
 test('yes, no, partly and not tried are icons that say what they are, and a word only where it says more', () => {
   const html = draw({ type: 'table', cols: ['A', 'B', 'C', 'D'], rows: [{ name: 'X', cells: ['yes', { v: 'no', text: 'Refused' }, { v: 'partly', text: 'To the review' }, '-'] }] })
@@ -91,7 +91,7 @@ test('a relation that got another type is a changed line', () => {
   assert.match(html, /&quot;to&quot;:&quot;B&quot;,&quot;change&quot;:&quot;changed&quot;/)
 })
 test('what changed is marked for a circle, and what did not is not', () => {
-  const n = d => [...draw(d).matchAll(/ data-change="(\w+)"/g)].map(m => m[1]), ex = k => n(drawings[k].example)
+  const n = d => [...draw(d).matchAll(/ data-change="(\w+)"/g)].map(m => m[1]), ex = k => n(attachments[k].example)
   assert.deepEqual(n({ type: 'table', cols: ['A', 'B', 'C'], rows: [{ name: 'X', cells: ['yes', { v: 'yes', was: 'no' }, { v: 'yes', change: 'new' }] }] }), ['changed', 'new'])
   assert.deepEqual(ex('lanes'), ['gone', 'gone', 'new']); assert.deepEqual(ex('relations'), ['new', 'gone', 'changed', 'changed', 'new']); assert.deepEqual(ex('timeline'), ['new']); assert.deepEqual(ex('moved'), ['new', 'changed', 'changed'])
   assert.deepEqual(n({ type: 'timeline', unit: 's', max: 2, tracks: [{ name: 'A', when: 'before', marks: [{ at: 0 }] }, { name: 'B', when: 'now', marks: [{ at: 1 }] }] }), ['gone', 'new'])
@@ -112,7 +112,7 @@ test('a part says in words what kind it is', () => {
   for (const k of ['New feature', 'Changed', 'How it works now']) assert.ok(t.includes(k), k)
 })
 test('a mistake in the data is an error that names it', () => {
-  assert.throws(() => draw({ type: 'pie' }), /No drawing "pie"/)
+  assert.throws(() => draw({ type: 'pie' }), /No attachment "pie"/)
   const bad = { ...task, parts: [{ kind: 'new', title: 'X', turns: ['nope'] }] }
   assert.throws(() => page({ summaries: [bad] }), /"X".*no turn "nope"/)
   assert.throws(() => page({ summaries: [{ ...task, parts: [{ kind: 'odd', title: 'X', turns: ['photo'] }] }] }), /"X".*kind "odd"/)

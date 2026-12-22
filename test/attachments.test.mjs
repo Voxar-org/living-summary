@@ -1,0 +1,78 @@
+// An attachment is any extra data that shows something: a screenshot, a pair, a live view, a drawing. A part takes them, and so does an issue.
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+import { page } from '../src/page.mjs'
+import { serve } from '../src/serve.mjs'
+import { where } from '../src/comments.mjs'
+import { desk, temp } from './desk.mjs'
+import { openBrowser } from './open.mjs'
+import { task } from './fixture.mjs'
+
+const png = (file, ...a) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
+const begin = async t => { const d = desk(t); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); png(path.join(d.cwd, 'a.png'), '-draw', 'rectangle 20,20 200,60'); png(path.join(d.cwd, 'b.png'), '-draw', 'rectangle 20,300 200,340'); return d }
+const file = (d, name, data) => { fs.writeFileSync(path.join(d.cwd, name), JSON.stringify(data)); return name }
+const table = (...rows) => ({ type: 'table', cols: ['Web', 'Phone'], rows }), pair = { type: 'pair', what: 'Price is cut off', page: 'on the bill', before: 'a.png', now: 'b.png' }
+
+test('a part that was given or saved with the former name for attachments keeps them', async t => {
+  const d = await begin(t); await d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where it was tried', draw: [table({ name: 'Pay', cells: ['yes', '-'] })] })
+  const s = d.saved(); assert.equal(s.parts[0].attachments[0].type, 'table'); assert.ok(!('draw' in s.parts[0]))
+  s.parts[0].draw = s.parts[0].attachments; delete s.parts[0].attachments; fs.writeFileSync(d.file(), JSON.stringify(s))
+  assert.match(await d.ok(['show']), /\[tested: table\]/); assert.match(await d.ok(['find', 'pay']), /where/)
+  await d.ok(['add'], { id: 'where', title: 'Where it was seen to work' }); assert.equal(d.saved().parts[0].attachments[0].rows[0].name, 'Pay')
+})
+test('the kinds are listed as attachments, and the former command still does it', async t => {
+  const d = desk(t), all = await d.ok(['attachments']); assert.match(all, /^picture: /m); assert.match(all, /^pair: /m); assert.equal(await d.ok(['drawings']), all); assert.match(await d.ok(['attachments', 'picture']), /"mark"/)
+  await d.no(/No attachment "pie"/, ['attachments', 'pie']); assert.doesNotMatch(await d.ok(['help']), /drawings/)
+})
+test('an issue takes a picture as it is, or attachments of any kind', async t => {
+  const d = await begin(t); await d.ok(['issue', 'Price is cut off', '--attach', 'a.png']); let [i] = d.saved().issues
+  assert.equal(i.attachments.length, 1); assert.equal(i.attachments[0].type, 'picture'); assert.deepEqual(i.attachments[0].size, [360, 640]); assert.match(i.attachments[0].img, /^\w+\.jpg$/); assert.ok(fs.existsSync(path.join(d.dir(), 'img', i.attachments[0].img)))
+  await d.ok(['issue', 'Slow photo', '--attach', file(d, 'one.json', [{ type: 'picture', what: 'Waits here', img: 'b.png', mark: [5, 46, 52, 8] }, pair, table({ name: 'Upload', cells: ['yes', 'no'] })])]); i = d.saved().issues[1]
+  assert.deepEqual(i.attachments.map(a => a.type), ['picture', 'pair', 'table']); assert.ok(i.attachments[1].share > 0)
+  assert.match(await d.ok(['find', 'upload']), /slow-photo/); assert.match(await d.ok(['show']), /slow-photo.*picture, pair, table/); assert.deepEqual(JSON.parse(await d.ok(['show', 'slow-photo'])).attachments, i.attachments)
+  // One is not a list, new words leave them, and what is given takes their place.
+  await d.ok(['issue', 'Photo is slow', '--change', 'slow-photo']); assert.deepEqual(d.saved().issues[1].attachments, i.attachments)
+  await d.ok(['issue', 'Photo is slow', '--change', 'slow-photo', '--attach', file(d, 'two.json', pair)]); assert.deepEqual(d.saved().issues[1].attachments.map(a => a.type), ['pair'])
+  fs.rmSync(path.join(d.dir(), 'img', d.saved().issues[0].attachments[0].img)); assert.match((await d.run(['check'])).out, /Missing pictures/)
+})
+test('what is wrong with an attachment is said, and nothing of the issue is saved', async t => {
+  const d = await begin(t); for (const [re, f] of [[/no picture .*nope\.png/i, 'nope.png'], [/No attachment "pie"/, file(d, 'p.json', { type: 'pie' })], [/not JSON/, (fs.writeFileSync(path.join(d.cwd, 'x.json'), '{'), 'x.json')], [/mark/, file(d, 'm.json', { type: 'picture', img: 'a.png', mark: [5, 46, 152, 8] })]]) await d.no(re, ['issue', 'Price is cut off', '--attach', f])
+  assert.ok(!d.saved().issues)
+})
+test('a comment on an attachment of an issue says where it is', () => {
+  const s = { parts: [], issues: [{ id: 'slow', title: 'Slow photo', attachments: [{ type: 'pair', page: 'on the bill' }] }] }
+  assert.equal(where({ issue: 'slow', draw: 0, picture: 'Now' }, s), 'The issue “Slow photo”: Now, on the bill')
+})
+
+// ---- On the page
+let browser
+before(async () => { browser = await openBrowser() }); after(() => browser?.close())
+const shot = c => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="${c}"/></svg>`)}`
+const more = [{ type: 'picture', what: 'Waits here', size: [360, 640], img: shot('#cde'), mark: [10, 40, 50, 10] }, { type: 'pair', what: 'Price is cut off', page: 'on the bill', size: [360, 640], share: .1, circles: { before: [], now: [[5, 5, 20, 5]] }, before: shot('#cde'), now: shot('#dec') }, table({ name: 'Upload', cells: ['yes', 'no'] })]
+const open = async (t, width) => {
+  const dir = temp(t, 'ls-page-'), f = path.join(dir, 'index.html'), [one, ...rest] = task.issues; fs.writeFileSync(f, page({ summaries: [{ ...task, issues: [{ ...one, attachments: more }, ...rest] }] }))
+  const c = await browser.createBrowserContext(), p = await c.newPage(), touch = width < 500; t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); await p.goto(pathToFileURL(f).href); return p
+}
+for (const w of [1280, 765, 390]) test('the attachments of an issue lie under it, in no card of their own, and all of it fits, at ' + w, async t => {
+  const p = await open(t, w), r = await p.evaluate(() => {
+    const row = document.querySelector('.issue'), of = e => e.getBoundingClientRect(), list = [...row.querySelectorAll(':scope>.draw')], card = getComputedStyle(row.closest('.card')).backgroundColor, m = list[0].querySelector('.circle')
+    return { kinds: list.length, inside: list.every(d => of(d).left >= of(row).left && of(d).right <= of(row).right && of(d).bottom <= of(row).bottom), below: list.every((d, i) => of(d).top >= of(i ? list[i - 1] : row.querySelector('b')).bottom), framed: list.filter(d => ![card, 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(d).backgroundColor)).length, over: document.documentElement.scrollWidth - innerWidth, mark: +getComputedStyle(m).opacity, tall: of(list[0].querySelector('.shot')).width <= 245 }
+  })
+  assert.deepEqual(r, { kinds: 3, inside: true, below: true, framed: 0, over: 0, mark: 1, tall: true }); assert.deepEqual(p.errors, [])
+})
+test('what is attached to an issue can be opened and commented on, and the comment is found again there', async t => {
+  const home = path.join(temp(t, 'ls-page-'), 'bikes'), saved = path.join(home, 'comments.json'), [one, ...rest] = task.issues, wait = ms => new Promise(r => setTimeout(r, ms)); fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [{ ...task, issues: [{ ...one, attachments: more }, ...rest] }] }))
+  const h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.setViewport({ width: 1280, height: 900 }); await p.goto(`http://127.0.0.1:${h.address().port}/`)
+  await p.waitForSelector('.talk [data-mark]:not([disabled])'); const press = async s => { await p.$eval(s, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); await p.click(s) }
+  await press('.issue .shot'); assert.ok(await p.$eval('#full', e => e.open)); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#full').open); await p.click('.talk [data-mark]'); const on = []
+  for (const s of ['.issue .shot img', '.issue td.no', '.issue .picture figcaption', '.issue>div>b']) { await press(s); await p.waitForSelector('.write:not([hidden])'); await p.keyboard.type('x'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('.write').hidden); on.push(Object.values(JSON.parse(fs.readFileSync(saved, 'utf8'))).at(-1).on) }
+  const [{ box, ...picture }, ...others] = on; assert.equal(box.length, 4); assert.deepEqual(picture, { issue: 'old-locks', draw: 0, picture: 'Waits here' }); assert.deepEqual(others, [{ issue: 'old-locks', draw: 2, detail: 'Upload, Phone' }, { issue: 'old-locks', draw: 0 }, { issue: 'old-locks' }])
+  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.keyboard.press('Escape'); await p.evaluate(() => scrollTo(0, 0)); await wait(300); const was = await places(); assert.equal(was.length, 3)
+  // The one on the issue itself stands in its box.
+  assert.equal(await p.$eval('.issue .own textarea', e => e.value), 'x')
+  await p.reload(); await p.waitForSelector('.talk [data-mark]:not([disabled])'); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
+})

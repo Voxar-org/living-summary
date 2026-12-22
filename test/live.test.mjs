@@ -10,7 +10,7 @@ import { openBrowser } from './open.mjs'
 import { desk, temp } from './desk.mjs'
 import { serve } from '../src/serve.mjs'
 import { page } from '../src/page.mjs'
-import { drawings } from '../src/drawings/index.mjs'
+import { attachments } from '../src/attachments/index.mjs'
 
 // A made-up app with one start page, whose addresses begin with "/". It draws late, and asks for the focus and scrolls as it starts.
 const script = (name, hue) => `const pages = { '/': 'Rides', '/bill': 'Bill' }
@@ -23,10 +23,10 @@ const app = (dir, name = 'now', hue = 200) => {
   put('index.html', '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rides</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/app.css"></head><body><script type="module" src="/assets/app.js"></script></body></html>')
   put('assets/app.js', script(name, hue)); put('assets/app.css', 'body{margin:0;font:18px sans-serif}main{padding:20px}li{padding:10px}'); put('about.html', '<h1>About</h1>'); return dir
 }
-const part = (draw, more) => ({ id: 'bill', kind: 'changed', title: 'Photo added to the bill', draw: [{ type: 'live', what: 'Photo row added', page: 'on the bill', shows: 'app', ...draw }], ...more })
+const part = (draw, more) => ({ id: 'bill', kind: 'changed', title: 'Photo added to the bill', attachments: [{ type: 'live', what: 'Photo row added', page: 'on the bill', shows: 'app', ...draw }], ...more })
 const listen = async (t, answer) => { const s = http.createServer(answer); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); s.closeAllConnections() }); return s.address().port }
 const ask = (port, host, at, o = {}) => new Promise((r, no) => { const q = http.request({ host: '127.0.0.1', port, path: at, method: o.method, headers: { host, ...o.headers } }, a => { let body = ''; a.setEncoding('utf8'); a.on('data', d => { body += d }); a.on('end', () => r({ code: a.statusCode, type: a.headers['content-type'], headers: a.headers, body })) }); q.on('error', no); q.end(o.body) })
-const drawn = d => d.saved().parts[0].draw[0], copies = d => { const l = path.join(d.dir(), 'live'); return fs.existsSync(l) ? fs.readdirSync(l) : [] }
+const drawn = d => d.saved().parts[0].attachments[0], copies = d => { const l = path.join(d.dir(), 'live'); return fs.existsSync(l) ? fs.readdirSync(l) : [] }
 
 // ---- The command
 test('a folder is copied once for the same content, photographed, and forgotten when nothing shows it', async t => {
@@ -63,10 +63,10 @@ test('the chat gets the picture, and the files for an artifact are the page and 
   const d = desk(t); app(path.join(d.cwd, 'dist')); await d.ok(['start', 'Rides', '--turn', 'Photo']); await d.ok(['add'], part({ now: { folder: 'dist' } }))
   const file = (await d.ok(['picture'])).trim(), blue = +execFileSync('magick', [file, '-fuzz', '4%', '-fill', 'red', '-opaque', 'hsl(200,60%,80%)', '-format', '%[fx:mean.r-mean.b]', 'info:']); assert.ok(blue > .05, 'the app is in the picture: ' + blue)
   // Nobody can press anything on a picture, so it shows both, and says where the app can be used.
-  const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); const f = path.join(d.cwd, 'p.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], draw: [{ ...drawings.live.example, size: [1280, 800] }] }] }], picture: true })); await p.goto(pathToFileURL(f).href)
+  const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); const f = path.join(d.cwd, 'p.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...attachments.live.example, size: [1280, 800] }] }] }], picture: true })); await p.goto(pathToFileURL(f).href)
   await soon(() => p.$$eval('.live-is', x => x.map(e => e.textContent).join()), 'Can be used on the page,Can be used on the page'); assert.deepEqual(await p.$$eval('.live-side,.live-switch,.live-acts', x => x.filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.dataset.side)), ['before', 'now']); assert.deepEqual(p.errors, [])
   const out = await d.ok(['page']); assert.doesNotMatch(out, /live/); const html = fs.readFileSync(path.join(d.dir(), 'index.html'), 'utf8'); assert.doesNotMatch(html.replace(/<script>[\s\S]*?<\/script>/g, ''), /<iframe/); assert.match(html, new RegExp(drawn(d).now.img))
-  const all = await d.ok(['drawings', 'live']); assert.ok(all.length < 1800, all.length); assert.match(all, /whole app[\s\S]*page[\s\S]*component[\s\S]*design system/i); assert.match(all, /"folder"/); assert.match(all, /"address"/); assert.doesNotMatch(all, /data:image|"img"/)
+  const all = await d.ok(['attachments', 'live']); assert.ok(all.length < 1800, all.length); assert.match(all, /whole app[\s\S]*page[\s\S]*component[\s\S]*design system/i); assert.match(all, /"folder"/); assert.match(all, /"address"/); assert.doesNotMatch(all, /data:image|"img"/)
 })
 
 // ---- The server, and the page in a browser. One summary for all of them.
@@ -76,7 +76,7 @@ before(async () => {
   // The server runs in this process, and what the reader has seen is saved in its home.
   d = desk(t0); process.env.LIVING_SUMMARY_HOME = d.home; app(path.join(d.cwd, 'dist')); app(path.join(d.cwd, 'old'), 'before', 20); await d.ok(['start', 'Rides', '--turn', 'Photo'])
   gone = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<!DOCTYPE html><title>Dev</title><h1>Dev server</h1><input id="i"><p style="margin-top:1500px" id="far">Far</p><script>setTimeout(() => { i.focus(); far.scrollIntoView() }, 20); setTimeout(() => { i.blur(); i.focus() }, 900)</script><script>document.write(parent === window ? "own tab" : "in a frame")</script>') }); await new Promise(r => gone.listen(0, '127.0.0.1', r)); t0.after(() => { gone.close(); gone.closeAllConnections() }); addressed = `http://localhost:${gone.address().port}/`
-  const tall = { kind: 'now', title: 'More of it', text: 'x', draw: [{ type: 'table', cols: ['A'], rows: Array.from({ length: 30 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] }
+  const tall = { kind: 'now', title: 'More of it', text: 'x', attachments: [{ type: 'table', cols: ['A'], rows: Array.from({ length: 30 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] }
   await d.ok(['add'], [part({ before: { folder: 'old' }, now: { folder: 'dist' } }), { ...tall, id: 'more' }, part({ now: { folder: 'dist', path: '/bill' }, what: 'Only now' }, { id: 'single', title: 'The bill' }), { ...tall, id: 'even-more' }, part({ now: { address: addressed }, what: 'From an address', shows: 'component' }, { id: 'dev', title: 'A component' }), { ...tall, id: 'most' }])
   server = serve(d.home); await new Promise(r => server.listen(0, '127.0.0.1', r)); port = server.address().port; t0.after(() => { server.close(); server.closeAllConnections() })
   browser = await openBrowser(); t0.after(() => browser.close())
@@ -200,7 +200,7 @@ test('a sign-in in the app’s own tab is seen in the frame only when the summar
 
 // ---- As an artifact. Only tried with a made-up host.
 const asArtifact = async (t, fake, artifact = 'https://claude.ai/artifact/x') => {
-  const { live: l } = drawings, dir = temp(t, 'ls-art-'), f = path.join(dir, 'index.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], draw: [{ ...l.example, artifact }] }] }] }))
+  const { live: l } = attachments, dir = temp(t, 'ls-art-'), f = path.join(dir, 'index.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...l.example, artifact }] }] }] }))
   const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.evaluateOnNewDocument(fake); await p.goto(pathToFileURL(f).href); return p
 }
 const db = 'const db = { collection: () => ({ onSnapshot() {}, doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) }) };'
