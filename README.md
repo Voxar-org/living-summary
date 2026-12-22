@@ -20,7 +20,7 @@ The plugin brings three things: the skill, which tells the agent when and how; t
 
 ## Where things are kept
 
-In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing.
+In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
 
 ## Rules the page follows
 

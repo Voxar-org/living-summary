@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { all, dirOf, here, home, keep, newTo, place, seenTo, slug } from './store.mjs'
+import { all, dirOf, here, home, keep, kept, moveAway, newTo, place, seenTo, slug } from './store.mjs'
 import { putIn, timeOf } from './turns.mjs'
 import { choices, read, save, sorted } from './issues.mjs'
 import * as comments from './comments.mjs'
@@ -53,7 +53,7 @@ export const commandsOf = {
   start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>]', run: ([title], o) => {
     const was = here(at)[0]; if (was && !o.another) stop(`This branch already has "${was.title}" (${was.id}). Go on with: turn "<name>", or start one more with --another`)
     if (!title || !o.turn) stop('start needs a title and --turn "<name>"')
-    const others = all(), s = { id: slug(title, others.map(x => x.id)), title, repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
+    const others = all(), s = { id: slug(title, [...kept, ...others.map(x => x.id)]), title, repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
     putIn(s.turns, { ...named(s, o.turn), at: when(o) }); commit(s); const later = others.filter(x => x.repo === at.repo).flatMap(x => waiting(x).later)
     say(`Started ${s.id}, turn "${now(s).name}".`, later.length && ['Left for later in this project. Ask the reader if it is time:', ...names(later)].join('\n'))
   } },
@@ -70,7 +70,13 @@ export const commandsOf = {
     const s = current(), t = turnOf(s, o.turn), list = [input(file)].flat().map(p => put(s, p, t.id)); commit(s); const near = [...new Set(list.flatMap(l => l.after()))]
     say(`Saved: ${list.map(l => l.part.id).join(', ')}`, o.turn !== undefined && !newTo(s).includes(t.id) && `The reader has seen "${t.name}", so this is not marked as new. Tell them.`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
-  remove: { use: '<part>   or an issue that was written by mistake in this turn', run: ([id]) => {
+  remove: { use: '<part>   or an issue that was written by mistake in this turn, or --summary <id> for a whole one', run: ([id], o) => {
+    if (o.summary !== undefined) {
+      if (id) stop('remove takes a part or a summary, not both'); const s = all().find(x => x.id === o.summary) || stop(`There is no summary "${o.summary}". See: find`), dir = dirOf(s), left = waiting(s).decide
+      // What the reader did there is theirs. What they took back is not.
+      if (Object.values(read(dir)).some(c => c.choice)) stop(`The reader has chosen in "${s.title}". It stays`); if (Object.values(comments.read(dir)).some(c => c.text !== null)) stop(`The reader has written comments in "${s.title}". It stays`)
+      const n = (l, w) => `${l.length} ${w}${l.length === 1 ? '' : 's'}`; return say(`Removed "${s.title}": ${n(s.turns, 'turn')}, ${n(s.parts, 'part')} and ${n(s.issues || [], 'issue')}. Tell the reader. It is kept in ${moveAway(s)}, and is back when that folder is moved to ${dir}`, left.length && ['Nobody has decided these, and nothing asks for them any more:', ...names(left)].join('\n'))
+    }
     const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
     // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
@@ -123,7 +129,7 @@ export const commandsOf = {
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
 const pane = 'Open it yourself in the browser pane beside the chat, and show the pane. Do not write the address in the chat.'
-const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], issue: ['text', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
+const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

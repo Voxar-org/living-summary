@@ -79,7 +79,7 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 ## Finding things
 
-`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
+`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
 
 `living-summary photograph <folder> <address>...` photographs web pages that need no sign-in. For the rest, use the project's own way.
 
