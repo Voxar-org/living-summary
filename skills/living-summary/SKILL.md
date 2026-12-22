@@ -11,12 +11,12 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 
 ## In a turn that changes something
 
-1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer says what the reader chose to have fixed first. Do that before anything else.
+1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer gives what the reader wrote on the page, then what they chose to have fixed first. Do that before anything else.
 2. **Before you change a screen,** photograph it as it is. Afterwards it is too late. Keep before and now in two folders outside the repository, and use the same address for both, so that the file names match.
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
 4. **Say what is left.** `living-summary issue "<title>" --text "<more>"` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. `living-summary fixed <issue>` when one is fixed. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
 5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
-6. **Show it.** `living-summary picture` gives a picture of what is new: send it in the chat. Show the page beside the chat where that is possible: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already.
+6. **Show it.** `living-summary picture` gives a picture of what is new: send it in the chat. Show the page beside the chat where that is possible: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Then listen for comments (below).
 
 The page never replaces your answer in the chat.
 
@@ -50,6 +50,15 @@ The page never replaces your answer in the chat.
 - **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.
 - **One size for all:** a small task has fewer parts, not another kind of page.
 
+## The reader comments
+
+The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it.
+
+- **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
+- **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
+- **Never write a comment for the reader.**
+- **Listen when the page is shown:** run `living-summary listen` in the background. It ends when the reader presses "Send to the agent", and prints what they wrote. That begins a new turn. Listen again after it.
+
 ## The reader decides
 
 Each issue has three buttons on the page. There is no choice until the reader makes one, and you never choose for them. If they say it in the chat: `living-summary choose <issue> next|later|no|none --said "<their words>"`.
@@ -77,9 +86,9 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 For sharing, or for comments. `living-summary page` writes the page and its pictures as files. Then:
 
-- Declare the database, so that only the owner and editors choose: `{ "db": { "rules": [{ "path": "choices", "read": "view", "write": "admin" }, { "path": "seen", "read": "view", "write": "admin" }] } }`.
+- Declare the database, so that only the owner and editors choose and comment: `{ "db": { "rules": [{ "path": "choices", "read": "view", "write": "admin" }, { "path": "comments", "read": "view", "write": "admin" }, { "path": "seen", "read": "view", "write": "admin" }] } }`.
 - Keep its address: `living-summary describe` with `{ "artifact": "<address>" }`.
-- In every turn, read **all** its comments. Get the collection `choices` as a file, and take it in with `living-summary take <file>`.
+- In every turn, read **all** comments on the artifact itself. Get the collections `choices` and `comments` as files, and take each in with `living-summary take <file>`.
 - It is private until the reader shares it. Never share it yourself.
 
 ## When something is missing

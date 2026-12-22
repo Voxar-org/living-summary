@@ -1,28 +1,26 @@
 // The issues found and left, and what the reader chose for each. The page, the server and the check before a pull request use it.
 import path from 'node:path'
-import { readJson, writeJson } from './store.mjs'
+import { readJson, saveLatest, timed } from './store.mjs'
 import { esc, by, mark, shape } from './html.mjs'
 export const choices = {
   next: { name: 'Fix next turn', says: 'A pull request waits until it is fixed' },
   later: { name: 'Fix later', says: 'After the pull request, or in another session. You get a reminder' },
   no: { name: 'Don’t fix', says: 'Leave it as it is' },
 }
-const word = '[a-z0-9]+(?:-[a-z0-9]+)*', id = new RegExp(`^${word}$`), key = new RegExp(`^${word}\\.${word}$`)
+const word = '[a-z0-9]+(?:-[a-z0-9]+)*', id = new RegExp(`^${word}$`)
+// What a choice, and a comment, is saved under: the summary's id and its own.
+export const key = new RegExp(`^${word}\\.${word}$`)
 const keyOf = (s, i) => `${s.id}.${i.id}`
 // What a choice looks like where it is saved: { choice, at }. No choice is null, so that taking one back also has a time.
-export const valid = (k, c) => key.test(k) && (c?.choice === null || (typeof c?.choice === 'string' && Object.hasOwn(choices, c.choice))) && typeof c.at === 'string' && !isNaN(Date.parse(c.at)) && new Date(c.at).toISOString() === c.at
+export const valid = (k, c) => key.test(k) && (c?.choice === null || (typeof c?.choice === 'string' && Object.hasOwn(choices, c.choice))) && timed(c.at)
 
 const file = dir => path.join(dir, 'choices.json')
 export const read = dir => readJson(file(dir), {})
 // Saves a list of [key, choice]. The latest choice counts. said: the words of a reader who chose in the chat.
-export function save(dir, list) {
-  const all = read(dir)
-  for (const [k, { choice, at, said }] of list) {
-    if (!valid(k, { choice, at })) throw new Error(`"${k}" is not a choice for an issue: ${JSON.stringify({ choice, at })}`)
-    if (!all[k] || all[k].at < at) all[k] = { choice, at, ...(said && { said }) }
-  }
-  writeJson(file(dir), all); return all
-}
+export const save = (dir, list) => saveLatest(file(dir), list.map(([k, { choice, at, said }]) => {
+  if (!valid(k, { choice, at })) throw new Error(`"${k}" is not a choice for an issue: ${JSON.stringify({ choice, at })}`)
+  return [k, { choice, at, ...(said && { said }) }]
+}))
 // What a pull request waits for in one summary (decide, next), and what to remind the reader of after it (later).
 export function sorted(s, chosen) {
   const by = c => (s.issues || []).filter(i => !i.fixed && (chosen[keyOf(s, i)]?.choice ?? null) === c)
@@ -37,8 +35,8 @@ const turnsOf = i => [...new Set([...i.turns, ...(i.fixed ? [i.fixed] : [])])]
 function row(i, s, chosen) {
   const { choice, at = '' } = chosen[keyOf(s, i)] || {}
   const what = `<div><b>${esc(i.title)}</b>${i.text ? `<p>${esc(i.text)}</p>` : ''}</div>`, t = by({ turns: turnsOf(i) })
-  if (i.fixed) return `<li class="issue"${t}><span class="is" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">Fixed</span></li>`
-  return `<li class="issue"${t} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"><span class="is">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${Object.entries(choices).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div></li>`
+  if (i.fixed) return `<li class="issue" data-about="${i.id}"${t}><span class="is" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">Fixed</span></li>`
+  return `<li class="issue" data-about="${i.id}"${t} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"><span class="is">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${Object.entries(choices).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div></li>`
 }
 // The list of one summary, and what always says how much of it is left.
 export function issues(s, chosen = {}) {

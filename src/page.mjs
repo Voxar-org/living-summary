@@ -6,6 +6,7 @@ const changes = (s, t) => s.parts.filter(p => p.turns.includes(t)).reduce((n, p)
 const counted = n => `${n} ${n === 1 ? 'change' : 'changes'}`
 import { drawings, draw, css } from './drawings/index.mjs'
 import { issues, css as issuesCss } from './issues.mjs'
+import { kit, talk } from './comments.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
 // Of the same strength, and none near the green of what is new or the red of what is wrong.
@@ -18,16 +19,16 @@ function part(p, s) {
   const say = `"${p.title}" in "${s.title}"`
   if (!kinds[p.kind]) throw new Error(`${say} has the kind "${p.kind}". There are: ${Object.keys(kinds).join(', ')}`)
   for (const t of p.turns) if (!s.turns.some(x => x.id === t)) throw new Error(`${say}: there is no turn "${t}"`)
-  return `<section class="part" data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${(p.draw || []).map(draw).join('\n')}</section>`
+  return `<section class="part"${p.id ? ` data-part="${esc(p.id)}"` : ''} data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${(p.draw || []).map(draw).join('\n')}</section>`
 }
 // What changed comes first, and where it was tested after it.
 const inOrder = parts => [...parts.filter(p => p.kind !== 'tested'), ...parts.filter(p => p.kind === 'tested')]
-function summary(s, choices) {
+function summary(s, choices, comments) {
   const seen = s.turns.findIndex(t => t.id === s.seen) + 1
   const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
   const turns = s.turns.map(button), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
   return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
-<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns.slice(seen))}${group('old', 'Earlier', turns.slice(0, seen))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}</main></div></article>`
+<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns.slice(seen))}${group('old', 'Earlier', turns.slice(0, seen))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
 }
 const gallery = () => `<article class="view" id="drawings"><header class="task"><details><summary><h1>Which drawing to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/drawings. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
 <div class="body"><main>${Object.values(drawings).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
@@ -37,15 +38,17 @@ function still(s, choices) {
   const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = (s.issues || []).filter(i => isNew(i) || (!i.fixed && !choices[`${s.id}.${i.id}`]?.choice))
   return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${inOrder(s.parts.filter(isNew)).map(p => part(p, s)).join('\n')}${issues({ ...s, issues: left }, choices)}</main></div></article>`
 }
-// summaries: one for each task. choices: what the reader chose for the issues. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.
-export function page({ summaries, drawings: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, picture = false }) {
-  const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices)]), ...(all ? [['drawings', 'All drawings', gallery()]] : [])]
+// summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.
+export function page({ summaries, drawings: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false }) {
+  const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices, comments)]), ...(all ? [['drawings', 'All drawings', gallery()]] : [])]
   return `<!DOCTYPE html><html lang="en"${picture ? ' class="still"' : ''}><head><meta charset="utf-8"><title>${esc(title)}</title>${about ? `<meta name="claude:search" content="${esc(about)}">` : ''}
 <script>/* Before anything is drawn, so that nothing glides as the page opens. A page may not be allowed to keep anything. */try{document.documentElement.dataset.compare=localStorage.getItem('compare')||'side'}catch{}</script>
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap"><style>${file('page.css')}${css}${issuesCss}</style></head><body>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap"><style>${file('page.css')}${css}${issuesCss}${file('comments.css')}</style></head><body>
 ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<button type="button" data-go="${esc(id)}">${esc(name)}</button>`).join('')}${replay ? '<button type="button" data-replay>Replay the turns</button>' : ''}</div>` : ''}
 ${views.map(v => v[2]).join('\n')}
 <svg id="lines" aria-hidden="true"></svg>
 <dialog id="full" aria-label="Picture"><div class="pan"><img alt="" draggable="false"></div><button type="button" data-close>Close</button><div class="tools"><button type="button" data-step="-1" aria-label="Previous">‹</button><b></b><button type="button" data-step="1" aria-label="Next">›</button><div class="seg"></div></div></dialog>
-<script>'use strict';/* A name used twice is an error. */{${file('client.js')}}</script></body></html>`
+${kit}
+<script>'use strict';/* A name used twice is an error. */{${file('client.js')}
+${file('comments.js')}}</script></body></html>`
 }

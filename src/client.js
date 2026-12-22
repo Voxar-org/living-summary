@@ -90,6 +90,8 @@ function group(v, fresh) {
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
 const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
 let keep, tell
+// The time of a choice or a comment that comes after another one.
+const later = was => new Date(Math.max(Date.now(), (Date.parse(was) || 0) + 1)).toISOString()
 function put(r, { choice, at }) {
   r.dataset.choice = choice || ''; r.dataset.at = at
   for (const b of $$('[data-choose]', r)) b.setAttribute('aria-pressed', b.dataset.choose === choice)
@@ -121,19 +123,19 @@ async function send(r) {
 }
 for (const r of issues) {
   r.saved = said(r)
-  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: new Date(Math.max(Date.now(), (Date.parse(r.dataset.at) || 0) + 1)).toISOString() }); send(r) }
+  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); send(r) }
 }
 const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) s.textContent = yes ? '' : 'Your choices cannot be saved here.' }
-const good = a => { if (!a.ok) throw new Error('choices.json: ' + a.status); return a }
+const good = a => { if (!a.ok) throw new Error(`${a.url}: ${a.status}`); return a }
+// Where things are saved: in files by the local server, or in an artifact's database.
+const inArtifact = !!window.claude?.use, load = async file => good(await fetch(file)).json(), store = async (file, what) => good(await fetch(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
+let opened; const database = () => opened ||= claude.use('db').then(db => { if (!db) throw new Error('This artifact has no database'); return db })
 async function local() {
-  const all = await good(await fetch('choices.json')).json()
-  for (const [id, c] of Object.entries(all)) hear(id, c)
-  const put = async (file, what) => good(await fetch(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
-  keep = (id, c) => put('choices.json', { id, ...c }); tell = (id, turn) => put('seen.json', { id, turn }); can(true)
+  for (const [id, c] of Object.entries(await load('choices.json'))) hear(id, c)
+  keep = (id, c) => store('choices.json', { id, ...c }); tell = (id, turn) => store('seen.json', { id, turn }); can(true)
 }
 async function shared() {
-  const db = await claude.use('db'); if (!db) throw new Error('This artifact has no database')
-  const all = db.collection('choices'), seen = db.collection('seen'); keep = (id, c) => all.doc(id).set(c)
+  const db = await database(), all = db.collection('choices'), seen = db.collection('seen'); keep = (id, c) => all.doc(id).set(c)
   all.onSnapshot(s => { for (const d of s.docs) hear(d.id, d.data()); if (!s.metadata.fromCache) can(true) }, e => { console.error(e); can(false) })
   if ($('[data-replay]')) return
   // The page was made before the reader looked, so what is new to them is known only here.
@@ -145,7 +147,7 @@ async function shared() {
   tell = async (id, turn) => { const v = document.getElementById(id); if (v.before !== turn) await seen.doc(id).set({ turn, before: v.before ?? null, at: new Date().toISOString() }) }
 }
 $$('.view').forEach(tally)
-if (issues.length || !$('[data-replay]')) (window.claude?.use ? shared() : local()).catch(e => { console.warn(e); can(false) })
+if (issues.length || !$('[data-replay]')) (inArtifact ? shared() : local()).catch(e => { console.warn(e); can(false) })
 // Seen is what has been on the screen for a few seconds, for someone who moved, scrolled or pressed something: an agent that only looks at the page has not seen it for the reader.
 if (!$('[data-replay]')) {
   let someone = false; const looked = new Map(), done = new Set()
@@ -338,6 +340,8 @@ pan.addEventListener('wheel', e => {
 }, { passive: false })
 let pinch = 1 // Safari tells of a trackpad's pinch with events of its own.
 pan.addEventListener('gesturestart', e => { e.preventDefault(); pinch = 1 }); pan.addEventListener('gesturechange', e => { e.preventDefault(); if (!at.size) { zoom(e.scale / pinch, e.clientX, e.clientY); pinch = e.scale } })
+// While the reader marks a place for a comment, one finger or the mouse draws a box and does not move the picture.
+const marking = () => root.classList.contains('marking')
 const at = new Map(); let moved = 0, start
 pan.onpointerdown = e => { if (e.button) return; if (!at.size) { moved = 0; start = [e.clientX, e.clientY] } at.set(e.pointerId, [e.clientX, e.clientY]) }
 pan.onpointermove = e => {
@@ -345,12 +349,12 @@ pan.onpointermove = e => {
   const other = [...at].find(([id]) => id !== e.pointerId)?.[1], now = [e.clientX, e.clientY]
   moved = Math.max(moved, Math.hypot(now[0] - start[0], now[1] - start[1]), other ? 99 : 0)
   if (moved > 5 && !pan.hasPointerCapture(e.pointerId)) pan.setPointerCapture(e.pointerId)
-  if (other) { const d = p => Math.hypot(p[0] - other[0], p[1] - other[1]); zoom(d(now) / (d(was) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2); x += (now[0] - was[0]) / 2; y += (now[1] - was[1]) / 2 } else { x += now[0] - was[0]; y += now[1] - was[1] }
+  if (other) { const d = p => Math.hypot(p[0] - other[0], p[1] - other[1]); zoom(d(now) / (d(was) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2); x += (now[0] - was[0]) / 2; y += (now[1] - was[1]) / 2 } else if (!marking()) { x += now[0] - was[0]; y += now[1] - was[1] }
   at.set(e.pointerId, now); place()
 }
 pan.onpointerup = pan.onpointercancel = e => {
   if (!at.delete(e.pointerId) || at.size) return
-  const dx = e.clientX - start[0]; if (e.type === 'pointerup' && e.pointerType === 'touch' && z === 1 && moved < 99 * 5 && Math.abs(dx) > 60 && moved !== 99) show(i + (dx < 0 ? 1 : -1))
+  const dx = e.clientX - start[0]; if (e.type === 'pointerup' && e.pointerType === 'touch' && !marking() && z === 1 && moved < 99 * 5 && Math.abs(dx) > 60 && moved !== 99) show(i + (dx < 0 ? 1 : -1))
 }
 pan.onclick = e => { if (moved > 5 || e.detail > 1) return; if (e.target === pan) shut(); else z > 1 ? smooth(1 / z) : smooth(2.5, e.clientX, e.clientY) }
 
