@@ -57,9 +57,16 @@ export const commandsOf = {
     const s = current(), list = [input(file)].flat().map(p => put(s, p)); commit(s); const near = [...new Set(list.flatMap(l => l.after()))]
     say(`Saved: ${list.map(l => l.part.id).join(', ')}`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
-  remove: { use: '<part>', run: ([id]) => { const s = current(), i = s.parts.findIndex(p => p.id === id); if (i < 0) stop(`There is no part "${id}"`); s.parts.splice(i, 1); commit(s); say(`Removed ${id}`) } },
+  remove: { use: '<part>   or an issue that was written by mistake in this turn', run: ([id]) => {
+    const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
+    // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
+    if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
+    l.splice(i, 1); commit(s); say(`Removed ${id}`) } },
   describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
-  issue: { use: '"<title>" [--text "<more>"]   something found and left', run: ([title], o) => { const s = current(); if (!title) stop('An issue needs a title'); const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(o.text && { text: o.text }), turns: [now(s).id] }; s.issues = [...(s.issues || []), i]; s.told = now(s).id; commit(s); say(`Saved: ${i.id}`) } },
+  issue: { use: '"<title>" [--text "<more>"] [--change <issue>]   something found and left, or new words for one', run: ([title], o) => {
+    const s = current(); if (!title) stop('An issue needs a title'); if (o.change) { Object.assign(issue(s, o.change), { title }, o.text && { text: o.text }); commit(s); return say(`Changed: ${o.change}`) }
+    const twin = (s.issues || []).find(x => !x.fixed && x.title.toLowerCase() === title.toLowerCase()); if (twin) stop(`There is already such an issue: ${twin.id}. To change it: issue "<title>" --change ${twin.id}`)
+    const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(o.text && { text: o.text }), turns: [now(s).id] }; s.issues = [...(s.issues || []), i]; s.told = now(s).id; commit(s); say(`Saved: ${i.id}`) } },
   'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: () => { const s = current(), n = (s.issues || []).filter(i => i.turns.includes(now(s).id) && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved') } },
   fixed: { use: '<issue>', run: ([id]) => { const s = current(); issue(s, id).fixed = now(s).id; s.told = now(s).id; commit(s); say(`Fixed: ${id}`) } },
   choose: { use: `<issue> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(); issue(s, id); if (c !== 'none' && !choices[c]) stop(`A choice is one of: ${Object.keys(choices).join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
@@ -97,11 +104,13 @@ export const commandsOf = {
   page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
-    if (port && await running(port)) return say(url(port), 'It is already running.')
-    const server = serve(home()); await new Promise((r, no) => { server.once('error', e => no(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Choose another with --port` : e.message))); server.listen(port, '127.0.0.1', r) }); say(url(server.address().port))
+    if (port && await running(port)) return say(url(port), 'It is already running.', pane)
+    const server = serve(home()); await new Promise((r, no) => { server.once('error', e => no(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Choose another with --port` : e.message))); server.listen(port, '127.0.0.1', r) }); say(url(server.address().port), pane)
   } },
 }
-const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another'], issue: ['text'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
+// An address in the chat opens in the reader's own browser, away from the chat.
+const pane = 'Open it yourself in the browser pane beside the chat, and show the pane. Do not write the address in the chat.'
+const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another'], issue: ['text', 'change'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

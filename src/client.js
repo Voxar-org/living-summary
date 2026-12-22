@@ -358,5 +358,5 @@ pan.onpointerup = pan.onpointercancel = e => {
 }
 pan.onclick = e => { if (moved > 5 || e.detail > 1) return; if (e.target === pan) shut(); else z > 1 ? smooth(1 / z) : smooth(2.5, e.clientX, e.clientY) }
 
-go($('.view').id)
-compare(root.dataset.compare)
+// The picture for the chat has nothing to go to or to choose.
+if (!root.classList.contains('still')) { go($('.view').id); compare(root.dataset.compare) }

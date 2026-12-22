@@ -55,6 +55,10 @@ An agent reads the comments first in every turn. It can also listen in the backg
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
+## The picture for the chat
+
+It is looked at where it stands, so it is never taller than one screen: the first change is shown whole, as many of the next as there is room for, and each of the others is a line. The page itself has all of it.
+
 ## Issues, and the block before a pull request
 
 Everything the agent found and did not fix is an issue. The reader chooses for each with one click: fix next turn, fix later, or don't fix. There is no choice until they do, and pressing the same one again takes it back. The agent never chooses for them. A choice made in the chat is saved with the reader's words.

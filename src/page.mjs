@@ -1,11 +1,11 @@
 import fs from 'node:fs'
-import { esc } from './html.mjs'
+import { esc, shape } from './html.mjs'
 // How many things in a part a turn changed: details that name the turn, else the part's drawings, else the part.
 const named = (x, t) => { if (!x || typeof x !== 'object') return 0; const inner = Object.values(x).reduce((n, v) => n + named(v, t), 0); return inner || (Array.isArray(x.turns) && x.turns.includes(t) ? 1 : 0) }
 const changes = (s, t) => s.parts.filter(p => p.turns.includes(t)).reduce((n, p) => n + (named(p.draw, t) || p.draw?.length || 1), 0)
 const counted = n => `${n} ${n === 1 ? 'change' : 'changes'}`
 import { drawings, draw, css } from './drawings/index.mjs'
-import { issues, css as issuesCss } from './issues.mjs'
+import { issues, sorted, css as issuesCss } from './issues.mjs'
 import { kit, talk } from './comments.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
@@ -33,10 +33,10 @@ function summary(s, choices, comments) {
 const gallery = () => `<article class="view" id="drawings"><header class="task"><details><summary><h1>Which drawing to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/drawings. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
 <div class="body"><main>${Object.values(drawings).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
 
-// What is new to the reader, for a picture in the chat: no list of turns, and nothing to press.
+// What is new to the reader, for a picture in the chat: no list of turns, and nothing to press. still.js makes it fit.
 function still(s, choices) {
-  const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = (s.issues || []).filter(i => isNew(i) || (!i.fixed && !choices[`${s.id}.${i.id}`]?.choice))
-  return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${inOrder(s.parts.filter(isNew)).map(p => part(p, s)).join('\n')}${issues({ ...s, issues: left }, choices)}</main></div></article>`
+  const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
+  return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.length ? `<li>${shape('nil')}${left.length === 1 ? `To decide: ${esc(left[0].title)}` : `${left.length} issues to decide`}</li>` : ''}</ul></div></main></div></article>`
 }
 // summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.
 export function page({ summaries, drawings: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false }) {
@@ -48,7 +48,7 @@ ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<b
 ${views.map(v => v[2]).join('\n')}
 <svg id="lines" aria-hidden="true"></svg>
 <dialog id="full" aria-label="Picture"><div class="pan"><img alt="" draggable="false"></div><button type="button" data-close>Close</button><div class="tools"><button type="button" data-step="-1" aria-label="Previous">‹</button><b></b><button type="button" data-step="1" aria-label="Next">›</button><div class="seg"></div></div></dialog>
-${kit}
+${picture ? '' : kit}
 <script>'use strict';/* A name used twice is an error. */{${file('client.js')}
-${file('comments.js')}}</script></body></html>`
+${file(picture ? 'still.js' : 'comments.js')}}</script></body></html>`
 }
