@@ -20,12 +20,13 @@ The plugin brings three things: the skill, which tells the agent when and how; t
 
 ## Where things are kept
 
-In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing.
+In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
 
 ## Rules the page follows
 
 - Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried. A word is added only where it says more.
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
+- Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every drawing and picture is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, and Alt divides it at the pointer, with before to the left. In the difference picture both show the old one. When the key is let go, all is as it was.

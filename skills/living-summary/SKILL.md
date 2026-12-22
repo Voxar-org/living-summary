@@ -31,6 +31,7 @@ The page never replaces your answer in the chat.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
+- It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too. `living-summary turn "<name>" --at "2026-01-31 14:05"` puts in a turn that happened then, or gives one that is there its time.
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 `living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
@@ -94,7 +95,7 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 ## Finding things
 
-`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
+`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
 
 `living-summary photograph <folder> <address>...` photographs web pages that need no sign-in. For the rest, use the project's own way.
 

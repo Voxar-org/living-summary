@@ -7,6 +7,7 @@ const counted = n => `${n} ${n === 1 ? 'change' : 'changes'}`
 import { drawings, draw, css } from './drawings/index.mjs'
 import { issues, sorted, css as issuesCss } from './issues.mjs'
 import { kit, talk } from './comments.mjs'
+import { asAdded, since } from './turns.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
 // Of the same strength, and none near the green of what is new or the red of what is wrong.
@@ -24,18 +25,18 @@ function part(p, s) {
 // What changed comes first, and where it was tested after it.
 const inOrder = parts => [...parts.filter(p => p.kind !== 'tested'), ...parts.filter(p => p.kind === 'tested')]
 function summary(s, choices, comments) {
-  const seen = s.turns.findIndex(t => t.id === s.seen) + 1
-  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
-  const turns = s.turns.map(button), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
+  const fresh = since(s.turns, s.seen), added = asAdded(s.turns), when = t => t.at ? ` title="${esc(new Date(t.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}"` : ''
+  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" data-nth="${i}" data-added="${added.indexOf(t)}"${when(t)} aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
+  const turns = isNew => s.turns.map(button).filter((_, i) => fresh.includes(s.turns[i]) === isNew), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
   return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
-<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns.slice(seen))}${group('old', 'Earlier', turns.slice(0, seen))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
+<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns(true))}${group('old', 'Earlier', turns(false))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
 }
 const gallery = () => `<article class="view" id="drawings"><header class="task"><details><summary><h1>Which drawing to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/drawings. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
 <div class="body"><main>${Object.values(drawings).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
 
 // What is new to the reader, for a picture in the chat: no list of turns, and nothing to press. still.js makes it fit.
 function still(s, choices) {
-  const fresh = s.turns.slice(s.turns.findIndex(t => t.id === s.seen) + 1).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
+  const fresh = since(s.turns, s.seen).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
   return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.length ? `<li>${shape('nil')}${left.length === 1 ? `To decide: ${esc(left[0].title)}` : `${left.length} issues to decide`}</li>` : ''}</ul></div></main></div></article>`
 }
 // summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. drawings: also a page with every drawing. replay: a button that plays the turns, to try the page.

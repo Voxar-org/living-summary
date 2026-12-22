@@ -1,10 +1,11 @@
 // Where summaries are kept: a folder for each task, outside every repository, so that nothing of them is committed by mistake.
-// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them). <home>/data/ has what is known of each project's data.
+// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them). <home>/data/ has what is known of each project's data, <home>/past/ the pictures from sessions, and <home>/removed/ the summaries that were made by mistake.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { asAdded, since } from './turns.mjs'
 export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
 export const dirOf = s => path.join(home(), s.id)
 const git = (cwd, ...args) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }
@@ -20,15 +21,21 @@ export const timed = at => typeof at === 'string' && !isNaN(Date.parse(at)) && n
 export function saveLatest(file, list) { const all = readJson(file, {}); for (const [k, v] of list) if (!all[k] || all[k].at < v.at) all[k] = v; writeJson(file, all); return all }
 
 export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(f => readJson(f)).sort((a, b) => a.at < b.at ? 1 : -1)
+// The folders beside the summaries. No summary has one of these names.
+export const kept = ['data', 'past', 'removed']
+// Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
+export function moveAway(s) { const to = path.join(home(), 'removed'); fs.mkdirSync(to, { recursive: true }); const dir = path.join(to, slug(s.id, fs.readdirSync(to))); fs.renameSync(dirOf(s), dir); return dir }
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.
 export const here = ({ repo, branch }) => all().filter(s => s.repo === repo && s.branches.includes(branch))
 export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(dirOf(s), 'summary.json'), s); return s }
 
 export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }
 
-// seen: { turn, before } for each summary. What was new stays marked as new until something newer comes, also when the page is opened again.
+// seen: { turn, before } for each summary: the turn that had come to the page last when the reader looked, whenever it happened. What was new stays marked as new until something newer comes, also when the page is opened again.
 const seenFile = s => path.join(dirOf(s), 'seen.json')
-export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === s.turns.at(-1)?.id ? o.before : o.turn) || undefined }
+export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === asAdded(s.turns).at(-1)?.id ? o.before : o.turn) || undefined }
 export function see(s, turn) { const all = readJson(seenFile(s), {}); if (!s.turns.some(t => t.id === turn)) throw new Error(`There is no turn "${turn}"`); if (all[s.id]?.turn !== turn) writeJson(seenFile(s), { ...all, [s.id]: { turn, before: all[s.id]?.turn ?? null } }) }
+// The ids of the turns that are new to the reader.
+export const newTo = s => since(s.turns, seenTo(s)).map(t => t.id)
 
 export const dataFile = repo => path.join(home(), 'data', createHash('sha256').update(repo).digest('hex').slice(0, 16) + '.json')

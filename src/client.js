@@ -78,8 +78,8 @@ for (const p of $$('.part[data-t]')) {
   p.onpointerleave = () => $$('.lit').forEach(b => b.classList.remove('lit'))
 }
 
-// The turns of each summary, the first one first.
-const order = new Map($$('.view').map(v => [v.id, $$('[data-turn]', v).map(b => b.dataset.turn).reverse()]))
+// The turns of each summary, the first one first: in the order they happened, and in the order they came to the page.
+const sortedBy = k => new Map($$('.view').map(v => [v.id, $$('[data-turn]', v).sort((a, b) => a.dataset[k] - b.dataset[k]).map(b => b.dataset.turn)])), order = sortedBy('nth'), added = sortedBy('added')
 // Lists the turns that are new to the reader apart from the earlier ones.
 function group(v, fresh) {
   for (const t of order.get(v.id)) $(`[data-list="${fresh.includes(t) ? 'new' : 'old'}"]`, v).prepend($(`[data-turn="${t}"]`, v).parentElement)
@@ -140,7 +140,7 @@ async function shared() {
   if ($('[data-replay]')) return
   // The page was made before the reader looked, so what is new to them is known only here.
   for (const v of $$('.view[data-seen]')) {
-    const list = order.get(v.id), got = await seen.doc(v.id).get(), was = got.exists ? got.data() : null; if (was && !list.includes(was.turn)) continue
+    const list = added.get(v.id), got = await seen.doc(v.id).get(), was = got.exists ? got.data() : null; if (was && !list.includes(was.turn)) continue
     if (was) glide(() => group(v, list.slice(list.indexOf(was.turn === list.at(-1) ? was.before : was.turn) + 1)))
     v.before = was?.turn
   }
@@ -154,7 +154,7 @@ if (!$('[data-replay]')) {
   for (const e of ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown']) addEventListener(e, v => { if (v.isTrusted && (e !== 'pointermove' || v.movementX || v.movementY)) someone = true }, { passive: true })
   const clock = setInterval(() => {
     if (done.size === $$('.view[data-seen]').length) return clearInterval(clock)
-    const id = view.id, last = order.get(id).at(-1); if (!someone || !tell || !last || done.has(id) || document.visibilityState !== 'visible') return
+    const id = view.id, last = added.get(id).at(-1); if (!someone || !tell || !last || done.has(id) || document.visibilityState !== 'visible') return
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
