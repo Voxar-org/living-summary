@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { asAdded, since } from './turns.mjs'
 export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
 export const dirOf = s => path.join(home(), s.id)
 const git = (cwd, ...args) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }
@@ -26,9 +27,11 @@ export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(
 
 export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }
 
-// seen: { turn, before } for each summary. What was new stays marked as new until something newer comes, also when the page is opened again.
+// seen: { turn, before } for each summary: the turn that had come to the page last when the reader looked, whenever it happened. What was new stays marked as new until something newer comes, also when the page is opened again.
 const seenFile = s => path.join(dirOf(s), 'seen.json')
-export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === s.turns.at(-1)?.id ? o.before : o.turn) || undefined }
+export const seenTo = (s, all = readJson(seenFile(s), {})) => { const o = all[s.id]; return o && (o.turn === asAdded(s.turns).at(-1)?.id ? o.before : o.turn) || undefined }
 export function see(s, turn) { const all = readJson(seenFile(s), {}); if (!s.turns.some(t => t.id === turn)) throw new Error(`There is no turn "${turn}"`); if (all[s.id]?.turn !== turn) writeJson(seenFile(s), { ...all, [s.id]: { turn, before: all[s.id]?.turn ?? null } }) }
+// The ids of the turns that are new to the reader.
+export const newTo = s => since(s.turns, seenTo(s)).map(t => t.id)
 
 export const dataFile = repo => path.join(home(), 'data', createHash('sha256').update(repo).digest('hex').slice(0, 16) + '.json')

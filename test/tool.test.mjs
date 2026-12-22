@@ -13,7 +13,7 @@ const png = (file, ...args) => execFileSync('magick', ['-size', '360x640', 'xc:#
 
 test('a summary belongs to its repository and branch, also from another worktree', async t => {
   const d = desk(t); await d.no(/no summary.*start/i, ['show']); await begin(d)
-  const s = d.saved(); assert.equal(s.title, 'Rides end anywhere'); assert.equal(s.details.Asked, 'End a ride anywhere.'); assert.deepEqual(s.turns, [{ id: 'return', name: 'Return' }]); assert.deepEqual(s.branches, ['ride'])
+  const s = d.saved(); assert.equal(s.title, 'Rides end anywhere'); assert.equal(s.details.Asked, 'End a ride anywhere.'); assert.deepEqual(s.turns, [{ id: 'return', name: 'Return', at: s.turns[0].at, added: 0 }]); assert.deepEqual(s.branches, ['ride'])
   await d.no(/already.*Rides end anywhere/, ['start', 'Again', '--turn', 'X'])
   const other = path.join(temp(t, 'ls-tree-'), 'w'); git(d.cwd, 'worktree', 'add', '-q', '-b', 'pay', other)
   assert.notEqual((await d.run(['show'], null, other)).code, 0); await d.ok(['start', 'Paying', '--turn', 'Pay'], null, other)
