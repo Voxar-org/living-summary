@@ -46,7 +46,7 @@ export function serve(folder) {
         if (q.method === 'PUT') return put(q, r, dir, name)
         return end(r, 200, types['.json'], JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
       }
-      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, types['.html'], page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, types['.html'], front()) : no(r, 404, 'Not found') }
+      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, types['.html'], page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, types['.html'], front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
     const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, types[path.extname(file)] || 'application/octet-stream', d))
   })

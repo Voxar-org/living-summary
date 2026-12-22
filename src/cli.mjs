@@ -19,7 +19,7 @@ const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => con
 const at = place(cwd), PORT = 8198, bullets = l => l.map(x => '- ' + x)
 let on
 const current = () => { const s = on ? all().find(s => s.id === on) : here(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. Begin with: start "<title>" --turn "<name>"`) }
-const now = s => s.turns.at(-1), only = (s, picture) => page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(dirOf(s)), picture })
+const now = s => s.turns.at(-1), only = (s, picture) => page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(dirOf(s)), comments: comments.read(dirOf(s)), picture })
 // Draws it all before it is saved, so that a mistake in the data is never kept.
 const commit = s => { only(s); return keep(s) }
 const input = file => { const t = fs.readFileSync(file ? path.resolve(cwd, file) : 0, 'utf8'); try { return JSON.parse(t) } catch (e) { return stop(`That is not JSON: ${e.message}`) } }

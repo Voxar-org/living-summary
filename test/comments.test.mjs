@@ -5,7 +5,12 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
-import { bin, desk } from './desk.mjs'
+import { pathToFileURL } from 'node:url'
+import { page } from '../src/page.mjs'
+import { drawings } from '../src/drawings/index.mjs'
+import { bin, desk, temp } from './desk.mjs'
+import { task } from './fixture.mjs'
+import { openBrowser } from './open.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -32,7 +37,7 @@ test('an agent gets each open comment with its id, its words, where it is, and a
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
   const [w, h] = String(execFileSync('magick', ['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
-  const mark = String(execFileSync('magick', [png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#e07b00', '-fill', 'black', '-opaque', '#e07b00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
+  const mark = String(execFileSync('magick', [png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#d06f00', '-fill', 'black', '-opaque', '#d06f00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
   assert.match(await d.ok(['comments', 'p2x8']), /^p2x8/m); assert.doesNotMatch(await d.ok(['comments', 'p2x8']), /k3f9/); await d.no(/no comment "x"/i, ['comments', 'x'])
 })
 test('a spot, a missing picture and a comment without a place are read as well', async t => {
@@ -80,9 +85,141 @@ test('listening ends when the reader sends, and the page knows whether somebody 
   const dead = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); dead.p.kill('SIGKILL'); await becomes(async () => (await s.state()).listening, false)
   const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); assert.equal(await s.put('sent.json', {}), 200); const { code, out } = await l.over; assert.equal(code, 0, out); assert.match(out, /k3f9\s+Larger, please/)
   const after = await s.state(); assert.equal(after.listening, false); assert.ok(after.read >= after.sent && after.sent > early)
+  // Taken back after it was sent: nothing is left to read, so the next one waits.
+  await s.put('sent.json', {}); d.said('k3f9', null, {}, late); assert.match((await listens(t, d, s.port).over).out, /no comment/i); const idle = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); idle.p.kill(); await becomes(async () => (await s.state()).listening, false); d.said('k3f9', 'Larger, please', { part: 'bill' }, late)
   // Sent while nobody listened: the next one ends at once.
   await s.put('sent.json', {}); assert.match((await listens(t, d, s.port).over).out, /Larger, please/); const again = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); s.stop(); const end = await again.over; assert.equal(end.code, 1); assert.match(end.out, /stopped.*serve/i)
 })
 test('listening needs the local server, and says so in one line', async t => {
   const d = await bill(t), r = await d.run(['listen', '--port', '1']); assert.equal(r.code, 1); assert.match(r.err, /serve/); assert.equal(r.err.trim().split('\n').length, 1)
+})
+
+// ---- On the page
+let browser
+before(async () => { browser = await openBrowser() }); after(() => browser?.close())
+const show = async (url, width = 1280, first) => {
+  const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
+  await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first); await p.goto(url, { waitUntil: 'load' }); return p
+}
+const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
+const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
+const marking = async p => { await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
+// The middle of something, or a place in it in %, after it has come into view.
+const at = async (p, sel, x = 50, y = 50) => { await p.$eval(sel, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); return p.$eval(sel, (e, x, y) => { const r = e.getBoundingClientRect(); return [r.left + r.width * x / 100, r.top + r.height * y / 100] }, x, y) }
+const rect = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })
+const drag = async (p, a, b) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 3 }); await p.mouse.move(...b, { steps: 3 }); await p.mouse.up() }
+const near = (a, b, by = 1.5) => assert.ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= by), `${a} is not near ${b}`)
+const write = async (p, text) => { await becomes(() => p.evaluate(() => document.activeElement.matches('.write textarea')), true); await p.keyboard.type(text); await p.keyboard.press('Enter'); await becomes(() => p.$('.write:not([hidden])'), null) }
+const pins = p => p.$$eval('.pin', l => l.filter(e => e.checkVisibility() && !e.closest('dialog')).map(e => ({ done: e.matches('.done'), says: e.getAttribute('aria-label') })))
+const now = '.shot[data-cap="Now"]', cell = '[data-part="where"] tbody tr:nth-child(2) td:nth-child(2)'
+
+test('a click marks what was pointed at, Enter saves, and the comment is there next time and shows its words', async t => {
+  const { p, last } = await begin(t); await marking(p); const [x, y] = await at(p, cell); await p.mouse.move(x, y); await wait(200)
+  const a = await rect(p, '.aim'), c = await rect(p, cell); near(Object.values(a), Object.values(c), 6)
+  await p.mouse.click(x, y); await write(p, 'Why no phone?'); assert.deepEqual([last().text, last().on], ['Why no phone?', { part: 'where', draw: 0, detail: 'Lock, Web' }])
+  await p.keyboard.press('Escape'); const where = await rect(p, '.pin'); assert.deepEqual(await pins(p), [{ done: false, says: 'Comment: Why no phone?' }]); near([where.l, where.b], [c.r, c.t], 24)
+  await p.reload(); await usable(p); await at(p, cell); near(Object.values(await rect(p, '.pin')), Object.values(where), 1); assert.equal(await p.$('.said:not([hidden])'), null)
+  await p.hover('.pin'); await becomes(() => p.$eval('.said', e => e.checkVisibility() && e.querySelector('.text').textContent), 'Why no phone?'); await p.mouse.move(5, 400); await becomes(() => p.$('.said:not([hidden])'), null); assert.deepEqual(p.errors, [])
+})
+test('on a picture a click marks a spot and a drag a box, in % of it, and its file is named', async t => {
+  const { d, p, last } = await begin(t); await marking(p); await p.mouse.click(...await at(p, now, 40, 30)); await write(p, 'Here'); assert.equal(last().on.img, d.img); assert.equal(last().on.picture, 'Now'); near(last().on.box, [40, 30, 0, 0])
+  // Drawn from the lower right, and beyond the picture's edge.
+  await drag(p, await at(p, now, 80, 60), await at(p, now, 20, 50)); await write(p, 'This row'); near(last().on.box, [20, 50, 60, 10])
+  await drag(p, await at(p, now, 70, 70), await at(p, now, 120, 80)); await write(p, 'The edge'); near(last().on.box, [70, 70, 30, 10])
+  assert.equal(await p.$eval('#full', e => e.open), false); assert.equal((await pins(p)).length, 3); const m = await rect(p, '.pin'), s = await at(p, now, 40, 30); near([m.l, m.b], s, 6); assert.deepEqual(p.errors, [])
+})
+test('in the open picture a comment lands on the same place, also when it is zoomed in and moved', async t => {
+  const { d, p, last } = await begin(t); await p.mouse.click(...await at(p, now)); await wait(400); await p.click('#full [data-mark]'); const pic = '.pan img', place = async (x, y) => { const r = await rect(p, pic); return [r.l + (r.r - r.l) * x / 100, r.t + (r.b - r.t) * y / 100] }
+  await p.mouse.click(...await place(40, 30)); await write(p, 'Here'); near(last().on.box, [40, 30, 0, 0], .5); assert.equal(last().on.img, d.img)
+  await p.keyboard.press('Escape'); assert.equal(await p.$eval('#full', e => e.open), true, 'Escape ends the marking first'); const [zx, zy] = await place(50, 50); await p.mouse.move(zx, zy); await p.keyboard.down('Control'); await p.mouse.wheel({ deltaY: -40 }); await p.mouse.wheel({ deltaY: -40 }); await p.mouse.wheel({ deltaY: -40 }); await p.keyboard.up('Control'); await wait(200)
+  const big = await rect(p, pic); assert.ok(big.r - big.l > 1000, 'zoomed'); await p.click('#full [data-mark]'); const was = await rect(p, pic); await drag(p, await place(45, 45), await place(60, 55)); assert.deepEqual(await rect(p, pic), was, 'a drag marks, and does not move the picture'); await write(p, 'This part'); near(last().on.box, [45, 45, 15, 10], .5)
+  const pin = await p.$$eval('#full .pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.bottom] })), want = await place(60, 45); assert.equal(pin.length, 2); near(pin[1], want, 6); await p.mouse.wheel({ deltaX: 60, deltaY: 40 }); await wait(150); near((await p.$$eval('#full .pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.bottom] })))[1], await place(60, 45), 6)
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await becomes(() => p.$eval('#full', e => e.open), false); assert.equal((await pins(p)).length, 2); assert.deepEqual(p.errors, [])
+})
+test('everything in every drawing can be marked, and is found again', async t => {
+  const parts = Object.entries(drawings).map(([id, d]) => ({ id, kind: 'now', title: `About ${id}`, text: 'More.', turns: ['return'], draw: [d.example] })), dir = temp(t, 'ls-page-'), s = { ...task, parts }, home = path.join(dir, 'bikes'), file = path.join(home, 'comments.json')
+  fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [s] })); const { serve } = await import('../src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() })
+  const url = `http://127.0.0.1:${h.address().port}/`, p = await show(url); await usable(p); await marking(p); const part = n => `[data-part="${n}"] `
+  const list = [['cost', '.cost>div:nth-child(2)', { detail: 'Storage for photos in a month' }], ['decision', 'figure:nth-child(2) li:nth-child(2) b', { detail: 'Inside the city · A photo, then the ride ends', side: 'Now' }], ['decision', 'figure:nth-child(1) .node', { detail: 'Where was the bike left?', side: 'Before' }], ['lanes', '.call.is.new .txt', { detail: 'Send photo and place', side: 'Now' }], ['moved', 'li:nth-child(2) b', { detail: 'Map · Own sum, without the fee · Uses it' }], ['relations', '[data-id="Ride.riders"] span', { detail: 'Ride.riders' }], ['relations', '[data-id="Ride.price"]>span', { detail: 'Ride.price', nth: 1 }], ['relations', 'section:nth-of-type(1) h4 span', { detail: 'Ride' }], ['states', '[data-id=pause]', { detail: 'Paused' }], ['states', '.links text.new', { detail: 'Photo sent' }], ['table', 'tbody tr:nth-child(3) th', { detail: 'Lock over Bluetooth' }], ['table', 'tbody tr:nth-child(3) td:last-child', { detail: 'Lock over Bluetooth, Android' }], ['timeline', '.track:nth-child(3)>span', { detail: 'Photo' }], ['flow', 'li:nth-child(3) p', { detail: 'Wrong photo, so back' }], ['flow', 'li:nth-child(5) .shot', { picture: 'Done', box: [50, 50, 0, 0] }], ['pair', 'figcaption>span', {}]]
+  const saved = () => Object.values(json(file)); for (const [n, sel, want] of list) { await p.mouse.click(...await at(p, part(n) + sel)); await write(p, 'x'); const { box, ...on } = saved().at(-1).on; if (want.box) near(box, want.box, 1); assert.deepEqual({ ...on, ...(want.box && { box: want.box }) }, { part: n, draw: 0, ...want }) }
+  await p.mouse.click(...await at(p, part('cost') + 'h2', 5)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: 'cost' }); await p.mouse.click(...await at(p, part('cost') + '>p', 2)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: 'cost', detail: 'More.' })
+  await p.mouse.click(...await at(p, '[data-about="old-locks"] b')); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { issue: 'old-locks' }); await p.keyboard.press('Escape')
+  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.evaluate(() => scrollTo(0, 0)); await wait(200); const was = await places(); assert.equal(was.length, list.length + 3)
+  await p.reload(); await usable(p); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
+})
+for (const w of [1280, 765, 390]) test('marking, writing and reading a comment moves nothing, and all of it fits, at ' + w, async t => {
+  const { d, p } = await begin(t, w), places = () => p.$$eval('main *:not(.talk *),.task,.rail', x => x.filter(e => !e.closest('svg')).map(e => { const r = e.getBoundingClientRect(); return [e.tagName, ...[r.left, r.top + scrollY, r.width, r.height].map(Math.round)].join() }).concat(document.documentElement.scrollHeight, document.documentElement.scrollWidth))
+  await p.$eval(cell, e => e.scrollIntoView({ block: 'center' })); await wait(300); const was = await places(), same = async why => { await wait(250); assert.deepEqual(await places(), was, why); assert.deepEqual(await p.$$eval('.said,.write,.pin,.aim,.talk button', l => l.filter(e => e.checkVisibility()).map(e => [e.className, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth)).map(([c]) => c)), [], why) }
+  const press = async (sel, ...a) => { const at_ = await p.$eval(sel, (e, x, y) => { const r = e.getBoundingClientRect(); return [r.left + r.width * x / 100, r.top + r.height * y / 100] }, ...(a.length ? a : [50, 50])); w < 500 ? await p.touchscreen.tap(...at_) : await p.mouse.click(...at_) }
+  await press('.talk [data-mark]'); await same('marking'); await press(cell); await becomes(() => p.evaluate(() => document.activeElement.matches('.write textarea')), true); await same('writing'); await p.keyboard.type('One\n'.trim()); await p.keyboard.down('Shift'); await p.keyboard.press('Enter'); await p.keyboard.up('Shift'); await p.keyboard.type('two'); await same('two lines'); await p.keyboard.press('Enter'); await becomes(() => Object.values(json(d.file))[0]?.text, 'One\ntwo'); await same('saved')
+  await press('.talk [data-mark]'); await press('.pin'); await becomes(() => p.$eval('.said', e => e.checkVisibility()), true); await same('read')
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(), b = q('.talk [data-mark]'), w = q('.talk .wait'), low = [...document.querySelectorAll('.talk button,.said button,.pin')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect().height); return { seen: b.top > 0 && b.bottom <= innerHeight, wait: w.bottom <= b.top, cut: [...document.querySelectorAll('.talk *,.said *')].filter(e => e.checkVisibility() && e.clientWidth && e.scrollWidth > e.clientWidth + 1).length } }); assert.deepEqual(r, { seen: true, wait: true, cut: 0 })
+})
+test('the button lies beside what is left to decide, and covers nothing of it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); d.said('k3f9', 'Larger', { part: 'bill' }); const s = await served(t, d)
+  for (const w of [1280, 641, 390, 360]) for (const y of [0, 1e6]) { const p = await show(s.url, w); await usable(p); await p.evaluate(y => scrollTo(0, y), y); await wait(200); const [b, i, c] = [await rect(p, '.talk [data-mark]'), await rect(p, '.tally'), await rect(p, '.talk .wait')]; assert.ok(b.r <= i.l && b.l >= 0 && Math.abs(b.t - i.t) < 1 && c.b <= i.t && c.l >= 0 && c.r <= w, JSON.stringify([w, y, b, i, c])); if (y) { const r = await rect(p, '.issue'); assert.ok(r.b <= c.t, `at the end nothing of the last issue is covered, at ${w}`) } await p.close() }
+})
+test('while marking, a click on the page does nothing else, and Escape or the button ends it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); const s = await served(t, d), p = await show(s.url); await usable(p); await becomes(() => p.$eval('[data-choose=no]', b => b.disabled), false); await marking(p); const on = () => p.evaluate(() => document.documentElement.classList.contains('marking')); assert.match(await p.$eval('.hint', e => e.checkVisibility() && e.textContent), /draw a box/)
+  await p.mouse.click(...await at(p, '[data-choose=no]')); await p.keyboard.press('Escape'); assert.equal(await p.$('.write:not([hidden])'), null); assert.equal(await p.$eval('.issue', e => e.dataset.choice), ''); await p.mouse.click(...await at(p, now)); await p.keyboard.press('Escape'); assert.equal(await p.$eval('#full', e => e.open), false); assert.equal(await on(), true)
+  await p.keyboard.press('Escape'); assert.equal(await on(), false); await p.mouse.click(...await at(p, '[data-choose=no]')); await becomes(() => p.$eval('.issue', e => e.dataset.choice), 'no'); await marking(p); await p.click('.talk [data-mark]'); assert.equal(await on(), false); await p.mouse.click(...await at(p, now)); await becomes(() => p.$eval('#full', e => e.open), true); assert.deepEqual(json(d.file), {})
+})
+test('with the keyboard the arrows go from one thing to the next, and Enter marks it', async t => {
+  const { p, last } = await begin(t); await p.focus('.talk [data-mark]'); await p.keyboard.press('Enter'); const says = () => p.$eval('.notes [role=status]', e => e.textContent)
+  await p.keyboard.press('ArrowDown'); assert.match(await says(), /Station replaced by a photo/); await p.keyboard.press('ArrowDown'); assert.match(await says(), /As it was asked/); await p.keyboard.press('ArrowUp'); assert.match(await says(), /Station replaced/); for (let n = 0; n < 40 && !/Lock, Web/.test(await says()); n++) await p.keyboard.press('ArrowDown')
+  assert.match(await says(), /Lock, Web/); await wait(600); const a = await rect(p, '.aim'); assert.ok(a.t > 60 && a.b < 800, 'it comes into view'); await p.keyboard.press('Enter'); await write(p, 'By keyboard'); assert.equal(last().on.detail, 'Lock, Web'); await p.keyboard.press('Escape')
+  await p.focus('.pin'); await becomes(() => p.$eval('.said', e => e.checkVisibility()), true); await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Change'); await p.keyboard.press('Escape'); assert.equal(await p.$('.said:not([hidden])'), null)
+})
+test('with a finger, a drag on a picture draws a box and scrolls nothing, and a drag beside it scrolls and marks nothing', async t => {
+  const { p, last, all } = await begin(t, 390); await p.touchscreen.tap(...await at(p, '.talk [data-mark]')); const c = await p.createCDPSession(), swipe = async (a, b) => { const send = (type, q) => c.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q[0], y: q[1] }] : [] }); await send('touchStart', a); for (let k = 1; k <= 8; k++) { await send('touchMove', [a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8]); await wait(16) } await send('touchEnd') }
+  await p.$eval(now, e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 200)); await wait(200); const y = () => p.evaluate(() => scrollY), was = await y(), r = await rect(p, now), q = (x, y) => [r.l + (r.r - r.l) * x / 100, r.t + (r.b - r.t) * y / 100]
+  await swipe(q(20, 60), q(80, 30)); await write(p, 'This'); near(last().on.box, [20, 30, 60, 30], 3); assert.equal(await y(), was); await swipe([195, 640], [195, 340]); await wait(300); assert.notEqual(await y(), was); assert.equal(all().length, 1); assert.equal(await p.$('.write:not([hidden])'), null)
+})
+test('a comment is changed and taken back by the reader until it is answered', async t => {
+  const { d, p, s } = await begin(t); d.said('k3f9', 'Larger', { part: 'bill' }); d.said('done', 'Why?', { part: 'where' }); await d.ok(['answer', 'done', 'Because of <b>this</b>.']); await p.reload(); await usable(p); assert.deepEqual(await pins(p), [{ done: false, says: 'Comment: Larger' }, { done: true, says: 'Comment: Why? Answer: Because of <b>this</b>.' }])
+  const look = async sel => { await p.$eval(sel, e => e.scrollIntoView({ block: 'center' })); await wait(200); await p.click(sel); await becomes(() => p.$eval('.said', e => e.checkVisibility()), true); return p.$eval('.said', e => e.innerText) }
+  const said = await look('.pin.done'); assert.match(said, /Why\?[\s\S]*Return[\s\S]*Because of <b>this<\/b>\./); assert.equal(await p.$$eval('.said button', b => b.filter(e => e.checkVisibility()).length), 0); await p.keyboard.press('Escape')
+  await look('.pin:not(.done)'); await p.click('.said [data-change]'); await becomes(() => p.$eval('.write textarea', e => e.value), 'Larger'); await p.keyboard.press('End'); await write(p, ', please'); assert.equal(json(d.file)['rides-end-anywhere.k3f9'].text, 'Larger, please'); assert.deepEqual(json(d.file)['rides-end-anywhere.k3f9'].on, { part: 'bill' })
+  await look('.pin:not(.done)'); await p.click('.said [data-undo]'); await becomes(async () => (await pins(p)).length, 1); assert.equal(json(d.file)['rides-end-anywhere.k3f9'].text, null)
+  // An answer that comes while the page is open shows without loading it again.
+  d.said('p2x8', 'And this?', { part: 'bill' }); await becomes(async () => (await pins(p)).filter(x => !x.done).length, 1); await d.ok(['answer', 'p2x8', 'Done.']); await becomes(async () => (await pins(p)).filter(x => x.done).length, 2); void s
+})
+test('on a picture that was replaced, or when what was marked is gone, the comment is on its part, else at the top, and says so', async t => {
+  const d = await bill(t); d.said('aaaa', 'On the old one', photo('0123456789ab.jpg')); d.said('bbbb', 'A row that is gone', { part: 'where', draw: 0, detail: 'Station, Web' }); d.said('cccc', 'A part that is gone', { part: 'lost', draw: 0 }); d.said('dddd', 'A live one', { part: 'bill', live: { width: 390 } }); const { url } = await served(t, d), p = await show(url); await usable(p)
+  const key = k => `.pin[data-key="rides-end-anywhere.${k}"]`, close = async (k, sel) => { const a = await rect(p, key(k)), b = await rect(p, sel); assert.ok(a.b > b.t - 30 && a.t < b.b + 10, k) }; await close('aaaa', '[data-part=bill] h2'); await close('dddd', '[data-part=bill] h2'); await close('bbbb', '[data-part=where] h2'); const top = await rect(p, key('cccc')); assert.ok(top.t < 130 && top.t > 60)
+  const boxes = await p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top] })); for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 18, 'none lies on another')
+  await p.hover(key('aaaa')); await becomes(() => p.$eval('.said', e => e.checkVisibility() && e.innerText.split(/\s*\n\s*/)), ['On the old one', 'Made on an earlier picture: Now', 'Change', 'Take back']); assert.equal(await p.evaluate(() => document.querySelector('.aim').checkVisibility()), false)
+})
+test('a comment on a picture that is out of sight is on its drawing, and goes back when the picture is there', async t => {
+  const { d, p } = await begin(t); d.said('k3f9', 'Before', { ...photo(d.saved().parts[0].draw[0].before), picture: 'Before' }); await becomes(async () => (await pins(p)).length, 1); await at(p, now); const was = await rect(p, '.pin'); await p.select('.compare', 'peek'); await wait(700); const other = await rect(p, '.pin'); assert.ok(Math.hypot(other.l - was.l, other.t - was.t) > 40)
+  await p.select('.compare', 'side'); await wait(700); near(Object.values(await rect(p, '.pin')), Object.values(was), 1)
+})
+test('how many wait is always in sight and leads to them, and what is said about the agent is true', async t => {
+  const { d, s, p } = await begin(t); const pill = () => p.$eval('.talk .wait', e => e.checkVisibility() ? e.innerText.replace(/\s*\n\s*/g, ' | ') : ''); assert.equal(await pill(), ''); d.said('k3f9', 'Larger', photo(d.img)); d.said('p2x8', 'Why?', { part: 'where', draw: 0, detail: 'Lock, Web' })
+  await becomes(pill, '2 comments wait | Saved. Read in the next turn.'); const seen = () => p.$eval('.said', e => e.checkVisibility() && e.querySelector('.text').textContent); await p.click('.wait .count'); await becomes(seen, 'Larger'); await p.click('.wait .count'); await becomes(seen, 'Why?'); const r = await rect(p, cell); assert.ok(r.t > 60 && r.b < 700); await p.keyboard.press('Escape')
+  const l = listens(t, d, s.port); await becomes(pill, '2 comments wait | An agent is listening | Send to the agent'); await p.click('[data-send]'); assert.match((await l.over).out, /Larger[\s\S]*Why\?/); await becomes(pill, '2 comments wait | The agent has read them'); await d.ok(['answer', 'k3f9', 'Done.']); await d.ok(['answer', 'p2x8', 'Done.']); await becomes(pill, '2 comments answered | See the answers'); assert.deepEqual(p.errors, [])
+})
+test('what could not be saved keeps its words and says so, and where nothing can be saved nothing can be marked', async t => {
+  const { d, p } = await begin(t); await marking(p); await p.mouse.click(...await at(p, cell)); await p.evaluate(() => { const f = fetch; window.fetch = (u, o) => o?.method === 'PUT' ? Promise.resolve(new Response('', { status: 500 })) : f(u, o) }); await p.keyboard.type('Keep me'); await p.keyboard.press('Enter'); await becomes(() => p.$eval('.write [role=alert]', e => e.textContent), 'Not saved. Try again.'); assert.equal(await p.$eval('.write textarea', e => e.value), 'Keep me'); assert.deepEqual(json(d.file), {})
+  // A click beside it loses nothing that was written.
+  await p.mouse.click(...await at(p, now)); assert.equal(await p.$eval('.write textarea', e => e.value), 'Keep me'); await p.keyboard.press('Escape'); assert.equal(await p.$('.write:not([hidden])'), null)
+  d.said('k3f9', 'Larger', { part: 'bill' }); await d.ok(['page']); const f = await show(pathToFileURL(path.join(d.dir(), 'index.html')).href); await wait(400); assert.equal(await f.$eval('.talk [data-mark]', b => b.disabled), true); assert.equal((await pins(f)).length, 1); await f.hover('.pin'); await becomes(() => f.$eval('.said', e => e.checkVisibility()), true); assert.equal(await f.$$eval('.said button', b => b.filter(e => e.checkVisibility()).length), 0)
+})
+test('in an artifact a comment is saved in its database, and what else is there is left alone', async t => {
+  const d = await bill(t); d.said('done', 'Why?', { part: 'where' }); await d.ok(['answer', 'done', 'So.']); await d.ok(['page']); const p = await show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, () => {
+    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.elsewhere = (c, id, x) => { (all[c] ||= {})[id] = x; tell(c) }
+    window.claude = { use: async n => n === 'db' ? { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => window.elsewhere(c, id, x) }) }) } : null }
+  }); await usable(p); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'From afar'); const [id, x] = await p.evaluate(() => Object.entries(window.saved.comments)[0]); assert.match(id, /^rides-end-anywhere\.[a-z0-9]{4}$/); assert.equal(x.text, 'From afar'); assert.deepEqual(Object.keys(x).sort(), ['at', 'on', 'text']); assert.equal((await pins(p)).length, 2)
+  await p.evaluate(() => { window.elsewhere('comments', 'rides-end-anywhere.zzzz', { text: 'Another reader', on: { part: 'bill' }, at: '2026-01-01T10:00:00.000Z' }); window.elsewhere('comments', 'rides-end-anywhere.yyyy', { text: 7, on: null, at: 'x' }); window.elsewhere('comments', 'rides-end-anywhere.xxxx', { text: 'No box', on: { part: 'bill', picture: 'Now', box: 'x' }, at: '2026-01-01T10:00:00.000Z' }) }); assert.equal((await pins(p)).length, 3); assert.equal(await p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), '2 comments wait | Saved. Read in the next turn.')
+  const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id, data: x })); await d.ok(['take', 'got.txt']); assert.match(await d.ok(['comments']), /From afar/); assert.deepEqual(p.errors, [])
+})
+test('a mark at the edge of a phone stays on the page, does not widen it, and covers no word beside a title', async t => {
+  const d = await bill(t); d.said('aaaa', 'At the edge', photo(d.img, [90, 10, 10, 10])); d.said('bbbb', 'All of it', { part: 'where', draw: 0 }); d.said('cccc', 'The title', { part: 'where' }); const { url } = await served(t, d), p = await show(url, 390); await usable(p); await wait(300)
+  const r = await p.evaluate(() => ({ wide: [innerWidth, document.documentElement.scrollWidth], out: [...document.querySelectorAll('.pin')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > 390 }).length })); assert.deepEqual(r, { wide: [390, 390], out: 0 })
+  const k = await rect(p, '[data-part=where] .kind'), b = await rect(p, '.pin[data-key$=cccc]'); assert.ok(b.l >= k.r - 1 || b.t >= k.b || b.b <= k.t, JSON.stringify([k, b]))
+})
+for (const w of [1280, 390, 360]) test('what a mark says lies beside what was marked, and the way to send has room for its words, at ' + w, async t => {
+  const { d, s, p } = await begin(t, w); for (const n of 'abcdefghijkl') d.said(n.repeat(4), 'One of many', { part: 'where', draw: 0, detail: 'Lock, Web' }); const l = listens(t, d, s.port); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); assert.equal(await p.$eval('.wait b', e => e.textContent), '12 comments wait')
+  assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), []); const [b, c] = [await rect(p, '.wait b'), await rect(p, '[data-send]')]; assert.ok(b.r <= c.l, JSON.stringify([b, c])); l.p.kill()
+  await at(p, cell); await p.$eval('.pin', e => e.click()); await wait(200); const m = await rect(p, cell), q = await rect(p, '.said'); assert.ok(q.l >= m.r || q.r <= m.l || q.t >= m.b || q.b <= m.t, JSON.stringify([m, q]))
 })

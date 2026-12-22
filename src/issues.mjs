@@ -35,8 +35,8 @@ const turnsOf = i => [...new Set([...i.turns, ...(i.fixed ? [i.fixed] : [])])]
 function row(i, s, chosen) {
   const { choice, at = '' } = chosen[keyOf(s, i)] || {}
   const what = `<div><b>${esc(i.title)}</b>${i.text ? `<p>${esc(i.text)}</p>` : ''}</div>`, t = by({ turns: turnsOf(i) })
-  if (i.fixed) return `<li class="issue"${t}><span class="is" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">Fixed</span></li>`
-  return `<li class="issue"${t} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"><span class="is">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${Object.entries(choices).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div></li>`
+  if (i.fixed) return `<li class="issue" data-about="${i.id}"${t}><span class="is" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">Fixed</span></li>`
+  return `<li class="issue" data-about="${i.id}"${t} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"><span class="is">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${Object.entries(choices).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div></li>`
 }
 // The list of one summary, and what always says how much of it is left.
 export function issues(s, chosen = {}) {

@@ -43,13 +43,25 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
 
+## Comments
+
+"Comment" turns on marking. What is pointed at is outlined, a click marks it, and dragging on a picture draws a box, also on one that is open and zoomed in. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
+
+A comment stays as a speech bubble where it was made, and shows its text, and the answer, when it is pointed at. One that waits is orange with lines in it. One that is answered is white with a tick. The reader can change it or take it back until it is answered. If they changed it while the agent answered, it waits again.
+
+A place on a picture belongs to that picture. When the picture is replaced, or what was marked is gone, the comment is shown at the title of its part, else at the top of the page, and says where it was.
+
+An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment, and then offers "Send to the agent". Otherwise the page says that comments are saved and read in the next turn.
+
+The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
+
 ## Issues, and the block before a pull request
 
 Everything the agent found and did not fix is an issue. The reader chooses for each with one click: fix next turn, fix later, or don't fix. There is no choice until they do, and pressing the same one again takes it back. The agent never chooses for them. A choice made in the chat is saved with the reader's words.
 
-A pull request waits while an issue has no choice, while one for the next turn is not fixed, and while the last turn has not said what is left. The hook stops the usual ways to open one: `gh pr create`, the same through `gh api`, `glab mr create`, and tools named `create_pull_request`. It is a reminder that holds, not a lock: a script that opens one by itself is not seen. After the pull request, the agent is told to bring up what was left for later. That also happens when the next task starts in the same project.
+A pull request waits while a comment has no answer, while an issue has no choice, while one for the next turn is not fixed, and while the last turn has not said what is left. The hook stops the usual ways to open one: `gh pr create`, the same through `gh api`, `glab mr create`, and tools named `create_pull_request`. It is a reminder that holds, not a lock: a script that opens one by itself is not seen. After the pull request, the agent is told to bring up what was left for later. That also happens when the next task starts in the same project.
 
-The local server saves the choices beside the summary. In an artifact they are saved in its database, and the agent takes them in. The latest choice counts.
+The local server saves the choices and comments beside the summary. In an artifact they are saved in its database, and the agent takes them in. The latest of each counts.
 
 ## Add a drawing
 

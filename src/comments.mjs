@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { readJson, saveLatest, timed, writeJson } from './store.mjs'
+import { esc } from './html.mjs'
 import { key } from './issues.mjs'
 import { magick, sizeOf } from './pictures.mjs'
 
@@ -23,7 +24,7 @@ export const open = (s, dir) => Object.entries(read(dir)).filter(([k, c]) => c.t
 const stamp = f => writeJson(f, { at: new Date().toISOString() }), when = f => readJson(f, {}).at || ''
 export const send = dir => stamp(sentFile(dir))
 export const unread = dir => when(sentFile(dir)) > when(readFile(dir))
-export const state = (s, dir) => ({ comments: read(dir), answers: s?.answers || {}, sent: when(sentFile(dir)), read: when(readFile(dir)) })
+export const state = (s, dir) => ({ comments: read(dir), answers: s ? s.answers || {} : undefined, sent: when(sentFile(dir)), read: when(readFile(dir)) })
 
 // Where it is, in words an agent can go by.
 export function where(on, s) {
@@ -39,7 +40,7 @@ function picture({ id, on }, dir) {
   const drawn = [], shot = []
   if (box) {
     const [x, y, bw, bh] = box, shape = bw || bh ? `roundrectangle ${x},${y} ${x + bw},${y + bh} ${line},${line}` : `circle ${x},${y} ${x + line * 5},${y}`
-    for (const [colour, wide] of [['white', line * 2], ['#e07b00', line]]) drawn.push('-stroke', colour, '-strokewidth', String(wide), '-draw', shape)
+    for (const [colour, wide] of [['white', line * 2], ['#d06f00', line]]) drawn.push('-stroke', colour, '-strokewidth', String(wide), '-draw', shape)
     // A tall picture keeps its width, since it is a phone's.
     const side = h > w ? w : w * .2, above = Math.min(w, h) * .35, l = Math.max(0, x - side), t = Math.max(0, y - above); shot.push('-crop', `${Math.round(Math.min(w, x + bw + side) - l)}x${Math.round(Math.min(h, y + bh + above) - t)}+${Math.round(l)}+${Math.round(t)}`, '+repage')
   }
@@ -53,7 +54,20 @@ export const line = (c, s, dir) => {
 export const waiting = n => `${n} ${n === 1 ? 'comment waits' : 'comments wait'}`
 // All the open ones, given to the agent: they are read from now on.
 export function give(s, dir) {
-  const list = open(s, dir); if (!list.length) return ''
-  stamp(readFile(dir)); return [`${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir))].join('\n')
+  // Before they are read, so that one that is saved meanwhile is never taken for read.
+  stamp(readFile(dir)); const list = open(s, dir); if (!list.length) return ''
+  return [`${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir))].join('\n')
 }
 export const forget = (id, dir) => fs.rmSync(path.join(marks(dir), id + '.png'), { force: true })
+
+// ---- On the page. comments.js does the rest.
+// A speech bubble: with lines while it waits, with a tick when it is answered.
+const bubble = '<svg class="bubble" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 2.5h12.8a3.1 3.1 0 0 1 3.1 3.1v7.8a3.1 3.1 0 0 1-3.1 3.1H8.8l-6.3 5V5.6a3.1 3.1 0 0 1 3.1-3.1z"/><path class="lines" d="M7.3 7.5h9.4M7.3 11.5h6"/><path class="tick" d="M7.8 9.7l3 3 5.4-6"/></svg>'
+const button = `<button type="button" class="float" data-mark disabled title="Comments cannot be saved here"><span>${bubble}Comment</span><span>Done</span></button>`
+// What floats beside the issues that are left: the button, and above it how many comments wait.
+export function talk(s, comments = {}) {
+  const mine = Object.fromEntries(Object.entries(comments).filter(([k]) => k.startsWith(s.id + '.')))
+  return `<div class="talk"><p class="float hint" hidden></p><div class="float wait" hidden><button type="button" class="count">${bubble}<span><b></b><small></small></span></button><button type="button" data-send hidden>Send to the agent</button></div>${button}<script type="application/json">${JSON.stringify({ comments: mine, answers: s.answers || {} }).replace(/</g, '\\u003c')}</script></div>`
+}
+// What comments.js puts on the page and in the open picture, once each: a mark, what it says, the field to write in, and the outline.
+export const kit = `<template id="kit"><button type="button" class="pin">${bubble}</button><div class="said" role="group" aria-label="Comment" hidden><p class="text"></p><p class="lost" hidden></p><div class="reply" hidden><small>${bubble}<span></span></small><p></p></div><p role="alert"></p><div class="do"><button type="button" data-change>Change</button><button type="button" data-undo>Take back</button></div></div><form class="write" hidden><textarea rows="2" maxlength="2000" aria-label="Comment" placeholder="What do you want here?"></textarea><p role="alert"></p><div class="do"><button type="button" data-cancel>Cancel</button><button type="submit">Save</button></div></form><i class="aim" hidden></i>${button}</template>`
