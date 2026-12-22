@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
-import { openBrowser } from './open.mjs'
+import { glided, openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -45,7 +45,7 @@ test('playing the turns shows an issue first in the turn that found it, and coun
   const dir = folder(t), { url } = await listen(t, dir); fs.writeFileSync(path.join(dir, 'index.html'), page({ summaries: [task], replay: true }))
   const p = await open(url); await usable(p)
   const look = () => p.evaluate(() => [...document.querySelectorAll('.issue')].filter(e => e.checkVisibility()).length + ', ' + document.querySelector('.tally b').textContent)
-  await p.click('[data-replay]'); await becomes(look, '1, All issues handled'); await wait(500); await p.click('[data-replay]'); await becomes(look, '3, 2 issues to decide')
+  await p.click('[data-replay]'); await becomes(look, '1, All issues handled'); await glided(p); await p.click('[data-replay]'); await becomes(look, '3, 2 issues to decide')
 })
 
 // ---- The server saves

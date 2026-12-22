@@ -16,6 +16,7 @@ import { folders, takeIn } from './pictures.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
 import { silent, takeLive, tidy } from './live.mjs'
+import * as sessions from './past.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = 8198, bullets = l => l.map(x => '- ' + x)
@@ -133,6 +134,8 @@ export const commandsOf = {
     const hits = l.flatMap(s => [...s.parts.map(p => [p, text(p)]), ...(s.issues || []).map(i => [i, text(i)])].filter(([, t]) => q.every(w => t.toLowerCase().includes(w))).map(([p, t]) => { const k = t.toLowerCase().indexOf(q[0]), near = k < p.title.length ? '' : `  …${t.slice(Math.max(0, k - 25), k + 45)}…`; return `${s.id}/${p.id}  ${p.title}${near}` }))
     say(...(hits.length ? hits : ['Nothing found']))
   } },
+  sessions: { use: '[words] [--from <n>]   this project\'s sessions with an agent, the latest first', run: async (words, o) => say(...await sessions.list(at, cwd, words, o)) },
+  past: { use: '<session>|this [<turn>|<from>-<to>] [<path>] [--from <turn>]   what happened in a session, by turn, one turn in full with its pictures, or the diff of one file in it', run: async (words, o) => say(...await sessions.past(words, o, { cwd, at })) },
   data: { use: '[type]   what is known of this project\'s data', run: ([id]) => { const k = known(at.repo); if (id) return say(JSON.stringify({ id, fields: k[id] || stop(`The type "${id}" is not known`) })); const l = Object.entries(k).map(([n, f]) => `${n}: ${f.map(x => x.name + (x.to ? ` → ${x.to}` : '')).join(', ')}`); say(...(l.length ? l : ['Nothing yet'])) } },
   attachments: { use: '[name]   the kinds there are and when to use which, or one\'s data', run: ([name]) => { if (!name) return say(...Object.entries(attachments).map(([n, d]) => `${n}: ${d.title}. ${d.when.join('. ')}.`)); const d = attachments[name] || stop(`No attachment "${name}". There are: ${Object.keys(attachments).join(', ')}`), pic = (k, v) => k === 'img' && name === 'live' ? undefined : typeof v === 'string' && v.startsWith('data:') ? '/path/to/picture.png' : ['diff', 'size', 'share', 'circles'].includes(k) && ['pair', 'flow'].includes(name) ? undefined : v; say(JSON.stringify(d.example, pic), d.note) } },
   compare: { use: '<folder before> <folder now> [--skip <rows>]   photographs, paired by their file names', run: ([a, b], o) => { if (!a || !b) stop('compare needs two folders'); const r = folders(a, b, cwd, +(o.skip || 0)); say(`${r.list.length} of ${r.both.length} differ`, ...r.list.map(f => `${(f.share * 100).toFixed(1).padStart(5)}%  ${f.name}`), ...r.only.map(([d, l]) => `Only in ${d}: ${l.join(', ')}`)) } },
@@ -148,7 +151,7 @@ export const commandsOf = {
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
 const pane = 'Open it yourself in the browser pane beside the chat, and show the pane. Do not write the address in the chat.'
-const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'] }
+const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

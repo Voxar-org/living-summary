@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { page as html } from '../src/page.mjs'
-import { openBrowser } from './open.mjs'
+import { glided, openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 
 let browser, url, dir
@@ -257,10 +257,8 @@ test('the task stays at the top, and opens to its details', async () => {
 })
 test('a new turn comes in at the top of the list and brings its parts', async () => {
   const p = await open(), turns = () => p.$$eval('.rail [data-turn]', x => x.filter(b => b.checkVisibility()).map(b => b.dataset.turn)), parts = () => p.$$eval('.part', x => x.filter(b => b.checkVisibility()).length)
-  // While it glides, the browser's own picture of the page lies over it.
-  const glided = async () => { await wait(200); await p.waitForFunction(() => !document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition'))); await wait(50) }
-  await p.click('[data-replay]'); await glided(); assert.deepEqual(await turns(), ['return']); const a = await parts()
-  await p.click('[data-replay]'); await glided(); assert.deepEqual(await turns(), ['photo', 'return']); assert.ok(await parts() > a)
+  await p.click('[data-replay]'); await glided(p); assert.deepEqual(await turns(), ['return']); const a = await parts()
+  await p.click('[data-replay]'); await glided(p); assert.deepEqual(await turns(), ['photo', 'return']); assert.ok(await parts() > a)
   const used = await p.evaluate(() => { let n = 0; const o = document.startViewTransition.bind(document); document.startViewTransition = f => { n++; return o(f) }; document.querySelector('[data-replay]').click(); return n }); assert.equal(used, 1)
 })
 test('the words on the lines between states never meet each other, a line or the edge of the card, and every line has its arrowhead', async () => {

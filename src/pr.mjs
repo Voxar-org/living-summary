@@ -23,14 +23,24 @@ export function commands(line) {
   end(); return out.filter(w => w.length)
 }
 const skip = /^(\w+=.*|then|do|else|if|while|until|!|\{|time|command|exec|nohup|env|sudo)$/s
+// The same as { name, args, cd: the folders it goes to first }, without what stands before a command, and with those in bash -c among them.
+export function steps(line, cd = [], values = {}) {
+  const out = [], fill = w => w.replace(/\$\{?(\w+)\}?/g, (m, v) => values[v] ?? m)
+  for (let w of commands(line)) {
+    while (w.length && skip.test(w[0])) { const [, k, v] = w[0].match(/^(\w+)=(.*)$/s) || []; if (k) values[k] = fill(v); w = w.slice(1) }
+    if (!w.length) continue
+    const name = path.basename(w[0]), args = w.slice(1).map(fill), inner = /^(ba|z|da)?sh$/.test(name) ? args.findIndex(a => /^-\w*c$/.test(a)) : -1
+    if (inner >= 0) { out.push(...steps(args[inner + 1] || '', cd, values)); continue }
+    if (name === 'cd' && args[0]) cd = [...cd, args[0]]
+    out.push({ name, args, cd })
+  }
+  return out
+}
+export const goTo = (cwd, cd) => cd.reduce((d, c) => path.resolve(d, c.replace(/^~(?=\/|$)/, process.env.HOME)), cwd)
 // Does the line open a pull request? Then { head: the branch it names, cd: the folders it goes to first }.
 export function opens(line) {
-  const cd = []
-  for (let w of commands(line)) {
-    while (w.length && skip.test(w[0])) w = w.slice(1)
-    const name = path.basename(w[0] || ''), args = w.slice(1), has = (...l) => args.some((a, i) => l[0] === a && l[1] === args[i + 1]), value = (...names) => { const i = args.findIndex(a => names.includes(a)); return i >= 0 ? args[i + 1] : args.find(a => names.some(n => n.startsWith('--') && a.startsWith(n + '=')))?.split('=').slice(1).join('=') }
-    if (name === 'cd' && args[0]) cd.push(args[0])
-    if (/^(ba|z|da)?sh$/.test(name) && args.some(a => /^-\w*c$/.test(a))) { const inner = opens(args[args.findIndex(a => /^-\w*c$/.test(a)) + 1] || ''); if (inner) return { ...inner, cd: [...cd, ...inner.cd] } }
+  for (const { name, args, cd } of steps(line)) {
+    const has = (...l) => args.some((a, i) => l[0] === a && l[1] === args[i + 1]), value = (...names) => { const i = args.findIndex(a => names.includes(a)); return i >= 0 ? args[i + 1] : args.find(a => names.some(n => n.startsWith('--') && a.startsWith(n + '=')))?.split('=').slice(1).join('=') }
     if (args.includes('--help')) continue
     const api = name === 'gh' && args.includes('api') && (args.some(a => a.includes('createPullRequest')) || (args.some(a => /^\/?repos\/[^/]+\/[^/]+\/pulls$/.test(a)) && (/^post$/i.test(value('-X', '--method') || '') || (!value('-X', '--method') && args.some(a => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a))))))
     if (api || (name === 'gh' && (has('pr', 'create') || has('pr', 'new'))) || (name === 'glab' && (has('mr', 'create') || has('mr', 'new')))) {
@@ -39,10 +49,12 @@ export function opens(line) {
   }
   return null
 }
+// The same of any tool.
+export const opening = (tool, input) => tool === 'Bash' ? opens(input.command || '') : /create_(pull|merge)_request/.test(tool) ? { cd: [], head: (input.head || input.source_branch)?.split(':').at(-1) } : null
 export function answer({ hook_event_name: event, tool_name: tool, tool_input: input = {}, cwd }) {
-  const pr = tool === 'Bash' ? opens(input.command || '') : /create_(pull|merge)_request/.test(tool) ? { cd: [], head: (input.head || input.source_branch)?.split(':').at(-1) } : null
+  const pr = opening(tool, input)
   if (!pr) return null
-  const at = place(pr.cd.reduce((d, c) => path.resolve(d, c.replace(/^~(?=\/|$)/, process.env.HOME)), cwd)), before = event === 'PreToolUse', list = here({ ...at, branch: pr.head || at.branch }).map(s => [s, waits(s)])
+  const at = place(goTo(cwd, pr.cd)), before = event === 'PreToolUse', list = here({ ...at, branch: pr.head || at.branch }).map(s => [s, waits(s)])
   if (before) { const wait = list.filter(([, w]) => w.wait.length); if (wait.length) return { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: ['This pull request waits. Do not open it another way.', ...wait.map(([s, w]) => `In the summary "${s.title}":\n${w.wait.join('\n')}`), 'The reader chooses on the page, or in the chat. Never choose for them.'].join('\n\n') } }
   const later = list.flatMap(([, w]) => w.later); return !before && later.length ? { hookEventName: event, additionalContext: `Remind the reader now of what they left for later:\n${later.join('\n')}` } : null
 }

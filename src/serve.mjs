@@ -40,8 +40,8 @@ export function serve(folder) {
     if (answer(q, r, root)) return
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
     const f = path.join(root, at), dir = path.dirname(f), name = path.basename(f)
-    // A copied app is only at its own origin, never at this one, where it could choose for the reader.
-    if (!f.startsWith(root) || /^\/[^/]+\/live(\/|$)/i.test(at)) return no(r, 404, 'Not found')
+    // A copied app is only at its own origin, never at this one, where it could choose for the reader. The pictures from sessions are for the agent alone.
+    if (!f.startsWith(root) || /^\/([^/]+\/live|past)(\/|$)/i.test(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
       if (at === '/attachments/') return end(r, 200, html, page({ summaries: [], gallery: true, title: 'Which attachment to use when' }))
