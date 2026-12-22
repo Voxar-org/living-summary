@@ -1,0 +1,7 @@
+{
+  "description": "Stops a pull request until every issue in its summary is handled, and brings up afterwards what was left for later.",
+  "hooks": {
+    "PreToolUse": [{ "matcher": "Bash|mcp__.*create_(pull|merge)_request.*", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/pull-request.sh\"", "timeout": 30 }] }],
+    "PostToolUse": [{ "matcher": "Bash|mcp__.*create_(pull|merge)_request.*", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/pull-request.sh\"", "timeout": 30 }] }]
+  }
+}

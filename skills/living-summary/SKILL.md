@@ -1,0 +1,86 @@
+---
+name: living-summary
+description: Keeps one page for each task that shows the reader what the agent changed - screens before and now, drawings of logic and data, where it was tested, and the issues found and left for the reader to decide. Use it in every turn that changes code or behaviour, before you say that work is done, before you open a pull request, and when someone asks what changed, what is left, or what an earlier task did. Not for questions that change nothing.
+---
+
+# Living summary
+
+One page for each task. It grows with every turn, and the reader sees at first glance what changed. You write only data; the tool draws it, compares pictures and saves.
+
+If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/living-summary`.
+
+## In a turn that changes something
+
+1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer says what the reader chose to have fixed first. Do that before anything else.
+2. **Before you change a screen,** photograph it as it is. Afterwards it is too late.
+3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
+4. **Say what is left.** `living-summary issue "<title>" --text "<more>"` for each thing you found and did not fix, did not try, or changed by testing. `living-summary fixed <issue>` when one is fixed. Nothing left: `living-summary no-issues`. One of these in every turn.
+5. **Look at it.** Open the page or the picture yourself before you show it, and compare it with the rules below.
+6. **Show it.** `living-summary picture` gives a picture of what is new: send it in the chat. Show the page beside the chat where that is possible: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already.
+
+The page never replaces your answer in the chat.
+
+## A part
+
+```json
+{ "kind": "changed", "title": "Station replaced by a photo on the bill", "text": "One short line, only if it says more.",
+  "draw": [{ "type": "pair", "what": "Station replaced by photo", "page": "on the bill", "before": "old/bill.png", "now": "new/bill.png" }] }
+```
+
+- `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
+- Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
+- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
+- `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
+- A list of parts in one file is saved in one go.
+
+`living-summary drawings` says when to use which drawing, and `living-summary drawings <name>` shows one's data. Look there instead of guessing.
+
+## What makes it good
+
+- **Obvious at first glance.** Assume that the reader's memory is full. Nobody should have to look back and forth, or look for the change.
+- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
+- **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
+- **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
+- **Turns have names,** never numbers.
+- **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
+- **Do not build a native app only for the summary,** unless the change is important. Use the pictures from testing.
+- **Always a `cost` drawing** when a change alters calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
+- **Always a `tested` part** with a table of where it was seen to work. What was not tried is `"-"`, never left out. Automatic tests are not the same as seen.
+- **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.
+- **One size for all:** a small task has fewer parts, not another kind of page.
+
+## The reader decides
+
+Each issue has three buttons on the page. There is no choice until the reader makes one, and you never choose for them. If they say it in the chat: `living-summary choose <issue> next|later|no|none --said "<their words>"`.
+
+| Choice | You |
+|---|---|
+| None | Leave it in the list. Name it when you ask to open a pull request |
+| Fix next turn | Fix it first in the next turn |
+| Fix later | Remind them after the pull request, and when the next task starts |
+| Don't fix | Leave it |
+
+**Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
+
+## Data
+
+What you draw with `relations` is remembered for the project. Draw a type again by its name (`"types": ["User", ...]`), or give only what changed with `"rest": true`. `living-summary data` lists what is known. A relation that did not change is worth showing when it explains the change.
+
+## Finding things
+
+`living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. `living-summary remove <part>` takes a part away, and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
+
+`living-summary photograph <folder> <address>...` photographs web pages that need no sign-in. For the rest, use the project's own way.
+
+## As an artifact
+
+For sharing, or for comments. `living-summary page` writes the page and its pictures as files. Then:
+
+- Declare the database, so that only the owner and editors choose: `{ "db": { "rules": [{ "path": "choices", "read": "view", "write": "admin" }, { "path": "seen", "read": "view", "write": "admin" }] } }`.
+- Keep its address: `living-summary describe` with `{ "artifact": "<address>" }`.
+- In every turn, read **all** its comments. Get the collection `choices` as a file, and take it in with `living-summary take <file>`.
+- It is private until the reader shares it. Never share it yourself.
+
+## When something is missing
+
+Extend it: a drawing for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.

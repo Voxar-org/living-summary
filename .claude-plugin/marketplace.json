@@ -1,0 +1,6 @@
+{
+  "name": "living-summary",
+  "owner": { "name": "Voxar" },
+  "description": "The living summary, for Claude Code.",
+  "plugins": [{ "name": "living-summary", "source": "./", "description": "One page for each task that shows what a coding agent changed." }]
+}

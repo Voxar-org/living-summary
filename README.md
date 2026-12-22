@@ -2,16 +2,25 @@
 
 One page for each task that shows what a coding agent changed: screens before and now, and drawings of the logic. It grows with every turn, and marks what each turn changed.
 
-## Try it
+## Install
 
-A folder with a `data.mjs` (and pictures in `img/`) becomes a page:
+It is a plugin for Claude Code, and this repository is also its marketplace. Give the folder it is cloned to, or its address:
 
 ```bash
-node src/build.mjs <folder>
-node src/serve.mjs <folder>
+claude plugin marketplace add <folder or address>
 ```
 
-The page's scripts need it to be served, or shared as an artifact. The browser opens it with the address that the second command prints.
+```bash
+claude plugin install living-summary@living-summary
+```
+
+It needs Node 22 or later. Pictures need ImageMagick 7, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
+
+The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
+
+## Where things are kept
+
+In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing.
 
 ## Rules the page follows
 
@@ -34,30 +43,13 @@ The page's scripts need it to be served, or shared as an artifact. The browser o
 - What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
 
-## Issues, and the check before a pull request
+## Issues, and the block before a pull request
 
-Everything the agent found and did not fix goes in the summary's `issues`, in the turn it is found: `{ id, title, text, turns }`. When there are none, write `issues: []`. Without it the check refuses, since nobody has said that there are none.
+Everything the agent found and did not fix is an issue. The reader chooses for each with one click: fix next turn, fix later, or don't fix. There is no choice until they do, and pressing the same one again takes it back. The agent never chooses for them. A choice made in the chat is saved with the reader's words.
 
-The reader chooses for each with one click. There is no choice until they do, and pressing the same one again takes it back.
+A pull request waits while an issue has no choice, while one for the next turn is not fixed, and while the last turn has not said what is left. The hook stops the usual ways to open one: `gh pr create`, the same through `gh api`, `glab mr create`, and tools named `create_pull_request`. It is a reminder that holds, not a lock: a script that opens one by itself is not seen. After the pull request, the agent is told to bring up what was left for later. That also happens when the next task starts in the same project.
 
-| Choice | What the agent does | Before a pull request |
-|---|---|---|
-| None | Asks nothing more, and leaves it in the list | Waits |
-| Fix next turn | Fixes it first in the next turn, then adds `fixed` with that turn's id | Waits until it is fixed |
-| Fix later | Reminds the reader after the pull request, to fix it then or in another session | Goes on |
-| Don't fix | Leaves it | Goes on |
-
-The agent never chooses for the reader, and never opens a pull request while this ends with an error:
-
-```bash
-node src/ready.mjs <folder>
-```
-
-It names what is left to decide, what to fix first, and what to remind the reader of. The local server saves the choices in `choices.json` in the folder. In an artifact they are saved in its database, in the collection `choices`: declare the capability `db` with `{ "rules": [{ "path": "choices", "read": "view", "write": "admin" }] }`, so that only its owner and editors choose. Read the collection to a file, one JSON object on each line, and give it to the check with `--from <file>`. The latest choice counts.
-
-## Compare two photographs
-
-`compare` in `src/compare.mjs` takes the photographs of one screen before and now, writes the difference picture, and gives the size, the circles and the share that a pair needs. Give it the PNGs as they were taken. `skip` leaves out rows at the top, such as a phone's clock.
+The local server saves the choices beside the summary. In an artifact they are saved in its database, and the agent takes them in. The latest choice counts.
 
 ## Add a drawing
 
@@ -70,6 +62,10 @@ When none of the drawings fits, add one. Put a file in `src/drawings/`. It is fo
 - `css`: its styles, if it needs any.
 
 A mistake in the data throws an error that names it.
+
+## Add a command
+
+Commands are one list in `src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
 
 ## Tests
 

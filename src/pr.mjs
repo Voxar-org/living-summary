@@ -1,0 +1,52 @@
+// Claude Code runs this before and after a command (hooks/hooks.json). Before: a pull request is stopped while its summary waits for something. After: what was left for later is brought up.
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { place, here } from './store.mjs'
+import { waits } from './check.mjs'
+
+// The commands in a line, each as its words. Knows quotes, $( ), and texts given with <<, so that a mention of a command is not one.
+export function commands(line) {
+  const text = line.replace(/<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\n|\)|$)/g, '$3'), out = [[]], outer = []; let word = null, quote = ''
+  const end = () => { if (word !== null) out.at(-1).push(word); word = null }, next = () => { end(); if (out.at(-1).length) out.push([]) }
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote === "'") { if (c === "'") quote = ''; else word += c; continue }
+    if (c === '\\') { word = (word ?? '') + (text[++i] === '\n' ? '' : text[i] ?? ''); continue }
+    // Inside $( ) a command of its own stands. What was before it goes on after it.
+    if (c === '$' && text[i + 1] === '(') { outer.push([out.pop(), word, quote]); out.push([]); word = null; quote = ''; i++; continue }
+    if (c === '"') { quote = quote ? '' : '"'; word ??= ''; continue }
+    if (quote) { word += c; continue }
+    if (c === "'") { quote = c; word ??= ''; continue }
+    if (c === ')' && outer.length) { end(); const [words, w, q] = outer.pop(); out.push(words); word = (w ?? ''); quote = q; continue }
+    if (/[;&|\n()`]/.test(c)) next(); else if (/\s/.test(c)) end(); else word = (word ?? '') + c
+  }
+  end(); return out.filter(w => w.length)
+}
+const skip = /^(\w+=.*|then|do|else|if|while|until|!|\{|time|command|exec|nohup|env|sudo)$/s
+// Does the line open a pull request? Then { head: the branch it names, cd: the folders it goes to first }.
+export function opens(line) {
+  const cd = []
+  for (let w of commands(line)) {
+    while (w.length && skip.test(w[0])) w = w.slice(1)
+    const name = path.basename(w[0] || ''), args = w.slice(1), has = (...l) => args.some((a, i) => l[0] === a && l[1] === args[i + 1]), value = (...names) => { const i = args.findIndex(a => names.includes(a)); return i >= 0 ? args[i + 1] : args.find(a => names.some(n => n.startsWith('--') && a.startsWith(n + '=')))?.split('=').slice(1).join('=') }
+    if (name === 'cd' && args[0]) cd.push(args[0])
+    if (/^(ba|z|da)?sh$/.test(name) && args.some(a => /^-\w*c$/.test(a))) { const inner = opens(args[args.findIndex(a => /^-\w*c$/.test(a)) + 1] || ''); if (inner) return { ...inner, cd: [...cd, ...inner.cd] } }
+    if (args.includes('--help')) continue
+    const api = name === 'gh' && args.includes('api') && (args.some(a => a.includes('createPullRequest')) || (args.some(a => /^\/?repos\/[^/]+\/[^/]+\/pulls$/.test(a)) && (/^post$/i.test(value('-X', '--method') || '') || (!value('-X', '--method') && args.some(a => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a))))))
+    if (api || (name === 'gh' && (has('pr', 'create') || has('pr', 'new'))) || (name === 'glab' && (has('mr', 'create') || has('mr', 'new')))) {
+      const field = args.find(a => /^head=/.test(a))?.slice(5), head = (value('--head', '-H', '--source-branch', '-s') || field)?.split(':').at(-1); return { cd, ...(head && !api ? { head } : field ? { head: field.split(':').at(-1) } : {}) }
+    }
+  }
+  return null
+}
+export function answer({ hook_event_name: event, tool_name: tool, tool_input: input = {}, cwd }) {
+  const pr = tool === 'Bash' ? opens(input.command || '') : /create_(pull|merge)_request/.test(tool) ? { cd: [], head: (input.head || input.source_branch)?.split(':').at(-1) } : null
+  if (!pr) return null
+  const at = place(pr.cd.reduce((d, c) => path.resolve(d, c.replace(/^~(?=\/|$)/, process.env.HOME)), cwd)), before = event === 'PreToolUse', list = here({ ...at, branch: pr.head || at.branch }).map(s => [s, waits(s)])
+  if (before) { const wait = list.filter(([, w]) => w.wait.length); if (wait.length) return { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: ['This pull request waits. Do not open it another way.', ...wait.map(([s, w]) => `In the summary "${s.title}":\n${w.wait.join('\n')}`), 'The reader chooses on the page, or in the chat. Never choose for them.'].join('\n\n') } }
+  const later = list.flatMap(([, w]) => w.later); return !before && later.length ? { hookEventName: event, additionalContext: `Remind the reader now of what they left for later:\n${later.join('\n')}` } : null
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let o = ''; for await (const d of process.stdin) o += d
+  try { const a = answer(JSON.parse(o)); if (a) console.log(JSON.stringify({ hookSpecificOutput: a })) } catch (e) { console.error(`Whether this pull request may be opened could not be checked: ${e.message}`); process.exitCode = 2 }
+}
