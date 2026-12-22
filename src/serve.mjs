@@ -7,7 +7,8 @@ import { read, save, valid } from './issues.mjs'
 import { home, readJson, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
 import { esc } from './html.mjs'
-const types = { '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' }
+import { typeOf } from './types.mjs'
+const html = typeOf('x.html'), json = typeOf('x.json')
 // Another website that is open in the same browser reaches this address too. It cannot give our name as both the host and the origin.
 const ours = q => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(q.headers.host || '') && (!q.headers.origin || q.headers.origin === 'http://' + q.headers.host) && q.headers['content-type'] === 'application/json'
 export function serve(folder) {
@@ -19,7 +20,7 @@ export function serve(folder) {
       let c; try { c = body.length <= 1000 && JSON.parse(body) } catch { /* Not JSON: not a choice, as below. */ }
       try {
         if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
-        end(r, 200, types['.json'], '{}')
+        end(r, 200, json, '{}')
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
   }
@@ -30,10 +31,10 @@ export function serve(folder) {
     if (!f.startsWith(root)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
-      if (at === '/drawings/') return end(r, 200, types['.html'], page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
-      if (['choices.json', 'seen.json'].includes(name) && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) return q.method === 'PUT' ? put(q, r, dir, name) : end(r, 200, types['.json'], JSON.stringify(name === 'seen.json' ? {} : read(dir)))
-      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, types['.html'], page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, types['.html'], front()) : no(r, 404, 'Not found') }
+      if (at === '/drawings/') return end(r, 200, html, page({ summaries: [], drawings: true, title: 'Which drawing to use when' }))
+      if (['choices.json', 'seen.json'].includes(name) && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) return q.method === 'PUT' ? put(q, r, dir, name) : end(r, 200, json, JSON.stringify(name === 'seen.json' ? {} : read(dir)))
+      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
-    const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, types[path.extname(file)] || 'application/octet-stream', d))
+    const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, typeOf(file), d))
   })
 }
