@@ -167,7 +167,7 @@ test('on a phone the difference takes the place of the old picture, and says so'
 test('every icon can be seen, and has the same size in its column', async () => {
   const p = await open(); await p.evaluate(() => document.querySelector('[data-go="attachments"]').click()); await wait()
   const r = await p.$$eval('.view:not([hidden]) .table td .mark:last-child', x => x.map(e => { const b = e.getBoundingClientRect(), t = e.closest('td').getBoundingClientRect(); return [b.width, b.height, Math.abs(b.left + b.width / 2 - t.left - t.width / 2) < 1 && b.top >= t.top && b.bottom <= t.bottom, e.closest('td').matches('.part,.draw,.view')].join() }))
-  assert.equal(r.length, 9); assert.deepEqual([...new Set(r)], ['24,24,true,false'])
+  assert.equal(r.length, 9); assert.deepEqual([...new Set(r)], ['28,28,true,false'])
 })
 for (const w of [1280, 765, 692]) test('the data drawing has one line for each field, even gaps, and lines that cross no words, at ' + w, async () => {
   const p = await open(w), r = await p.$eval('.graph', g => {

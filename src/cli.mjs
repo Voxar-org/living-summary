@@ -43,6 +43,7 @@ const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all
 function attach(s, was, list, turn) {
   const later = s.turns.slice(s.turns.findIndex(t => t.id === turn) + 1).map(t => t.id), l = list.map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd)); return was ? stamp(was, l, turn, later) : l
 }
+  for (const d of list) attachments[d.type]?.given?.(d)
 const drawn = (s, l) => (l || []).filter(d => d.type === 'relations').flatMap(d => remember(d, s.repo))
 function put(s, p, turn) {
   const i = s.parts.findIndex(x => x.id === p.id), was = s.parts[i]

@@ -24,7 +24,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 
 ## Rules the page follows
 
-- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried. A word is added only where it says more.
+- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried, with why in it. A word is added only where it says more.
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
 - Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every attachment is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
@@ -41,7 +41,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - The number in a row stays the same at every width. There is one other layout, for phones.
 - A part says what kind it is: new feature, changed, removed, how it works now, tested.
 - What is left undone is an issue in the list at the end, never a part or only a line of text. What is attached to it always shows under it, on the same card. How many are left to decide is always in sight.
-- What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
+- What was not tried is marked as such and says why: it was skipped, it could not be tried, only automatic tests cover it, or there is no record. Each has its own icon, with the reason in a few words under it. What does not apply is a grey line. A table without a reason is not saved. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
 
 ## Comments
