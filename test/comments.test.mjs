@@ -1,21 +1,23 @@
 // What the reader marks on the page and writes, and how the agent reads and answers it.
-import test, { before, after } from 'node:test'
+import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
-import { bin, desk, temp } from './desk.mjs'
+import { desk, start, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 import { openBrowser, website } from './open.mjs'
 import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
-const becomes = async (read, want, ms = 5000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
+// The time is long, since a busy computer takes seconds to start the command.
+const becomes = async (read, want, ms = 15000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const json = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}
 // A summary with a pair of real pictures, made by the command.
 const bill = async t => {
@@ -34,7 +36,7 @@ const photo = (img, box = [5, 46, 52, 8]) => ({ part: 'bill', draw: 0, picture: 
 test('an agent gets each open comment with its id, its words, where it is, and a picture with the mark', async t => {
   const d = await bill(t); assert.match(await d.ok(['comments']), /no comment/i)
   d.said('k3f9', 'Make the photo larger', photo(d.img)); d.said('p2x8', 'Why not?\nIt works for me', { part: 'where', draw: 0, detail: 'Lock, Web' }); d.said('took', null, {}); d.said('q7q7', 'Say more', { part: 'lost', detail: 'X' })
-  const out = await d.ok(['comments']), png = out.match(/\/\S+\.png/)[0]
+  const out = await d.ok(['comments']), png = out.match(/(\/|[A-Z]:\\)\S+\.png/)[0]
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
   const [w, h] = String(magick(['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
@@ -66,13 +68,13 @@ test('comments from an artifact are taken in as choices are, and what is neither
 // ---- The local server
 // quiet: how long the reader has to be still, in ms, before the agent gets what they wrote.
 const served = async (t, d, quiet = 60000) => {
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } }); t.after(() => p.kill())
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), { port } = new URL(url)
   const put = (file, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/rides-end-anywhere/' + file, method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
   return { url, port, put, stop: () => p.kill(), state: async () => (await fetch(url + 'comments.json')).json() }
 }
 // "listen", in the background as an agent runs it.
-const listens = (t, d, port) => { let out = ''; const p = spawn(bin, ['listen', '--port', port], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); t.after(() => p.kill()); return { p, over } }
+const listens = (t, d, port) => { let out = ''; const p = start(t, ['listen', '--port', port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); return { p, over } }
 test('the server saves a comment, the latest counts, and refuses what is not one', async t => {
   const d = await bill(t), s = await served(t, d), id = 'rides-end-anywhere.k3f9', one = { id, text: 'Larger', on: { ...photo(d.img), live: { width: 390 } }, at: late }, saved = () => json(d.file)
   assert.equal(await s.put('comments.json', one), 200); assert.deepEqual(saved(), { [id]: { text: 'Larger', on: one.on, at: late } }); assert.equal(await s.put('comments.json', { ...one, text: 'Older', at: early }), 200); assert.equal(saved()[id].text, 'Larger')
@@ -141,7 +143,7 @@ test('listening needs the local server, and says so in one line', async t => {
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const show = async (url, width = 1280, first, ...told) => {
-  const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c); const touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first, ...told); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
@@ -344,6 +346,10 @@ test('each issue has a comment box in its row, and what is written there is a co
   await p.click(own('slow-photo')); await p.keyboard.press('End'); await p.keyboard.type(' Or the net?'); await p.click(own('old-lock')); await becomes(() => all(), [{ ...one, text: 'Is it the phone? Or the net?' }]); await p.keyboard.type('Never mind'); await p.keyboard.press('Escape'); assert.equal(await value(p, 'old-lock'), ''); await wait(200); assert.equal(all().length, 1)
   await p.click('.talk .count'); await becomes(() => p.evaluate(s => document.activeElement === document.querySelector(s), own('slow-photo')), true)
   await p.$eval(own('slow-photo'), e => e.select()); await p.keyboard.press('Backspace'); await p.keyboard.press('Enter'); await becomes(() => all(), [{ ...one, text: null }]); assert.deepEqual(p.errors, [])
+})
+test('what is changed in the box while it is being saved is saved after it, also when Enter was pressed meanwhile', async t => {
+  const { p, all } = await listed(t); await p.evaluate(() => { const f = fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === 'PUT') await new Promise(r => setTimeout(r, 600)); return r } })
+  await p.click(own('slow-photo')); await p.keyboard.type('Is it'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await p.keyboard.type(' the phone?'); await p.keyboard.press('Enter'); await becomes(() => all().map(c => c.text), ['Is it the phone?']); assert.deepEqual(p.errors, [])
 })
 test('an answer empties the box of an issue, and stands where the comment was made', async t => {
   const { d, p, all } = await listed(t); await p.click(own('paid-twice')); await p.keyboard.type('Really?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await d.ok(['answer', all()[0].key.split('.')[1], 'Yes, tried five times.'])

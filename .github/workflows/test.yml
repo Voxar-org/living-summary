@@ -25,13 +25,10 @@ jobs:
           - name: Linux
             os: ubuntu-26.04
             browser: /usr/bin/google-chrome
-          # Some tests are known to fail here, so a failure does not fail the run. Take known-to-fail away when they are fixed.
           - name: Windows
             os: windows-2025
             browser: C:\Program Files\Google\Chrome\Application\chrome.exe
-            known-to-fail: true
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.known-to-fail || false }}
     # The tests took 5 to 6 minutes on 4 cores of Linux. One that hangs is stopped here.
     timeout-minutes: 30
     defaults:

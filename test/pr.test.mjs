@@ -2,11 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { desk, git, temp } from './desk.mjs'
-import { opens } from '../src/pr.mjs'
-const hook = new URL('../hooks/pull-request.sh', import.meta.url).pathname
+import { goTo, opens } from '../src/pr.mjs'
+const hook = fileURLToPath(new URL('../hooks/pull-request.sh', import.meta.url))
 const ask = (d, command, { event = 'PreToolUse', tool = 'Bash', input = { command }, cwd = d.cwd, env } = {}) => new Promise(r => { const p = execFile('sh', [hook], { cwd: '/', env: { ...process.env, LIVING_SUMMARY_HOME: d.home, ...env } }, (e, out, err) => r({ code: e?.code ?? 0, out: out ? JSON.parse(out).hookSpecificOutput : null, err })); p.stdin.end(JSON.stringify({ hook_event_name: event, tool_name: tool, tool_input: input, cwd })) })
 const denied = async (d, ...a) => { const r = await ask(d, ...a); return r.out?.permissionDecision === 'deny' ? r.out.permissionDecisionReason : r.code === 2 ? r.err : null }
 
@@ -14,6 +16,9 @@ test('a command that opens a pull request is known, wherever it stands in the li
   for (const c of ['gh pr create', 'gh pr create --title "a; b" --body x', 'git push -u origin ride && gh pr create --fill', 'cd web; GH_TOKEN=x gh pr new', 'url="$(gh pr create --fill)"', "bash -c 'gh pr create'", '/opt/homebrew/bin/gh -R a/b pr create', 'gh api repos/a/b/pulls -f title=x -f head=ride', 'gh api -X POST /repos/a/b/pulls --input -', 'glab mr create', "gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'", 'gh pr create --body "$(cat <<\'EOF\'\nIt\'s done\nEOF\n)"', 'if true; then gh pr create; fi']) assert.ok(opens(c), c)
   for (const c of ['gh pr view 3', 'gh pr list && echo "gh pr create"', "git commit -m 'gh pr create is stopped'", 'gh api repos/a/b/pulls', 'gh api repos/a/b/pulls/3/comments -f body=x', 'cat > a.md <<EOF\ngh pr create\nEOF', 'grep -rn "gh pr create" .', 'gh pr create --help', 'echo gh pr create', 'gh issue create']) assert.ok(!opens(c), c)
   assert.deepEqual(opens('cd ../b && gh pr create --head me:ride'), { cd: ['../b'], head: 'ride' })
+})
+test('a folder is found as the shell means it, on Windows too, and without HOME', () => {
+  assert.equal(goTo('/a/b', ['../c', 'd'], path.posix), '/a/c/d'); assert.equal(goTo('C:\\a', ['/d/web', '../x'], path.win32), 'd:\\x'); assert.equal(goTo('/a', ['~/x']), path.resolve(os.homedir(), 'x'))
 })
 test('a pull request is stopped until the summary of its branch is handled, and says what it waits for', async t => {
   const d = desk(t); assert.equal(await denied(d, 'gh pr create'), null)

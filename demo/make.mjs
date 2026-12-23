@@ -6,13 +6,14 @@ import { execFileSync } from 'node:child_process'
 import { attachments } from '../src/attachments/index.mjs'
 import { serve } from '../src/serve.mjs'
 import { photograph } from '../src/browser.mjs'
+import { command } from './command.mjs'
 
-const id = 'bikes-without-a-station', bin = new URL('../bin/living-summary', import.meta.url).pathname, stop = m => { console.error(m); process.exit(1) }
+const id = 'bikes-without-a-station', stop = m => { console.error(m); process.exit(1) }
 const home = process.argv[2] ? path.resolve(process.argv[2]) : stop('Give a folder for the summary: node demo/make.mjs <home>'); if (fs.existsSync(path.join(home, id))) stop(`${path.join(home, id)} is there already`)
 const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'living-summary-demo-'))), at = (...p) => path.join(work, ...p)
 // The command, in a repository of its own.
 const git = (...a) => execFileSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', ...a], { cwd: work, stdio: 'pipe' })
-const run = (args, data) => { try { return execFileSync(bin, args, { cwd: work, input: data ? JSON.stringify(data) : '', env: { ...process.env, LIVING_SUMMARY_HOME: home }, encoding: 'utf8', stdio: 'pipe' }) } catch (e) { throw new Error(`living-summary ${args[0]}: ${e.stderr || e.message}`) } }
+const run = (args, data) => { try { const [file, words, how] = command(args, { cwd: work, env: { LIVING_SUMMARY_HOME: home } }); return execFileSync(file, words, { ...how, input: data ? JSON.stringify(data) : '', encoding: 'utf8', stdio: 'pipe' }) } catch (e) { throw new Error(`living-summary ${args[0]}: ${e.stderr || e.message}`) } }
 const example = (type, more) => ({ ...attachments[type].example, ...more }), file = (name, data) => { fs.writeFileSync(at(name), JSON.stringify(data)); return at(name) }
 
 try {

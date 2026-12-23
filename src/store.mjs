@@ -6,11 +6,13 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { asAdded, since } from './turns.mjs'
-export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
+export const home = () => path.resolve(process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary'))
+// A path as git writes it, also on Windows, so that two can be compared as text.
+export const slashed = (f, sep = path.sep) => sep === '\\' ? f.replaceAll('\\', '/') : f
 export const dirOf = s => path.join(home(), s.id)
 export const ask = (cwd, args, input) => { try { return execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }, git = (cwd, ...args) => ask(cwd, args)
 // The repository is the same one in all its worktrees. Outside a repository the folder counts (folder: true).
-export const place = cwd => { const repo = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return { repo: repo || cwd, branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null, folder: !repo } }
+export const place = cwd => { const repo = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return { repo: repo || slashed(cwd), branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null, folder: !repo } }
 // What the project is called: as where it was cloned from, which is the same on every computer, else as its folder.
 export const projectName = repo => (git(repo, 'remote', 'get-url', 'origin') || (path.basename(repo) === '.git' ? path.dirname(repo) : repo)).replace(/[/\\]+$/, '').split(/[/\\:]/).at(-1).replace(/\.git$/, '')
 // Whether the agent runs in a container of claude.ai, which the reader's browser does not reach and which is gone one day.
@@ -19,11 +21,15 @@ export const away = () => process.env.CLAUDE_CODE_REMOTE === 'true'
 export const session = () => process.env.CLAUDE_CODE_REMOTE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || undefined
 
 export const readJson = (file, none) => { if (!fs.existsSync(file)) return none; try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { throw new Error(`${file} cannot be read: ${e.message}`) } }
+// Windows does not replace a file while somebody has it open, such as whoever reads it or a virus scanner. That is over in a moment, so it is tried again, for a second at most.
+export function replace(from, to, rename = fs.renameSync) {
+  for (let n = 0; ; n++) try { return rename(from, to) } catch (e) { if (n === 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) { fs.rmSync(from, { recursive: true, force: true }); throw e } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50) }
+}
 // Written beside and moved, so that a reader never gets half a file.
-export function writeJson(file, data) { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}`; fs.writeFileSync(part, JSON.stringify(data, null, 1) + '\n'); fs.renameSync(part, file) }
+export function writeJson(file, data) { fs.mkdirSync(path.dirname(file), { recursive: true }); const part = `${file}.${process.pid}`; fs.writeFileSync(part, JSON.stringify(data, null, 1) + '\n'); replace(part, file) }
 // A summary as it was saved. What is attached had another name before.
 const renamed = x => { if (!x.draw) return x; const { draw, ...rest } = x; return { ...rest, attachments: rest.attachments || draw } }
-export const load = file => { const s = readJson(file); return s && { ...s, parts: s.parts.map(renamed) } }
+export const load = file => { const s = readJson(file); return s && { ...s, ...(s.repo && { repo: slashed(s.repo) }), parts: s.parts.map(renamed) } }
 export { renamed }
 // What takes attachments: the parts and the issues.
 export const holders = s => [...s.parts, ...(s.issues || [])]

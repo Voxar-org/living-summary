@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { desk } from './desk.mjs'
 import { openBrowser } from './open.mjs'
@@ -65,7 +66,7 @@ test('the page shows a turn’s date when it is pointed at, keeps the order, and
   const titles = await p.evaluate(() => [...document.querySelectorAll('[data-turn]')].map(b => b.title)); assert.match(titles[0], /2 Jan 2026/); assert.equal(titles[1], '')
   // In an artifact the page itself finds out what is new.
   await p.evaluateOnNewDocument(() => { window.got = { s: { turn: 'b', before: null } }; window.claude = { use: async () => ({ collection: c => ({ onSnapshot: f => setTimeout(() => f({ docs: [], metadata: { fromCache: false } }), 20), doc: id => ({ get: async () => ({ exists: c === 'seen', data: () => window.got[id] }), set: async v => { if (c === 'seen') window.got[id] = v } }) }) }) } })
-  const file = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'ls-page-')), 'p.html'); t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true })); fs.writeFileSync(file, page({ summaries: [s] })); await p.goto('file://' + file)
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ls-page-')), 'p.html'); t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true })); fs.writeFileSync(file, page({ summaries: [s] })); await p.goto('file://' + file)
   const until = async f => { const end = Date.now() + 15000; while (!await f() && Date.now() < end) await new Promise(r => setTimeout(r, 100)); return f() }
   assert.ok(await until(async () => JSON.stringify(await lists()) === '[["early"],["b","a"]]'), JSON.stringify(await lists())); await p.mouse.move(200, 300); await p.mouse.move(220, 320); assert.ok(await until(() => p.evaluate(() => window.got.s.turn === 'early'))); assert.equal(await p.evaluate(() => window.got.s.before), 'b')
 })
@@ -74,7 +75,7 @@ test('a summary made by mistake is moved away, not deleted, and never one the re
   await d.no(/no summary "nope"/, ['remove', '--summary', 'nope']); await d.no(/not both|only/i, ['remove', 'slow-photo', '--summary', 'rides'])
   await d.ok(['choose', 'slow-photo', 'no', '--said', 'leave it']); await d.no(/reader.*chosen/, ['remove', '--summary', 'rides']); await d.ok(['choose', 'slow-photo', 'none', '--said', 'wait'])
   const said = text => fs.writeFileSync(path.join(dir, 'comments.json'), JSON.stringify({ 'rides.k3f9': { text, on: {}, at: '2026-01-01T10:00:00.000Z' } })); said('Larger, please'); await d.no(/reader.*written/, ['remove', '--summary', 'rides']); said(null)
-  const out = await d.ok(['remove', '--summary', 'rides']); for (const w of [/"Rides"/, /1 turn/, /1 part/, /Slow photo/, /Tell the reader/, /removed\/rides/]) assert.match(out, w)
+  const out = await d.ok(['remove', '--summary', 'rides']); for (const w of [/"Rides"/, /1 turn/, /1 part/, /Slow photo/, /Tell the reader/, /removed[\\/]rides/]) assert.match(out, w)
   assert.ok(!fs.existsSync(dir)); assert.equal(JSON.parse(fs.readFileSync(path.join(d.home, 'removed', 'rides', 'summary.json'), 'utf8')).title, 'Rides'); await d.no(/no summary/i, ['show']); assert.match(await d.ok(['find']), /Nothing yet/)
-  await d.ok(['start', 'Rides', '--turn', 'Return']); assert.match(await d.ok(['remove', '--summary', 'rides']), /removed\/rides-2/); await d.ok(['start', 'Removed', '--turn', 'Return']); assert.equal(d.saved().id, 'removed-2', 'the folders that are not summaries keep their names')
+  await d.ok(['start', 'Rides', '--turn', 'Return']); assert.match(await d.ok(['remove', '--summary', 'rides']), /removed[\\/]rides-2/); await d.ok(['start', 'Removed', '--turn', 'Return']); assert.equal(d.saved().id, 'removed-2', 'the folders that are not summaries keep their names')
 })

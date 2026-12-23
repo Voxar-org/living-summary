@@ -18,6 +18,9 @@ const ours = q => here(q) && (!q.headers.origin || q.headers.origin === 'http://
 const most = { 'choices.json': 1000, 'comments.json': 16000, 'seen.json': 1000, 'sent.json': 1000 }
 // How long the reader has to be still before the agent gets what they wrote, and how long something half written may hold what is saved, in ms.
 const still = +(process.env.LIVING_SUMMARY_QUIET || 10000), longest = 120000
+// What is not served here. A copied app is only at its own origin, never at this one, where it could choose for the reader. The pictures from sessions are for the agent alone, and so are the summaries that were taken away.
+// Windows knows a file by more names than one: with \, with a dot or a space at the end, and with : and more after it. No address of ours has those.
+export const hidden = at => /^\/([^/]+\/live|past|data|removed)(\/|$)/i.test(at) || /[\\:]|[. ](\/|$)/.test(at)
 export function serve(folder) {
   const root = path.resolve(folder), end = (r, code, type, body) => { r.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "frame-ancestors 'none'" }); r.end(body) }, no = (r, code, why) => end(r, code, 'text/plain', why)
   // The agents that wait for comments, by folder. Each holds its connection open, so one that was stopped in any way is gone from here at once.
@@ -52,8 +55,7 @@ export function serve(folder) {
     if (!here(q)) return no(r, 403, 'Not an address of this computer')
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
     const f = path.join(root, at), dir = path.dirname(f), name = path.basename(f)
-    // A copied app is only at its own origin, never at this one, where it could choose for the reader. The pictures from sessions are for the agent alone, and so are the summaries that were taken away.
-    if (!f.startsWith(root) || /^\/([^/]+\/live|past|data|removed)(\/|$)/i.test(at)) return no(r, 404, 'Not found')
+    if (!f.startsWith(root.endsWith(path.sep) ? root : root + path.sep) || hidden(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
       if (at === '/attachments/') return end(r, 200, html, page({ summaries: [], gallery: true, title: 'Which attachment to use when' }))

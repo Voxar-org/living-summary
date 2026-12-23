@@ -154,7 +154,7 @@ for (const b of boxes) {
     b.point.onmousedown = e => e.preventDefault()
     b.point.onclick = () => { if (pointing === b) return setMarking(false); if (b.place) { b.place = undefined; sayBox(b); outline(); if (b.field.value.trim()) saveBox(b); return } setMarking(true, b) }
   }
-  b.field.onkeydown = e => { if (saves(e)) { e.preventDefault(); saveBox(b, sends(e)) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
+  b.field.onkeydown = e => { if (saves(e)) { e.preventDefault(); /* Also while something is being saved: then this is saved after it. */ b.again = true; saveBox(b, sends(e)) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
   // Who asks for more can say of what. On touch the keyboard would come up over the page.
   for (const c of $$('[data-choose]', b.row)) c.addEventListener('click', () => { sayBox(b); if (b.row.dataset.choice === 'explain' && matchMedia('(hover:hover)').matches) b.field.focus({ preventScroll: true }) })
 }

@@ -3,7 +3,8 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { serve } from '../src/serve.mjs'
+import { hidden, serve } from '../src/serve.mjs'
+import { replace } from '../src/store.mjs'
 import { temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
@@ -20,6 +21,14 @@ const begin = async (t, { width = 1280, height = 800, seen = 'photo', first } = 
   const again = async p => { await p.reload(); await usable(p) }, turn = () => { const s = json(path.join(dir, 'summary.json')); s.turns.push({ id: 'pay', name: 'Pay' }); s.parts[0].turns.push('pay'); write(s) }
   return { dir, show, again, turn, p: await show() }
 }
+test('no other name that Windows has for a file gets to what is not served', () => {
+  for (const at of ['/rides/live/x/index.html', '/past/a/1.png', '/rides\\live\\x\\index.html', '/past\\a', '/data/a.json', '/removed/rides/', '/removed\\rides', '/past./a', '/past /a', '/past::$INDEX_ALLOCATION/a']) assert.ok(hidden(at), at)
+  for (const at of ['/', '/rides/', '/rides/img/0123abcd.jpg', '/rides/comments.json', '/attachments/']) assert.ok(!hidden(at), at)
+})
+test('a file that somebody has open for a moment is replaced when they are done, and what goes wrong otherwise is told at once', () => {
+  const fails = (times, code) => { let n = 0; return { f: () => { if (n++ < times) throw Object.assign(new Error(code), { code }) }, n: () => n } }, short = fails(2, 'EPERM'), other = fails(9, 'ENOSPC')
+  replace('ls-none', 'x', short.f); assert.equal(short.n(), 3); assert.throws(() => replace('ls-none', 'x', other.f), /ENOSPC/); assert.equal(other.n(), 1)
+})
 const usable = p => p.waitForSelector('.talk [data-mark]:not([disabled])')
 const picked = p => p.$$eval('[data-turn][aria-pressed=true]', l => l.map(b => b.dataset.turn).sort()), press = (p, turn) => p.$eval(`[data-turn="${turn}"]`, b => b.click())
 const row = '.issue[data-about="old-locks"]', chosen = p => p.$eval(row, e => e.dataset.choice), choose = (p, c) => p.$eval(`${row} [data-choose=${c}]`, b => b.click())
@@ -43,9 +52,10 @@ test('the line of a turn goes on to the edge of the screen where it has more out
   const { p } = await begin(t); await press(p, 'phone'); await press(p, 'return')
   // How many lines end at each edge, and how many picked turns say that they have more there.
   const ends = () => p.evaluate(() => { const top = document.querySelector('.task').getBoundingClientRect().bottom, l = [...document.querySelectorAll('#lines .on')].map(e => e.getPointAtLength(e.getTotalLength()).y), more = [...document.querySelectorAll('[data-turn][aria-pressed=true] small')].map(e => e.textContent); return { up: l.filter(y => y <= top).length, down: l.filter(y => y >= innerHeight).length, says: { up: more.filter(m => m.includes('above')).length, down: more.filter(m => m.includes('below')).length } } })
-  const agree = async want => { let is; await becomes(async () => { is = await ends(); return is.up === is.says.up && is.down === is.says.down && !!want(is) || JSON.stringify(is) }, true) }
-  await agree(e => !e.up && e.down === 1); await p.evaluate(() => scrollTo(0, 1e6)); await agree(e => e.up === 1 && !e.down); await press(p, 'phone'); await agree(e => e.up === 2 && !e.down)
-  await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2 - 400)); await agree(e => e.up && e.down); await press(p, 'phone'); await press(p, 'return'); await agree(e => !e.up && !e.down)
+  // go: where the page is scrolled to. Each time anew, since the page may still grow under it.
+  const agree = async (want, go) => { let is; await becomes(async () => { if (go) await p.evaluate(go); is = await ends(); return is.up === is.says.up && is.down === is.says.down && !!want(is) || JSON.stringify(is) }, true) }
+  await agree(e => !e.up && e.down === 1); const end = () => scrollTo({ top: 1e6, behavior: 'instant' }); await agree(e => e.up === 1 && !e.down, end); await press(p, 'phone'); await agree(e => e.up === 2 && !e.down, end)
+  await agree(e => e.up && e.down, () => scrollTo({ top: document.documentElement.scrollHeight / 2 - 400, behavior: 'instant' })); await press(p, 'phone'); await press(p, 'return'); await agree(e => !e.up && !e.down)
   await press(p, 'return'); await p.setViewport({ width: 1280, height: 6000 }); await p.evaluate(() => scrollTo(0, 0)); await agree(e => !e.up && !e.down)
 })
 test('the page opens where it was left, also when what is above has another height, and at its top when a turn has come', async t => {
