@@ -24,15 +24,16 @@ const has = (e, t) => e.dataset.t?.split(' ').includes(t)
 const button = t => $(`[data-turn="${CSS.escape(t)}"]`, view)
 // The smallest things a turn changed: a detail before the part it is in, and what is attached to a part before the part.
 function targets(t) {
-  const all = $$('[data-t]', view).filter(e => has(e, t) && shown(e) && !(e.matches('.gone.is') && shown(e.previousElementSibling)))
+  const all = $$('[data-t]', view).filter(e => has(e, t) && shown(e))
   return all.filter(e => !all.some(o => o !== e && e.contains(o))).flatMap(e => { const s = e.matches('.part') ? $$('.draw', e) : []; return s.length ? s : [e] })
 }
 // The box is around the whole drawing, once: inside it, the colours of the changes say what is different.
 const drawingOf = e => e.closest('.draw') || e
+let rings = new Map()
 const active = () => [...new Set([...on, ...(peek ? [peek] : [])])].filter(t => button(t) && shown(button(t)))
 function mark() {
   for (const e of $$('[data-on]')) { delete e.dataset.on; e.style.boxShadow = '' }
-  const rings = new Map()
+  rings = new Map()
   for (const t of active()) for (const e of new Set(targets(t).map(drawingOf))) rings.set(e, [...(rings.get(e) || []), button(t).style.getPropertyValue('--c')])
   for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('.issue') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
   view.classList.toggle('picking', rings.size > 0 && (theirs || !!peek))
@@ -46,14 +47,14 @@ function lines() {
   for (const [n, t] of active().entries()) {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
     let above = 0, below = 0; const down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
-    // A line stops at the row of a table, where it crosses none of its words.
-    for (const e of new Set(targets(t).map(e => e.matches('td') ? e.parentElement : e))) {
+    // One line to each box, which stops at its border: at the outermost, when several turns have one there.
+    for (const e of new Set(targets(t).map(drawingOf))) {
       // It stays level with the turn's own dot for as long as that is beside what was changed.
-      const q = e.getBoundingClientRect(), X = q.left - (e.matches('tr,th,.call,.issue') ? 0 : 6), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
+      const q = e.getBoundingClientRect(), X = q.left - (e.matches('.issue') ? 0 : 2 + 4 * (rings.get(e)?.length || 1)), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
       if (Y < top) { above++; continue }
       if (Y > end) { below++; continue }
       if (!wide.matches) continue
-      // Down the margin first, so that a line crosses only the row it goes to.
+      // Down the margin first, so that a line crosses nothing on its way.
       const k = Math.min(12, Math.abs(Y - y) / 2) * Math.sign(Y - y), h = Math.abs(k)
       svg.append(make('path', { d: `M${x} ${y}H${G - h}Q${G} ${y} ${G} ${y + k}V${Y - k}Q${G} ${Y} ${G + h} ${Y}H${X}`, stroke: c }), make('circle', { cx: X, cy: Y, r: 5, fill: c }))
     }
