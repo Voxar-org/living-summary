@@ -4,8 +4,10 @@ import path from 'node:path'
 // Starts the browser the tests use: the one named in BROWSER, or the first of these that is installed.
 import { findBrowser } from '../src/browser.mjs'
 import puppeteer from 'puppeteer-core'
+// A computer without a mouse, such as a container, says that it is touched. The tests are of a page with a mouse, except where they ask for touch.
+const mouse = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'
 export const openBrowser = () => {
-  return puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ['--no-first-run'] })
+  return puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ['--no-first-run', mouse] })
 }
 // A glide is over: until then the browser's own picture of the page lies over it, and takes every press.
 export const glided = async p => { await new Promise(r => setTimeout(r, 200)); await p.waitForFunction(() => !document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition'))); await new Promise(r => setTimeout(r, 50)) }

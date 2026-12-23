@@ -1,7 +1,7 @@
 // Writes a made-up transcript as Claude Code does: one JSON object a line, each a minute after the one before.
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { magick } from '../src/magick.mjs'
 export const folderOf = (config, cwd) => path.join(config, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
 let ids = 0
 export function session(config, cwd, id, { start = '2026-01-05T10:00:00.000Z', branch = 'ride', folder = folderOf(config, cwd), side = false } = {}) {
@@ -27,4 +27,4 @@ export function session(config, cwd, id, { start = '2026-01-05T10:00:00.000Z', b
   return s
 }
 const made = new Map()
-export const image = (colour, type = 'png') => { const k = colour + type; if (!made.has(k)) made.set(k, execFileSync('magick', ['-size', '30x40', 'xc:' + colour, type + ':-']).toString('base64')); return { type: 'image', source: { type: 'base64', media_type: 'image/' + (type === 'jpg' ? 'jpeg' : type), data: made.get(k) } } }
+export const image = (colour, type = 'png') => { const k = colour + type; if (!made.has(k)) made.set(k, magick(['-size', '30x40', 'xc:' + colour, type + ':-']).toString('base64')); return { type: 'image', source: { type: 'base64', media_type: 'image/' + (type === 'jpg' ? 'jpeg' : type), data: made.get(k) } } }

@@ -5,7 +5,8 @@ import path from 'node:path'
 import { readJson, saveLatest, timed, writeJson } from './store.mjs'
 import { bubble, esc } from './html.mjs'
 import { key, read as chosen, sorted } from './issues.mjs'
-import { magick, sizeOf } from './pictures.mjs'
+import { magick } from './magick.mjs'
+import { sizeOf } from './pictures.mjs'
 
 const word = (v, most = 300) => typeof v === 'string' && v.length > 0 && v.length <= most, count = v => Number.isInteger(v) && v >= 0 && v < 1000
 // What was marked. Every key may be left out: part, issue (their ids), draw (which attachment of it), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), items (several things in one attachment, each { detail, side, nth }), own (written in the issue's box, where it also shows), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
@@ -52,7 +53,7 @@ function picture({ id, on }, dir) {
     // A tall picture keeps its width, since it is a phone's.
     const side = h > w ? w : w * .2, above = Math.min(w, h) * .35, l = Math.max(0, x - side), t = Math.max(0, y - above); shot.push('-crop', `${Math.round(Math.min(w, x + bw + side) - l)}x${Math.round(Math.min(h, y + bh + above) - t)}+${Math.round(l)}+${Math.round(t)}`, '+repage')
   }
-  magick(from, '-fill', 'none', ...drawn, ...shot, '-resize', '1000x1000>', to); return on.live ? `On its picture, as the app began: ${to}` : to
+  magick([from, '-fill', 'none', ...drawn, ...shot, '-resize', '1000x1000>', to]); return on.live ? `On its picture, as the app began: ${to}` : to
 }
 // A few lines for each: what an agent reads costs.
 export const line = (c, s, dir) => {

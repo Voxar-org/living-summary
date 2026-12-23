@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
 import { bin, desk, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 import { openBrowser, website } from './open.mjs'
+import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -18,7 +19,7 @@ const becomes = async (read, want, ms = 5000) => { const end = Date.now() + ms; 
 const json = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}
 // A summary with a pair of real pictures, made by the command.
 const bill = async t => {
-  const d = desk(t), pic = (n, ...a) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, path.join(d.cwd, n)])
+  const d = desk(t), pic = (n, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, path.join(d.cwd, n)])
   pic('a.png', '-draw', 'rectangle 20,20 200,60'); pic('b.png', '-draw', 'rectangle 20,20 200,60', '-draw', 'rectangle 20,300 200,340')
   await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); await d.ok(['no-issues'])
   await d.ok(['add'], [{ id: 'bill', kind: 'changed', title: 'Station replaced by a photo', text: 'As it was asked.', attachments: [{ type: 'pair', what: 'Station replaced', page: 'on the bill', before: 'a.png', now: 'b.png' }] }, { id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Pay', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Lock', cells: ['no', 'yes'] }] }] }])
@@ -35,9 +36,9 @@ test('an agent gets each open comment with its id, its words, where it is, and a
   d.said('k3f9', 'Make the photo larger', photo(d.img)); d.said('p2x8', 'Why not?\nIt works for me', { part: 'where', draw: 0, detail: 'Lock, Web' }); d.said('took', null, {}); d.said('q7q7', 'Say more', { part: 'lost', detail: 'X' })
   const out = await d.ok(['comments']), png = out.match(/\/\S+\.png/)[0]
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
-  const [w, h] = String(execFileSync('magick', ['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
+  const [w, h] = String(magick(['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
-  const mark = String(execFileSync('magick', [png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#d06f00', '-fill', 'black', '-opaque', '#d06f00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
+  const mark = String(magick([png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#d06f00', '-fill', 'black', '-opaque', '#d06f00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
   assert.match(await d.ok(['comments', 'p2x8']), /^p2x8/m); assert.doesNotMatch(await d.ok(['comments', 'p2x8']), /k3f9/); await d.no(/no comment "x"/i, ['comments', 'x'])
 })
 test('a spot, a missing picture and a comment without a place are read as well', async t => {

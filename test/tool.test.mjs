@@ -3,13 +3,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { openBrowser } from './open.mjs'
+import { findBrowser } from '../src/browser.mjs'
 import { page } from '../src/page.mjs'
 import { bin, desk, git, temp } from './desk.mjs'
+import { magick } from '../src/magick.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
-const png = (file, ...args) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
+const png = (file, ...args) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
 
 test('a summary belongs to its repository and branch, also from another worktree', async t => {
   const d = desk(t); await d.no(/no summary.*start/i, ['show']); await begin(d)
@@ -100,19 +102,19 @@ test('the same pages in a folder from before and in one from now get the same na
   await d.ok(['photograph', 'one', ...at('before', 'index.html', 'bikes/index.html')]); await d.ok(['photograph', 'two', ...at('now', 'index.html', 'bikes/index.html')]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'one')).sort(), ['bikes-index.png', 'index.png']); assert.match(await d.ok(['compare', 'one', 'two']), /2 of 2 differ/)
 })
 test('a pair that goes on from another one says that the other shows an old screen', async t => {
-  const d = desk(t); await begin(d); const pic = (n, c) => execFileSync('magick', ['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
+  const d = desk(t); await begin(d); const pic = (n, c) => magick(['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
   const pair = (id, before, now) => ({ id, kind: 'changed', title: id, attachments: [{ type: 'pair', what: id, page: 'on the bill', before: before + '.png', now: now + '.png' }] })
   assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'b')), /old screen/); await d.ok(['turn', 'Later']); assert.match(await d.ok(['add'], pair('second', 'b', 'c')), /first.*old screen/s)
   await d.ok(['remove', 'second']); assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'c')), /old screen/)
 })
 test('the page for the chat is a picture of what is new, and a page can be photographed', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere', text: 'With a photo.' }); const file = (await d.ok(['picture'])).trim().split('\n').at(-1)
-  const size = f => String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
+  const size = f => String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
   await d.ok(['turn', 'Photo']); await d.ok(['add'], table({ name: 'Pay', cells: ['yes', 'no'] })); await d.ok(['photograph', 'shots', 'data:text/html,<title>Hi</title><body style="margin:0;height:1200px">Hi', '--width', '400']); const [one] = fs.readdirSync(path.join(d.cwd, 'shots')); assert.deepEqual(size(path.join(d.cwd, 'shots', one)), [800, 2400])
 })
 test('a picture for the chat is seen without scrolling: the first change whole, a line for each of the others, and how many issues are left', async t => {
   const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, attachments: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
-  const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number) }
+  const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number) }
   await d.ok(['add'], [1, 2, 3, 4, 5, 6].map(tall)); for (const n of ['One', 'Two', 'Three', 'Four']) await d.ok(['issue', n + ' is slow']); const [w, h] = await look(); assert.equal(w, 1520); assert.ok(h > 1200 && h <= 2000, String(h))
   await d.ok(['add'], Array.from({ length: 30 }, (_, i) => tall(i + 10))); assert.ok((await look())[1] <= 2000)
   const s = d.saved(), b = await openBrowser(); t.after(() => b.close()); const p = await b.newPage(); await p.setViewport({ width: 760, height: 844 }); await p.setContent(page({ summaries: [{ ...s, parts: s.parts.slice(0, 6) }], picture: true })); await p.evaluate(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 100))))
@@ -179,4 +181,18 @@ test('a pull request waits for a question until it is answered, in the chat too,
   await d.no(/words/, ['answered', id]); await d.no(/answered/, ['fixed', id]); await d.no(/skip, explain/, ['choose', id, 'next', '--said', 'x']); await d.ok(['issue', 'Slow photo']); await d.no(/next, later, no, explain/, ['choose', 'slow-photo', 'skip', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'no', '--said', 'x'])
   await d.ok(['answered', id, '--said', 'Yes, let them go']); const q = d.saved().issues[0]; assert.equal(q.fixed, 'photo'); assert.equal(q.said, 'Yes, let them go'); await d.ok(['check'])
   await d.ok(['question', 'Which price?', '--text', 'x']); assert.equal((await d.run(['check'])).code, 1); await d.ok(['choose', 'which-price', 'skip', '--said', 'Not important']); await d.ok(['check'])
+})
+test('pictures are made with either version of ImageMagick, and without any the message says what is missing', async t => {
+  // Folders with only the commands that are named, as a computer with that version has them.
+  const real = Object.fromEntries(['magick', 'convert', 'identify', 'node', 'git', 'readlink', 'dirname', 'sh'].map(n => [n, (process.env.PATH || '').split(path.delimiter).map(p => path.join(p, n)).find(f => fs.existsSync(f))])), only = names => { const dir = temp(t, 'ls-path-'); for (const n of names) if (real[n]) fs.symlinkSync(real[n], path.join(dir, n)); return dir }
+  const needed = ['node', 'git', 'readlink', 'dirname', 'sh'], pair = { kind: 'changed', title: 'Bill', attachments: [{ type: 'pair', what: 'Photo added', page: 'to the bill', before: 'a.png', now: 'b.png' }] }
+  const begun = async names => { const d = desk(t, { PATH: only([...needed, ...names]) }); await begin(d); for (const [n, ...more] of [['a'], ['b', '-draw', 'rectangle 20,300 200,340']]) png(path.join(d.cwd, n + '.png'), '-draw', 'rectangle 20,20 200,60', ...more); return d }
+  const tried = [['magick'], ['convert', 'identify']].filter(l => l.every(n => real[n])); assert.ok(tried.length)
+  for (const names of tried) { const d = await begun(names); await d.ok(['add'], pair); const [a] = d.saved().parts[0].attachments; assert.deepEqual(a.size, [360, 640]); assert.equal(a.circles.now.length, 1) }
+  const d = await begun([]); await d.no(/ImageMagick.*"magick" nor "convert"/, ['add'], pair); assert.equal(d.saved().parts.length, 0)
+})
+test('a browser is found by its name, where the usual places have none', async t => {
+  const dir = temp(t, 'ls-path-'); fs.writeFileSync(path.join(dir, 'google-chrome'), ''); const was = [process.env.PATH, process.env.BROWSER, fs.existsSync]
+  t.after(() => { process.env.PATH = was[0]; if (was[1] !== undefined) process.env.BROWSER = was[1]; fs.existsSync = was[2] }); delete process.env.BROWSER; process.env.PATH = dir; fs.existsSync = f => f.startsWith(dir) && was[2](f)
+  assert.equal(findBrowser(), path.join(dir, 'google-chrome')); process.env.PATH = temp(t, 'ls-none-'); assert.throws(findBrowser, /BROWSER/)
 })

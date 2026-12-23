@@ -1,7 +1,6 @@
 // Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in yellow.
-// Needs ImageMagick 7 (magick). Give it the photographs as they were taken (PNG): rows that only moved are found by being exactly alike.
-import { execFileSync } from 'node:child_process'
-const magick = (args, input) => execFileSync('magick', args, { input, maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'pipe'] })
+// Give it the photographs as they were taken (PNG): rows that only moved are found by being exactly alike.
+import { magick } from './magick.mjs'
 const round = v => Math.round(v * 10) / 10
 
 function read(file, W) {

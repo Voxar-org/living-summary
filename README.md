@@ -16,7 +16,7 @@ claude plugin marketplace add <folder or address>
 claude plugin install living-summary@living-summary
 ```
 
-It needs Node 22 or later. Pictures need ImageMagick 7, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
+It needs Node 22 or later. Pictures need ImageMagick, version 7 or 6, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
 
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
@@ -160,7 +160,7 @@ npm install
 npm test
 ```
 
-They need Node 22, ImageMagick 7, and a browser made from Chromium. Set `BROWSER` to its path if it is not found.
+They need Node 22, ImageMagick, and a browser made from Chromium. Set `BROWSER` to its path if it is not found.
 
 ## License
 
