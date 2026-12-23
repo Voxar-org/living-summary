@@ -178,15 +178,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
 2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, with the label it prints, then `living-summary published <address>`. A search finds only the label of the newest version, so one without it cannot be found by its project.
 
-**The project** is an artifact of its own, one for all sessions.
-
-- **Only the reader starts one.** Never make it by yourself. When there is a second session on the project, you may suggest it, in one line, and they decide.
-- **Once there is one, keep it up to date** without being asked, and whenever the reader says that it is out of step.
-- **Work goes in when it has landed, not before:** when it is merged, or is otherwise where the project keeps what counts. The tool does not know that, so you find it out. The summary of the session itself is always kept up to date, landed or not.
-- **If it has not landed when you end,** say in one line that the project's page does not have it yet. When you update the page later, take in what has landed since from earlier sessions too.
-- **The page takes in every session of the project that is on this computer.** If one of them has work that has not landed, do not publish it. Say which one it is.
-
-To make or update it:
+**The project** is an artifact of its own, one for all sessions. Only the reader starts one. With a second session on the project you may suggest it, in one line, and they decide. Once there is one, keep it up to date without being asked, and whenever the reader says that it is out of step. **Work goes in when it has landed, not before:** when it is merged, or is otherwise where the project keeps what counts. The tool does not know that, so you find it out. If it has not landed when you end, say in one line that the project's page does not have it yet. The session's own summary is always kept up to date, landed or not. The page takes in every session of the project that is on this computer: if one has work that has not landed, do not publish it, and say which one. To make or update it, also with what has landed since from earlier sessions:
 
 1. Find it among the reader's artifacts: its title is "<name> project". Those of the sessions are found as said below, by their labels, once for each repository of the project.
 2. Download its `state.json`, and `living-summary gather <file>`. Leave the pictures where they are: the page is made without them. If there is no artifact yet, gather the `state.json` and the pictures of each session's artifact instead. It says which pictures it lacks, and only those have to be downloaded. One that says there is no `state.json` was published by an older version, and cannot be gathered.
