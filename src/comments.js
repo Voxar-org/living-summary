@@ -237,9 +237,9 @@ const letters = 'abcdefghjkmnpqrstuvwxyz23456789', newKey = () => { let k; do k 
 function begin(l, target, box) {
   if (pointing) { const b = pointing, { issue, ...place } = onOf(target, box); b.place = place; setMarking(false); sayBox(b); b.field.focus({ preventScroll: true }); showPlace(b); return }
   picked = target; writeAt(l, areaOf(target, l, box), { key: newKey(), on: onOf(target, box) }, isSpot(box)) }
-// The app is asked what is there first. With a name, a click marks all of that thing.
+// The app is asked what is there first. A click marks all that the outline shows: the thing in the app when it has a name, else the whole picture or app. A part of it is drawn.
 async function askFirst(l, target, box, at) {
-  if (target.kind.ask && at) { const h = await target.kind.ask(target.el, at); if (!marking() || writing) return; if (h?.label && box && !box[2] && !box[3]) box = h.box }
+  if (target.kind.ask && at) { const h = await target.kind.ask(target.el, at); if (!marking() || writing) return; if (h?.label && !box) box = h.box }
   begin(l, target, box)
 }
 // What the pointer is on in the app is outlined. One question at a time, and then the last place.
@@ -292,7 +292,7 @@ function markOn(surface, l) {
   on('click', e => {
     e.preventDefault(); e.stopImmediatePropagation(); if (drawing && e.detail) { drawing = false; return }
     if (writing) return field.focus()
-    const t = targetAt(e.target, l), at = e.detail ? [e.clientX, e.clientY] : null; if (t) askFirst(l, t, t.kind.box && at ? boxOf(t.kind.frame(t.el, l), at) : undefined, at)
+    const t = targetAt(e.target, l), at = e.detail ? [e.clientX, e.clientY] : null; if (t) askFirst(l, t, undefined, at)
   })
   // No text is selected, no picture is dragged away, and the field keeps the keyboard.
   for (const type of ['mousedown', 'dragstart']) on(type, e => e.preventDefault())
