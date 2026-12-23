@@ -147,20 +147,20 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 **Once, for a new summary**
 
-1. `living-summary page` writes the files, and prints which to publish and the capabilities to declare. Publish them as a new artifact, with the runtime contract that is current. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
+1. `living-summary page` writes the files, and prints which to publish, their label and the capabilities to declare. Publish them as a new artifact, with that label and the runtime contract that is current. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
 2. Declare the capabilities as they were printed, all at once: a first publish does not take them. Only the owner and editors can then choose and comment.
 3. `living-summary published <address>`.
 
 **In every turn**
 
 1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
-2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, then `living-summary published <address>`.
+2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, with the label it prints, then `living-summary published <address>`. A search finds only the label of the newest version, so one without it cannot be found by its project.
 
 **The reader sends by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments, and what the reader chose to fix, to have explained, to skip or to take back. Take it all in as above, and run `living-summary comments`. Do what it prints and what the message names, also when only the message says that something was taken back: a new container does not know what you were given before. Answer each comment with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
 
 **Look at the picture, not at the artifact.** Use `living-summary picture` to check your work. To scroll in the artifact in the reader's browser counts as them having seen it, and then nothing is marked as new.
 
-**When the summary is not on this computer,** such as in a new chat about the same work: find its artifact by the title or ask for its address, download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
+**When the summary is not on this computer,** such as in a new chat about the same work: search the reader's artifacts for "Living summary of <repository>", which is in the label of each, also when the title does not name the project. `living-summary turn` prints the exact words when there is none here. The search takes them word for word, and shows only titles. One from before there were labels is found by its title. Else ask for its address. Then download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
 
 It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments.
 

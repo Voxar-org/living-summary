@@ -1,5 +1,5 @@
 // What the reader marks on the page and writes, and how the agent reads and answers it.
-import test, { before, after } from 'node:test'
+import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -13,8 +13,11 @@ import { openBrowser, website } from './open.mjs'
 import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
-const becomes = async (read, want, ms = 5000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
+// The time is long, since a busy computer takes seconds to start the command.
+const becomes = async (read, want, ms = 15000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const json = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}
 // A summary with a pair of real pictures, made by the command.
 const bill = async t => {
@@ -140,7 +143,7 @@ test('listening needs the local server, and says so in one line', async t => {
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const show = async (url, width = 1280, first, ...told) => {
-  const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c); const touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first, ...told); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
