@@ -70,9 +70,9 @@ test('what is attached to an issue can be opened and commented on, and the comme
   await p.waitForSelector('.talk [data-mark]:not([disabled])'); const press = async s => { await p.$eval(s, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); await p.click(s) }
   await press('.issue .shot'); assert.ok(await p.$eval('#full', e => e.open)); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#full').open); await p.click('.talk [data-mark]'); const on = []
   for (const s of ['.issue .shot img', '.issue td.no', '.issue .picture figcaption', '.issue>div>b']) { await press(s); await p.waitForSelector('.write:not([hidden])'); await p.keyboard.type('x'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('.write').hidden); on.push(Object.values(JSON.parse(fs.readFileSync(saved, 'utf8'))).at(-1).on) }
-  const [picture, ...others] = on; assert.deepEqual(picture, { issue: 'old-locks', draw: 0, picture: 'Waits here' }); assert.deepEqual(others, [{ issue: 'old-locks', draw: 2, detail: 'Upload, Phone' }, { issue: 'old-locks', draw: 0 }, { issue: 'old-locks' }])
-  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.keyboard.press('Escape'); await p.evaluate(() => scrollTo(0, 0)); await wait(300); const was = await places(); assert.equal(was.length, 3)
-  // The one on the issue itself stands in its box.
-  assert.equal(await p.$eval('.issue .own textarea', e => e.value), 'x')
+  const [picture, ...others] = on; assert.deepEqual(picture, { issue: 'old-locks', draw: 0, picture: 'Waits here' }); assert.deepEqual(others, [{ issue: 'old-locks', draw: 2, detail: 'Upload, Phone' }, { issue: 'old-locks', draw: 0 }, { issue: 'old-locks', marked: true }])
+  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.keyboard.press('Escape'); await p.evaluate(() => scrollTo(0, 0)); await wait(300); const was = await places(); assert.equal(was.length, 4)
+  // The one on the issue itself has a mark too, and its box is still empty.
+  assert.equal(await p.$eval('.issue .own textarea', e => e.value), '')
   await p.reload(); await p.waitForSelector('.talk [data-mark]:not([disabled])'); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
 })
