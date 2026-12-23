@@ -190,9 +190,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 **When the summary is not on this computer,** such as in a new chat about the same work: search the reader's artifacts for "Living summary of <repository>", which is in the label of each, also when the title does not name the project. `living-summary turn` prints the exact words when there is none here. The search takes them word for word, and shows only titles. One with the label "… · all sessions" is the project: `gather` it, and do not restore it. One from before there were labels is found by its title. Else ask for its address. Then download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
 
-It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments.
-
-**For any website:** `living-summary site <new folder>` writes a copy with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
+It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments. **For any website:** `living-summary site <new folder>` writes a copy with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
 
 ## When something is missing
 
