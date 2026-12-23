@@ -340,9 +340,17 @@ test('with a finger: a tap opens the list, a name marks its turn and closes it, 
   await dot(60); assert.equal((await list(p)).names, false); assert.ok(await ringed(p) > 0)
   await dot(); assert.ok((await list(p)).names); await p.touchscreen.tap(700, 700); await wait(400); assert.equal((await list(p)).names, false)
 })
+test('the dot of a turn is where its line leaves the list, and picking the turn moves nothing', async () => {
+  for (const width of [765, 1280]) {
+    const p = await open(width); await p.evaluate(() => { document.querySelector('.view:not([hidden]) .rail [data-turn="photo"] span').firstChild.textContent = 'A name so long that it takes more than one line in the list' }); await wait()
+    const dots = () => p.$$eval('.view:not([hidden]) .rail i', l => l.map(i => { const r = i.getBoundingClientRect(), list = i.closest('.rail').getBoundingClientRect(); return [r.left - list.left, r.top - list.top].map(Math.round) })), before = await dots()
+    await p.evaluate(() => document.querySelector('.view:not([hidden]) .rail [data-turn="photo"]').click()); await wait(); assert.deepEqual(await dots(), before)
+    const far = await p.evaluate(() => { const r = document.querySelector('.view:not([hidden]) .rail [data-turn="photo"] i').getBoundingClientRect(); return [...document.querySelectorAll('#lines path')].map(l => Math.abs(l.getPointAtLength(0).y - (r.top + r.height / 2))) }); assert.ok(far.length); assert.ok(far.every(x => x < 1), `${width}: ${far}`)
+  }
+})
 test('with the keyboard, the list is open while it has the focus', async () => {
-  const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); await wait(350); assert.ok((await list(p)).names)
-  await p.evaluate(() => document.querySelector('.compare').focus()); await wait(350); assert.equal((await list(p)).names, false)
+  const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); const names = async want => { for (const end = Date.now() + 4000; (await list(p)).names !== want && Date.now() < end;) await wait(50); assert.equal((await list(p)).names, want) }; await names(true)
+  await p.evaluate(() => document.querySelector('.compare').focus()); await names(false)
 })
 test('the colours: a ground without a tint, words and marks that stand out, light and dark', async () => {
   for (const scheme of ['light', 'dark']) {
