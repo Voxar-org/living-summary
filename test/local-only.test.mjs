@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { serve } from '../src/serve.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
 import { temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 

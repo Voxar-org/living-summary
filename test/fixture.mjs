@@ -1,5 +1,5 @@
 // A small made-up task that uses every drawing's own example.
-import { attachments } from '../src/attachments/index.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
 export const task = {
   id: 'bikes', title: 'Riders can return a bike without a station',
   details: { Asked: 'Let riders end a ride anywhere.', 'Not checked': 'Real locks.' },

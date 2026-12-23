@@ -1,7 +1,7 @@
 // Writes a made-up transcript as Claude Code does: one JSON object a line, each a minute after the one before.
 import fs from 'node:fs'
 import path from 'node:path'
-import { magick } from '../src/magick.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 export const folderOf = (config, cwd) => path.join(config, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
 let ids = 0
 export function session(config, cwd, id, { start = '2026-01-05T10:00:00.000Z', branch = 'ride', folder = folderOf(config, cwd), side = false } = {}) {

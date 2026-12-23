@@ -6,8 +6,8 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { desk, git, start, temp } from './desk.mjs'
 import { folderOf, image, session } from './session.mjs'
-import { magick } from '../src/magick.mjs'
-import { slashed } from '../src/store.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111', B = 'bbbbbbbb-2222-4222-8222-222222222222'
 // A repository, a home, and a place for transcripts of its own.

@@ -6,8 +6,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { desk, git, temp } from './desk.mjs'
 import { glided, openBrowser } from './open.mjs'
-import { magick } from '../src/magick.mjs'
-import { serve } from '../src/serve.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
 let browser; before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const wait = ms => new Promise(r => setTimeout(r, ms)), becomes = async (read, want, ms = 4000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(40) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const repo = (t, name, branch = 'main') => { const d = path.join(temp(t, 'ls-in-'), name); fs.mkdirSync(d); git(d, 'init', '-q', '-b', branch); return d }, listed = out => JSON.parse(out.split('\n').find(l => l.startsWith('[{'))), png = (d, c) => { const f = path.join(d.cwd, c + '.png'); magick(['-size', '40x60', 'xc:' + c, f]); return f }

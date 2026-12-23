@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { desk, git, start, temp } from './desk.mjs'
-import { magick } from '../src/magick.mjs'
-import { slashed } from '../src/store.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8')), link = 'https://claude.ai/artifact/x'
 const png = (file, colour) => magick(['-size', '60x90', 'xc:' + colour, file])
 const picture = (title, img, more) => ({ kind: 'changed', title, attachments: [{ type: 'picture', what: title, img, ...more }] })

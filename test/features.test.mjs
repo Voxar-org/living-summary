@@ -6,8 +6,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { desk } from './desk.mjs'
 import { glided, openBrowser } from './open.mjs'
-import { magick } from '../src/magick.mjs'
-import { page } from '../src/page.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 let browser; before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const wait = ms => new Promise(r => setTimeout(r, ms)), becomes = async (read, want, ms = 4000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(40) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const begin = async t => { const d = desk(t); await d.ok(['start', 'Bikes', '--turn', 'Photo']); return d }

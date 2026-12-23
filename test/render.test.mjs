@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { attachments, draw } from '../src/attachments/index.mjs'
-import { page } from '../src/page.mjs'
+import { attachments, draw } from '../skills/living-summary/src/attachments/index.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 import { task } from './fixture.mjs'
 
 const words = html => html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const count = (s, re) => (s.match(re) || []).length
 
 test('every file in the attachments folder is a kind of attachment with cases, an example that draws, and no list to add it to', () => {
-  const files = fs.readdirSync(new URL('../src/attachments/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
+  const files = fs.readdirSync(new URL('../skills/living-summary/src/attachments/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
   assert.deepEqual(Object.keys(attachments).sort(), files)
   for (const [name, d] of Object.entries(attachments)) {
     assert.ok(d.title && d.when.length, name)
