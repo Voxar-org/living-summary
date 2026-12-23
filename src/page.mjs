@@ -11,8 +11,8 @@ import { asAdded, since } from './turns.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
 // Of the same strength, and none near the green of what is new or the red of what is wrong.
-// Away from the green, red and blue that say what changed.
-const colours = [['.16', 295], ['.15', 60],  ['.17', 350], ['.13', 95], ['0', 0]].map(([c, h]) => `light-dark(oklch(.64 ${c} ${h}),oklch(.78 ${c} ${h}))`)
+// Away from the green, red and yellow that say what changed.
+const colours = [['.16', 295], ['.15', 60],  ['.17', 350], ['.13', 250], ['0', 0]].map(([c, h]) => `light-dark(oklch(.64 ${c} ${h}),oklch(.78 ${c} ${h}))`)
 
 const compare = '<select class="compare" aria-label="How to compare before and now" title="Or hold a key over a picture: Shift looks through it, Alt divides it, Ctrl shows the difference"><option value="side">Side by side</option><option value="diff">Difference</option><option value="peek">Look through</option><option value="slider">Slider</option></select>'
 

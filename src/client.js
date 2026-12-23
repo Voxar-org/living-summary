@@ -27,12 +27,14 @@ function targets(t) {
   const all = $$('[data-t]', view).filter(e => has(e, t) && shown(e) && !(e.matches('.gone.is') && shown(e.previousElementSibling)))
   return all.filter(e => !all.some(o => o !== e && e.contains(o))).flatMap(e => { const s = e.matches('.part') ? $$('.draw', e) : []; return s.length ? s : [e] })
 }
+// The box is around the whole drawing, once: inside it, the colours of the changes say what is different.
+const drawingOf = e => e.closest('.draw') || e
 const active = () => [...new Set([...on, ...(peek ? [peek] : [])])].filter(t => button(t) && shown(button(t)))
 function mark() {
   for (const e of $$('[data-on]')) { delete e.dataset.on; e.style.boxShadow = '' }
   const rings = new Map()
-  for (const t of active()) for (const e of targets(t)) rings.set(e, [...(rings.get(e) || []), button(t).style.getPropertyValue('--c')])
-  for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('td,th,.call,.issue') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
+  for (const t of active()) for (const e of new Set(targets(t).map(drawingOf))) rings.set(e, [...(rings.get(e) || []), button(t).style.getPropertyValue('--c')])
+  for (const [e, cs] of rings) { e.dataset.on = ''; e.style.boxShadow = (e.matches('.issue') ? cs.map((c, i) => `inset 0 0 0 ${3 + i * 3}px ${c}`) : ['0 0 0 2px var(--bg)', ...cs.map((c, i) => `0 0 0 ${6 + i * 4}px ${c}`)]).join(',') }
   view.classList.toggle('picking', rings.size > 0 && (theirs || !!peek))
   for (const p of $$('.part', view)) p.classList.toggle('hit', p.matches('[data-on]') || !!$('[data-on]', p))
   for (const b of $$('[data-turn]', view)) b.setAttribute('aria-pressed', on.has(b.dataset.turn))
