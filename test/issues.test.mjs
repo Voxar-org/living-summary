@@ -26,7 +26,7 @@ const both = (a, b) => ({ ...(a && { 'bikes.old-locks': { choice: a, at: early }
 const rows = html => [...html.matchAll(/<li class="issue"[\s\S]*?<\/li>/g)].map(m => m[0])
 test('an issue has no choice until somebody makes one, and a fixed one has none to make', () => {
   const r = rows(page({ summaries: [task] })); assert.equal(r.length, 3)
-  for (const x of r.slice(0, 2)) { assert.match(x, /data-choice=""/); for (const w of ['Fix next turn', 'Fix later', 'Don’t fix', 'Explain more']) assert.ok(x.includes(w), w); assert.doesNotMatch(x, /aria-pressed="true"/) }
+  for (const x of r.slice(0, 2)) { assert.match(x, /data-choice=""/); assert.deepEqual([...x.matchAll(/data-choose=[^>]*>([^<]*)</g)].map(m => m[1]), ['Fix', 'Fix later', 'Don’t fix', 'Explain more'], 'none says when, since that depends on whether an agent listens'); assert.doesNotMatch(x, /aria-pressed="true"/) }
   assert.match(r[2], />Fixed</); assert.doesNotMatch(r[2], /data-choose/)
   assert.match(rows(page({ summaries: [task], choices: both('later') }))[0], /data-choice="later"[\s\S]*aria-pressed="true"[^>]*>Fix later/)
 })

@@ -85,7 +85,7 @@ The reader marks a place on the page and writes what they want there. `living-su
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
-- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
+- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, issues to fix or explain, and those that the reader took back. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
 
 ## Ask the reader on the page
 
@@ -105,7 +105,7 @@ Each issue has four buttons and a comment box on the page. There is no choice un
 | Choice | You |
 |---|---|
 | None | Leave it in the list. Name it when you ask to open a pull request |
-| Fix next turn | Fix it first in the next turn |
+| Fix (`next`) | Fix it before anything else: at once when `listen` gives it, else first in the next turn. Then `living-summary fixed <issue>`. It allows that fix and nothing beyond it. If `listen` says that they took it back, stop, and say what you had done already |
 | Fix later | Remind them after the pull request, and when the next task starts |
 | Don't fix | Leave it |
 | Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what. Then the choice is theirs again |
@@ -148,7 +148,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
 2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, then `living-summary published <address>`.
 
-**The reader sends their comments by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments: take them in as above, answer each with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
+**The reader sends by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments, and what the reader chose to fix, to have explained, to skip or to take back. Take it all in as above, and run `living-summary comments`. Do what it prints and what the message names, also when only the message says that something was taken back: a new container does not know what you were given before. Answer each comment with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
 
 **Look at the picture, not at the artifact.** Use `living-summary picture` to check your work. To scroll in the artifact in the reader's browser counts as them having seen it, and then nothing is marked as new.
 
