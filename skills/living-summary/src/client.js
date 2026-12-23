@@ -5,7 +5,8 @@ const shown = e => e.checkVisibility({ visibilityProperty: true })
 const still = matchMedia('(prefers-reduced-motion:reduce)')
 const wide = matchMedia('(min-width:641px)')
 // Whatever has to move, glides: the browser goes from the old page to the new one.
-const glide = f => !still.matches && document.startViewTransition ? document.startViewTransition(f).finished : Promise.resolve(f())
+// One that begins before the last is over takes its place, which is no mistake.
+const glide = f => { if (still.matches || !document.startViewTransition) return Promise.resolve(f()); const t = document.startViewTransition(f); t.ready.catch(e => { if (e.name !== 'AbortError') console.warn(e) }); return t.finished }
 // Between a phone and a page with room beside it, the turn list is a pill of dots.
 const slim = matchMedia('(min-width:641px) and (max-width:1239.98px)'), PILL = 42
 
@@ -207,16 +208,45 @@ if (!$('[data-replay]')) {
   for (const e of ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown']) addEventListener(e, v => { if (v.isTrusted && (e !== 'pointermove' || v.movementX || v.movementY)) someone = true }, { passive: true })
   const clock = setInterval(() => {
     if (done.size === $$('.view[data-seen]').length) return clearInterval(clock)
-    const id = view.id, last = added.get(id).at(-1); if (!someone || !tell || !last || done.has(id) || document.visibilityState !== 'visible') return
+    const id = view.id, last = added.get(id).at(-1); if (!someone || !tell || !last || feature || after || done.has(id) || document.visibilityState !== 'visible') return
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
-for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = (waitsFor[t.dataset.now] && $(waitsFor[t.dataset.now], v)) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = (waitsFor[t.dataset.now] && $(waitsFor[t.dataset.now], v)) || $('.issue', v); if (after || r.closest('.off')) lookAtAll(); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+
+// ---- One feature alone, and the page as it was after a turn. What is not shown then is .off.
+// feature: its name. after: the turn, by its id. Neither is chosen when it is empty.
+let feature = '', after = ''
+const key = e => e.dataset.part || e.dataset.was || e.dataset.about, everyPart = () => $$('.part:not(.issues)', view)
+function arrange() {
+  const at = after ? turns().indexOf(after) : Infinity, fits = e => !feature || JSON.parse(e.dataset.tags || '[]').includes(feature), off = (e, is) => e.classList.toggle('off', is)
+  for (const p of everyPart()) { const { from = 0, until = Infinity, known = 0 } = p.dataset; off(p, !fits(p) || (after ? at < +from || at >= +until : 'was' in p.dataset)); p.classList.toggle('guess', at < +known) }
+  for (const i of $$('.issue', view)) { off(i, !fits(i) || at < +i.dataset.from); i.classList.toggle('was-open', at < +i.dataset.fixed) }
+  for (const l of $$('.part.issues', view)) off(l, $$('.issue', l).every(i => i.matches('.off')))
+  for (const b of $$('[data-turn]', view)) { const s = $('small', b), by = JSON.parse(s.dataset.by)[feature]; off(b.parentElement, turns().indexOf(b.dataset.turn) > at || !!(feature && !by)); s.dataset.all = feature ? by || '' : s.dataset.every }
+  for (const g of $$('.group', view)) off(g, $$('li', g.nextElementSibling).every(l => l.hidden || l.matches('.off')))
+  root.classList.toggle('then', !!after); for (const [c, v] of [['only', feature], ['after', after]]) { const e = $('.' + c, view); if (e) { e.value = v; e.classList.toggle('on', !!v) } }
+  mark(); dispatchEvent(new Event('arranged'))
+}
+// What the reader looks at stays where it is, in the version that is shown then.
+function showOnly(what) {
+  const e = scrollY > 40 && [...everyPart(), ...$$('.issue', view)].find(e => e.getBoundingClientRect().bottom > under() + 8), y = e && e.getBoundingClientRect().top
+  return glide(() => {
+    ({ feature = feature, after = after } = what); remember(view.id, { feature, shownAfter: after, shownOf: newest(view.id) }); arrange()
+    const same = e && [...everyPart(), ...$$('.issue', view)].find(o => key(o) === key(e) && !o.closest('.off')); scrollTo({ top: same ? same.getBoundingClientRect().top + scrollY - y : 0, behavior: 'instant' })
+  })
+}
+for (const s of $$('.only')) s.onchange = () => showOnly({ feature: s.value })
+for (const s of $$('.after')) s.onchange = () => showOnly({ after: s.value })
+// All of the page, as it is now: for what somebody has to be taken to.
+const lookAtAll = () => { if (feature || after) { feature = after = ''; remember(view.id, { feature, shownAfter: after }); arrange() } }
+// What was chosen before. A turn that has come since is not hidden by an earlier one.
+function lookAgain() { const was = recall(view.id), has = (c, v) => v && $$(`.${c} option`, view).some(o => o.value === v) ? v : ''; feature = has('only', was.feature); after = was.shownOf === newest(view.id) ? has('after', was.shownAfter) : ''; arrange() }
 
 // ---- Several summaries on one page, and playing the turns
 function go(id) {
   $$('.view').forEach(v => v.hidden = v.id !== id); $$('[data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === id))
-  view = document.getElementById(id); on = pick(view); theirs = plain || !!ownPick(id); peek = null; upto = turns().length; label(); mark(); goBack()
+  view = document.getElementById(id); on = pick(view); theirs = plain || !!ownPick(id); peek = null; upto = turns().length; label(); plain ? mark() : lookAgain(); goBack()
 }
 const names = () => Object.fromEntries($$('[data-turn]', view).map(b => [b.dataset.turn, b]))
 const turns = () => order.get(view.id)

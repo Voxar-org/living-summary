@@ -431,7 +431,7 @@ test('while Shift is held, the picture that is pointed at is looked through to t
 test('while Alt is held, the picture that is pointed at is divided there: before to the left, now to the right', async () => {
   const p = await open(); await placeOf(p, 'Now'); const was = await places(p), cut = () => p.$$eval(views + ' .lens img', l => l.filter(i => i.checkVisibility()).map(i => getComputedStyle(i).clipPath.match(/[\d.]+/g).map(n => Math.round(+n))))
   for (const cap of ['Now', 'Before']) {
-    const { at, box } = await placeOf(p, cap, 30, 40); await p.mouse.move(...at); await p.keyboard.down('Alt'); await becomes(() => lens(p), { how: 'divide', on: cap, shows: ['Before', 'Now'], at: box }); const [b, n] = await cut(), x = at[0] - box[0]
+    const { at, box } = await placeOf(p, cap, 30, 40); await p.mouse.move(...at); /* A busy browser may tell of the mouse once more, from before the key. */ await wait(); await p.keyboard.down('Alt'); await becomes(() => lens(p), { how: 'divide', on: cap, shows: ['Before', 'Now'], at: box }); let both; await becomes(async () => (both = await cut()).length, 2); const [b, n] = both, x = at[0] - box[0]
     assert.ok(Math.abs(b[1] - (box[2] - x)) <= 1 && Math.abs(n[3] - x) <= 1, JSON.stringify([b, n, box]))
     // The browser tells of the mouse again when something under it moved. That says nothing of the keys.
     await p.mouse.move(...at.map(Math.round)); await wait(); await p.$eval(views, (v, x, y) => v.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: y })), ...at.map(Math.round)); await wait(); assert.ok(await lens(p)); await p.keyboard.up('Alt'); await becomes(() => lens(p), null)

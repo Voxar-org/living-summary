@@ -50,9 +50,11 @@ function suggested(i, accepted) {
 const turnsOf = i => [...new Set([...i.turns, ...(i.fixed ? [i.fixed] : [])])]
 function row(i, s, chosen) {
   const choice = choiceOf(s, i, chosen), accepted = acceptedOf(s, i, chosen), at = chosen[keyOf(s, i)]?.at || ''
+  // For the page as it was: the number of the turn that found it, and of the one that fixed it.
+  const nth = t => s.turns.findIndex(x => x.id === t), spans = `${i.tags ? ` data-tags="${esc(JSON.stringify(i.tags))}"` : ''} data-from="${nth(i.turns[0])}"${i.fixed ? ` data-fixed="${nth(i.fixed)}"` : ''}`
   const what = `<div><b>${esc(i.title)}</b>${i.text ? `<p>${esc(i.text)}</p>` : ''}${i.said ? `<p class="reader">${esc(i.said)}</p>` : ''}</div>`, t = by({ turns: turnsOf(i) }), drawings = (i.attachments || []).map(draw).join('')
-  if (i.fixed) return `<li class="issue" data-about="${i.id}"${t}${i.asks ? ' data-answered' : ''}><span class="stand" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">${i.asks ? 'Answered' : 'Fixed'}</span>${drawings}${box(i)}</li>`
-  return `<li class="issue" data-about="${i.id}"${t}${i.asks ? ' data-asks' : ''} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"${accepted ? ` data-fix="${esc(accepted.id)}"` : ''}${i.explained ? ` data-explained="${esc(i.explained)}"` : ''}><span class="stand">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${choicesOf(i).map(c => [c, choices[c]]).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div>${drawings}${suggested(i, accepted)}${box(i)}</li>`
+  if (i.fixed) return `<li class="issue" data-about="${i.id}"${spans}${t}${i.asks ? ' data-answered' : ''}><span class="stand" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">${i.asks ? 'Answered' : 'Fixed'}</span>${drawings}${box(i)}</li>`
+  return `<li class="issue" data-about="${i.id}"${spans}${t}${i.asks ? ' data-asks' : ''} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"${accepted ? ` data-fix="${esc(accepted.id)}"` : ''}${i.explained ? ` data-explained="${esc(i.explained)}"` : ''}><span class="stand">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${choicesOf(i).map(c => [c, choices[c]]).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div>${drawings}${suggested(i, accepted)}${box(i)}</li>`
 }
 // The list of one summary, and what always says how much of it is left.
 export function issues(s, chosen = {}) {

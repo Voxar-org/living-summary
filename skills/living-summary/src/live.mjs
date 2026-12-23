@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { everything } from './history.mjs'
 import { holders, home, replace, slashed } from './store.mjs'
 import { keepPicture, oneColour, sizeOf } from './pictures.mjs'
 import { photograph } from './browser.mjs'
@@ -43,7 +44,7 @@ function copy(folder, dir, cwd) {
 const livesOf = all => all.flatMap(p => p.attachments || []).filter(d => d.type === 'live').flatMap(d => sides(d).map(k => d[k]))
 // An app can be many MB, so what no part shows any longer is taken away.
 export function tidy(s, dir) {
-  const all = foldersIn(dir), used = new Set(livesOf(holders(s)).map(x => x.copy))
+  const all = foldersIn(dir), used = new Set(livesOf(everything(s)).map(x => x.copy))
   for (const n of fs.existsSync(all) ? fs.readdirSync(all) : []) if (!used.has(n)) fs.rmSync(path.join(all, n), { recursive: true, force: true })
 }
 

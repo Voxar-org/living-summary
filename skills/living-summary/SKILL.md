@@ -32,9 +32,18 @@ The page never replaces your answer in the chat.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
+- `"tags": ["Comments"]` ties it to the features it belongs to (below).
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 An attachment is any extra data: a screenshot, a screen before and now, a live view, a drawing, a table. Parts and issues take the same ones. `living-summary attachments` says when to use which, and `living-summary attachments <name>` shows one's data. Look there instead of guessing.
+
+## Features
+
+When a summary is about more than one feature, tie every part, issue and question to the ones it belongs to. The reader can then see all that was done on one of them.
+
+- A feature is something that the reader would name: "Comments", "The bill". Not a kind of work, such as "Fixes" or "Tests", and not a part of the code. A handful in a long session, not one for each part.
+- In a part's JSON it is `"tags"`. For the rest: `--tag "<feature>"` on `issue` and `question`, or `living-summary tag "<feature>" <part or issue>...` for several at once, also for what is there already. `--off` takes it away.
+- `living-summary tag` lists the features, and what is tied to none. Use a name that is there before you make a new one.
 
 ## Photographs
 
@@ -69,6 +78,8 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
+- **Never keep an old part for what it said.** The tool keeps how each part was at the end of every turn, and the reader can choose to see the page as it was. So change the part, and remove what is not true any more. Both stay in what is published, for whoever looks at an earlier turn.
+- **What must not be seen at all is removed for good:** what was put in by mistake, a secret, somebody's data, or what the reader wants kept out. `living-summary remove <part> --for-good` takes a part away from the earlier turns too, also when you removed it before. `living-summary remove <part> --earlier` keeps it, and forgets what it was in earlier turns: change it first. Then publish, and remove the pictures that `page` names.
 - **One screen, one pair,** from before the task to now. When a later turn changes the screen again, change that part: the same `before`, the new `now`, and a title that covers both.
 - **Turns have names,** never numbers.
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
