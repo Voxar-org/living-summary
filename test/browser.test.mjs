@@ -358,6 +358,10 @@ test('the dot on what a turn changed stays level with the turn’s own dot while
   s = await look(-300); same(s.dots, s.mother, 'beside its mother'); s = await look(-900); same(s.dots, s.mother, 'still beside its mother')
   s = await look(-1400); assert.ok(s.bottom < s.mother); same(s.dots, s.bottom - 34, 'it leaves with the end of the pair')
 })
+test('a line to something that changed in a row of a table stops at the row, once for each row, and crosses no word in it', async () => {
+  const p = await open(); await p.evaluate(() => { document.querySelectorAll('.rail [aria-pressed=true]').forEach(b => b.click()) }); const turn = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-t]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const t = c.dataset.t.split(' ')[0]; c.parentElement.querySelectorAll('td').forEach(d => { d.dataset.t = t }); return t }); await p.click(`.view:not([hidden]) .rail [data-turn="${turn}"]`); await wait(500)
+  const r = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-on]').parentElement.getBoundingClientRect(); return { left: c.left, dots: [...document.querySelectorAll('#lines circle')].map(d => [+d.getAttribute('cx'), +d.getAttribute('cy')]).filter(([, y]) => y > c.top && y < c.bottom).map(([x]) => x) } }); assert.deepEqual(r.dots, [r.left])
+})
 test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); const names = async want => { for (const end = Date.now() + 4000; (await list(p)).names !== want && Date.now() < end;) await wait(50); assert.equal((await list(p)).names, want) }; await names(true)
   await p.evaluate(() => document.querySelector('.compare').focus()); await names(false)

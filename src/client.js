@@ -44,9 +44,10 @@ function lines() {
   for (const [n, t] of active().entries()) {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
     let above = 0, below = 0; const down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
-    for (const e of targets(t)) {
+    // A line stops at the row of a table, where it crosses none of its words.
+    for (const e of new Set(targets(t).map(e => e.matches('td') ? e.parentElement : e))) {
       // It stays level with the turn's own dot for as long as that is beside what was changed.
-      const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call,.issue') ? 0 : 6), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
+      const q = e.getBoundingClientRect(), X = q.left - (e.matches('tr,th,.call,.issue') ? 0 : 6), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
       if (Y < top) { above++; continue }
       if (Y > end) { below++; continue }
       if (!wide.matches) continue
