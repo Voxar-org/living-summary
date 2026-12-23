@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { page as html } from '../src/page.mjs'
+import { page as html } from '../skills/living-summary/src/page.mjs'
 import { glided, openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 

@@ -18,7 +18,9 @@ claude plugin install living-summary@living-summary
 
 It needs Node 22 or later. Pictures need ImageMagick, version 7 or 6, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
 
-In claude.ai, add this repository as a marketplace under Plugins. See "In a chat on claude.ai" below.
+In claude.ai it takes a paid plan. Open [Customize > Plugins](https://claude.ai/customize/plugins), choose Add, then Add marketplace, and give `Voxar-org/living-summary`. Then add the plugin "living-summary" from it. It is then on the account, so Claude Code gets it too where it is signed in to the same one. A chat there loads the skill with its command, and no hooks: nothing stops a pull request, and the agent has only the skill's word to run `check` first. See "In a chat on claude.ai" below.
+
+claude.ai installs no plugin that has a folder `bin` at its top, and gives a chat only the skill's own folder. So all of the tool is in `skills/living-summary`, and the command is not on the PATH: the skill tells the agent where it is.
 
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
@@ -141,7 +143,7 @@ The local server saves the choices and comments beside the summary. When the too
 
 ## Add a kind of attachment
 
-An attachment is any extra data that shows something: a screenshot, a screen before and now, a live view, a drawing of logic or data, a table. When none of the kinds fits, add one. Put a file in `src/attachments/`. It is found by itself, and gets a place on the page that shows every kind. Its default export has:
+An attachment is any extra data that shows something: a screenshot, a screen before and now, a live view, a drawing of logic or data, a table. When none of the kinds fits, add one. Put a file in `skills/living-summary/src/attachments/`. It is found by itself, and gets a place on the page that shows every kind. Its default export has:
 
 - `title`: what it answers.
 - `when`: the cases to use it in. If it must be used in some, start with "Always".
@@ -153,7 +155,7 @@ A mistake in the data throws an error that names it.
 
 ## Add a command
 
-Commands are one list in `src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
+Commands are one list in `skills/living-summary/src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
 
 ## The demo, and pictures of the tool itself
 
@@ -164,7 +166,7 @@ node demo/make.mjs <home>
 node demo/shoot.mjs <place.mjs> <folder> --before <commit>
 ```
 
-The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> living-summary serve --port 8199`. The second photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
+The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> sh skills/living-summary/scripts/living-summary serve --port 8199`. The second photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
 
 ```js
 export const size = [900, 620]

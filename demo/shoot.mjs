@@ -9,14 +9,14 @@ import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { openBrowser } from '../test/open.mjs'
-import { command, root } from './command.mjs'
+import { command, root, toolIn } from './command.mjs'
 
 const wait = ms => new Promise(r => setTimeout(r, ms)), tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'living-summary-shoot-'))), word = { type: 'string' }
 // The tool as it was in a commit, or as it stands here.
 function toolOf(commit) {
-  if (!commit) return root
+  if (!commit) return toolIn(root)
   const to = path.join(tmp, 'tool-' + commit.replace(/\W/g, '-')); fs.mkdirSync(to); let tar; try { tar = execFileSync('git', ['-C', root, 'archive', commit], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] }) } catch { throw new Error(`There is no commit "${commit}"`) }
-  execFileSync('tar', ['-xf', '-'], { cwd: to, input: tar }); return to
+  execFileSync('tar', ['-xf', '-'], { cwd: to, input: tar }); return toolIn(to)
 }
 // The summary for that version: without what it did not know yet, and with the names it had.
 function homeFor(tool, from, to) {

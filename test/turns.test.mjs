@@ -6,9 +6,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { desk } from './desk.mjs'
 import { openBrowser } from './open.mjs'
-import { page } from '../src/page.mjs'
-import { stamp } from '../src/stamp.mjs'
-import { newTo, see } from '../src/store.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { stamp } from '../skills/living-summary/src/stamp.mjs'
+import { newTo, see } from '../skills/living-summary/src/store.mjs'
 const names = d => d.saved().turns.map(t => t.name), iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web'], rows: rows.map(([name, v]) => ({ name, cells: [v] })) }] })
 const edit = (d, f) => { const s = d.saved(); f(s); fs.writeFileSync(d.file(), JSON.stringify(s)) }

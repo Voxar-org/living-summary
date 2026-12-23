@@ -1,5 +1,5 @@
 #!/bin/sh
-# Node is started from this folder: the project's own folder may ask for another version of it.
+# Node is started from the tool's folder: the project's own folder may ask for another version of it.
 self=$0
 while [ -L "$self" ]; do link=$(readlink "$self"); case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac; done
 LIVING_SUMMARY_CWD=$PWD

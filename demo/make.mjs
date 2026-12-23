@@ -3,9 +3,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { attachments } from '../src/attachments/index.mjs'
-import { serve } from '../src/serve.mjs'
-import { photograph } from '../src/browser.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
+import { photograph } from '../skills/living-summary/src/browser.mjs'
 import { command } from './command.mjs'
 
 const id = 'bikes-without-a-station', stop = m => { console.error(m); process.exit(1) }

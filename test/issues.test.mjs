@@ -5,7 +5,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { page } from '../src/page.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 import { glided, openBrowser, website } from './open.mjs'
 import { task } from './fixture.mjs'
 
@@ -56,7 +56,7 @@ test('the picture for the chat names a question that waits, or says how many, be
 })
 
 // ---- The server saves
-const listen = async (t, dir) => { const { serve } = await import('../src/serve.mjs'), s = serve(dir); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close() }); return { port: s.address().port, url: `http://127.0.0.1:${s.address().port}/` } }
+const listen = async (t, dir) => { const { serve } = await import('../skills/living-summary/src/serve.mjs'), s = serve(dir); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close() }); return { port: s.address().port, url: `http://127.0.0.1:${s.address().port}/` } }
 const put = (port, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/choices.json', method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
 test('the server saves a choice, an older one never replaces a newer, and nothing else is written', async t => {
   const dir = folder(t), { port, url } = await listen(t, dir), one = { id: 'bikes.old-locks', choice: 'later', at: late }
