@@ -182,6 +182,27 @@ test('an app that never draws leaves the picture', async t => {
   const p = await open(t, { before: () => { const own = window.setTimeout; window.setTimeout = (f, ms, ...a) => own(f, ms >= 20000 ? 300 : ms, ...a) } }), s = at(S); await p.setRequestInterception(true); p.on('request', r => r.url().includes('.localhost:') ? r.respond({ status: 200, contentType: 'text/html', body: '' }) : r.continue())
   await near(p, s); await soon(() => state(p, s), 'picture'); assert.match(await p.$eval(s + ' .live-is', e => e.textContent), /Picture: the app did not start/); assert.match(await p.$eval(s + ' [data-again]', e => e.textContent), /Try again/)
 })
+// The page as it is with the first app marked as heavy, and as it was afterwards.
+const heavy = async (t, o) => { const f = path.join(d.dir(), 'summary.json'), was = fs.readFileSync(f, 'utf8'); await d.ok(['add'], { id: 'bill', attachments: [{ ...drawn(d), heavy: true }] }); t.after(() => fs.writeFileSync(f, was)); assert.equal(drawn(d).heavy, true); return open(t, o) }
+test('a heavy app waits for Play, and the light ones start by themselves', async t => {
+  await d.no(/"heavy" is true or false/, ['add'], part({ heavy: 'yes', now: { folder: 'dist' } }, { id: 'odd' }))
+  const p = await heavy(t), s = at(B), play = s + ' [data-play]'; await soon(() => state(p, s), 'stop'); await near(p, at(S)); await live(p, at(S)); await near(p, s); await wait(300)
+  assert.equal(await state(p, s), 'stop'); assert.equal(await p.$(s + ' iframe'), null); assert.ok(!p.asked.some(u => u.startsWith(`http://${d.saved().parts[0].attachments[0].before.copy}`)), 'nothing of it is loaded')
+  assert.equal(await p.$eval(s + ' .live-is', e => e.textContent), 'Heavy: press Play'); assert.match(await p.$eval(play, e => e.getAttribute('aria-label')), /^Play: Now: Photo row added/); assert.ok(await p.$eval(s + ' img', i => i.checkVisibility() && i.naturalWidth > 0)); assert.ok(!await p.$eval(s + ' [data-again]', e => e.checkVisibility({ visibilityProperty: true })))
+  const was = await places(p); await p.click(play); await live(p, s); assert.deepEqual(await places(p), was, 'nothing moves'); assert.equal(await state(p, at(B, 'before')), 'stop', 'the other one still waits'); assert.deepEqual(p.errors, [])
+})
+test('Stop takes the app away, also while it loads, and Play brings it back with what it kept', async t => {
+  const p = await open(t), s = at(B), play = s + ' [data-play]'; await live(p, s); assert.match(await p.$eval(play, e => e.getAttribute('aria-label')), /^Stop: /); await (await inside(p, s)).evaluate(() => localStorage.setItem('who', 'Kim'))
+  await near(p, s); await p.click(play); assert.equal(await state(p, s), 'stop'); assert.equal(await p.$(s + ' iframe'), null); assert.equal(await p.$eval(s + ' .live-is', e => e.textContent), 'Stopped')
+  // It stays stopped when the reader goes away and comes back.
+  await near(p, at(D)); await wait(200); await near(p, s); await wait(500); assert.equal(await state(p, s), 'stop')
+  await p.$eval(play, b => { b.click(); b.click() }); await wait(900); assert.equal(await state(p, s), 'stop', 'stopped while it was loading'); assert.equal(await p.$(s + ' iframe'), null)
+  await p.click(play); await live(p, s); assert.equal(await (await inside(p, s)).evaluate(() => localStorage.getItem('who')), 'Kim'); assert.deepEqual(p.errors, [])
+})
+test('on a phone a heavy app waits also when the switch shows it, and its buttons have room', async t => {
+  const p = await heavy(t, { width: 320, height: 640, touch: true }), s = at(B, 'before'); await p.$eval('.live-switch', e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(300); await p.click('.live-switch [data-show="before"]'); await soon(() => state(p, s), 'stop'); await wait(300); assert.equal(await p.$(s + ' iframe'), null)
+  await p.$eval(s + ' [data-play]', e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(300); await p.click(s + ' [data-play]'); await live(p, s); assert.deepEqual(await p.$eval(s + ' .live-acts', e => { const b = [...e.children].map(x => x.getBoundingClientRect()), r = e.getBoundingClientRect(); return [b.length, b.every((x, i) => x.height >= 40 && (!i || x.left >= b[i - 1].right + 4)), b.at(-1).right <= r.right + 1, document.documentElement.scrollWidth <= innerWidth] }), [3, true, true, true])
+})
 test('the app tells what is at a place, and never what was typed', async t => {
   const p = await open(t), s = at(B); await live(p, s); const f = await inside(p, s); await f.type('#who', 'secret'); await f.type('#find', 'secret'); await f.evaluate(() => { document.scrollingElement.scrollTop = 0 })
   const spot = q => f.$eval(q, e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }), told = async q => { const [x, y] = await spot(q); return p.evaluate((s, x, y) => new Promise(r => { const w = document.querySelector(s + ' iframe').contentWindow; addEventListener('message', function h(e) { if (e.source === w && e.data.id === 'mine') { removeEventListener('message', h); r(e.data) } }); w.postMessage({ livingSummary: 'at', id: 'mine', x, y }, '*') }), s, x, y) }
@@ -208,8 +229,8 @@ test('a sign-in in the app’s own tab is seen in the frame only when the summar
 })
 
 // ---- As an artifact. Only tried with a made-up host.
-const asArtifact = async (t, fake, artifact = 'https://claude.ai/artifact/x') => {
-  const { live: l } = attachments, dir = temp(t, 'ls-art-'), f = path.join(dir, 'index.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...l.example, artifact }] }] }] }))
+const asArtifact = async (t, fake, artifact = 'https://claude.ai/artifact/x', more) => {
+  const { live: l } = attachments, dir = temp(t, 'ls-art-'), f = path.join(dir, 'index.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...l.example, artifact, ...more }] }] }] }))
   const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.evaluateOnNewDocument(fake); await p.goto(pathToFileURL(f).href); return p
 }
 const db = 'const db = { collection: () => ({ onSnapshot() {}, doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) }) };'
@@ -217,6 +238,7 @@ test('in an artifact the app is the other artifact, and the picture where that d
   const ok = await asArtifact(t, `${db} window.claude = { use: async n => n === 'db' ? db : { render: async (e, call) => { window.call = call; window.was = [e.children.length, e.querySelector('a')?.href, getComputedStyle(e).padding, getComputedStyle(e).borderWidth, e.offsetHeight]; e.replaceChildren(document.createElement('section')); return { status: 'loading', onStatus: f => setTimeout(f, 50, { status: 'live' }) } } } }`), s = '.live-side[data-side="now"]'
   await live(ok, s); assert.deepEqual(await ok.evaluate(() => window.call), { server: 'Artifacts', tool: 'render_artifact', input: { slug: 'https://claude.ai/artifact/x' } }); assert.deepEqual(await ok.evaluate(() => window.was), [1, 'https://claude.ai/artifact/x', '0px', '0px', 844]); assert.equal(await ok.$('iframe'), null); assert.equal(await state(ok, '.live-side[data-side="before"]'), 'picture'); assert.equal(await ok.$eval(s + ' a[data-tab]', e => e.href), 'https://claude.ai/artifact/x')
   for (const use of ['null', '{}', `{ render: async () => { throw new Error('no') } }`, `{ render: async () => ({ status: 'fallback', onStatus() {} }) }`, `{ render: async () => ({ status: 'loading', onStatus: f => setTimeout(f, 50, { status: 'blocked' }) }) }`]) { const p = await asArtifact(t, `${db} window.claude = { use: async n => n === 'db' ? db : ${use} }`), was = await places(p); await soon(() => state(p, s), 'picture'); assert.ok(await p.$eval(s + ' img', i => i.checkVisibility() && i.naturalWidth > 0), use); assert.deepEqual(await places(p), was); assert.deepEqual(p.errors, []) }
+  const big = await asArtifact(t, `${db} window.claude = { use: async n => { if (n !== 'embed') return db; window.asked = true; return { render: async () => ({ status: 'live', onStatus() {} }) } } }`, undefined, { heavy: true }); await soon(() => state(big, s), 'stop'); assert.equal(await big.evaluate(() => window.asked), undefined); assert.equal(await state(big, '.live-side[data-side="before"]'), 'picture', 'no Play where nothing can run'); await big.click(s + ' [data-play]'); await live(big, s); await big.click(s + ' [data-play]'); assert.equal(await state(big, s), 'stop'); assert.equal(await big.$(s + ' .live-in'), null); assert.deepEqual(big.errors, [])
   const none = await asArtifact(t, `${db} window.claude = { use: async n => { if (n === 'embed') window.asked = true; return db } }`, null); await soon(() => state(none, s), 'picture'); assert.equal(await none.evaluate(() => window.asked), undefined)
 })
 
