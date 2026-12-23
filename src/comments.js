@@ -109,6 +109,10 @@ function pin(l, key) {
   b.onfocus = () => { if (!quiet && b.matches(':focus-visible')) say(l, key, true) }
   return b
 }
+// Enter saves. With Cmd or Ctrl the agent gets it at once, with all else that waits. Nobody is there to send it to in an artifact.
+const saves = e => e.key === 'Enter' && !e.shiftKey && !e.isComposing, sends = e => e.metaKey || e.ctrlKey
+const sendNow = async () => { try { await sendNotes?.() } catch (e) { console.error(e) } }
+
 // ---- The box that each issue has. It has the comment on the issue that waits, so that one has no mark: { e, field, row, of, key, text, saved, place }: what is saved, and what the box has now. place: the part of an attachment of the issue that was pointed at.
 // pointing: the box that the next mark on the page belongs to.
 let pointing = null
@@ -129,11 +133,12 @@ function fillBoxes() {
     if (!changed(b) || (b.field.value.trim() === text && samePlace(b.place, place))) { b.field.value = text; b.place = place; b.text = text; b.saved = place } b.key = key; sayBox(b)
   }
 }
-async function saveBox(b) {
-  if (b.busy || !keepNote) return; b.busy = true
+// send: the agent gets it at once. Pressed while something is being saved, it waits for that, and for what was written since.
+async function saveBox(b, send) {
+  if (!keepNote) return; if (send) b.send = b.again = true; if (b.busy) return; b.busy = true; let kept = true
   try { // A mark without words says nothing yet.
-    while (changed(b) && (b.field.value.trim() || b.key)) { const text = b.field.value.trim(), key = b.key || newKey(), place = text ? b.place : undefined; await saveNote(key, text || null, { issue: b.row.dataset.about, ...(place && { ...place, own: true }) }); b.text = text; b.saved = place; if (document.activeElement === b.field) break } } catch { b.failed = true /* saveNote has printed it. */ }
-  b.busy = false; sayBox(b)
+    while (changed(b) && (b.field.value.trim() || b.key)) { b.again = false; const text = b.field.value.trim(), key = b.key || newKey(), place = text ? b.place : undefined; await saveNote(key, text || null, { issue: b.row.dataset.about, ...(place && { ...place, own: true }) }); b.text = text; b.saved = place; if (document.activeElement === b.field && !b.again) break } } catch { kept = false; b.failed = true /* saveNote has printed it. */ }
+  b.busy = false; sayBox(b); send = b.send; b.send = b.again = false; if (send && kept) await sendNow()
 }
 for (const b of boxes) {
   const was = recall(b.of).boxes?.[b.row.dataset.about], { text = '', place } = typeof was === 'object' ? was : { text: was }; b.field.value = text; if (b.point) b.place = place; b.kept = changed(b)
@@ -145,7 +150,7 @@ for (const b of boxes) {
     b.point.onmousedown = e => e.preventDefault()
     b.point.onclick = () => { if (pointing === b) return setMarking(false); if (b.place) { b.place = undefined; sayBox(b); outline(); if (b.field.value.trim()) saveBox(b); return } setMarking(true, b) }
   }
-  b.field.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveBox(b) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
+  b.field.onkeydown = e => { if (saves(e)) { e.preventDefault(); saveBox(b, sends(e)) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
   // Who asks for more can say of what. On touch the keyboard would come up over the page.
   for (const c of $$('[data-choose]', b.row)) c.addEventListener('click', () => { sayBox(b); if (b.row.dataset.choice === 'explain' && matchMedia('(hover:hover)').matches) b.field.focus({ preventScroll: true }) })
 }
@@ -215,12 +220,13 @@ function writeOn() {
 }
 function stopWriting() { if (writing) remember(view.id, { writing: null }); writing = null; writer.hidden = true; field.readOnly = false; outline() }
 async function saveNote(key, text, on) { const c = { text, on, at: later(notes.get(key)?.at) }; try { await keepNote(key, c) } catch (e) { console.error(e); throw e } hearNote(key, c) && drawNotes() }
-writer.onsubmit = async e => {
-  e.preventDefault(); const note = writing, text = field.value.trim(); if (!note || field.readOnly) return
-  if (!text || text === note.text) return text ? stopWriting() : field.focus()
-  field.readOnly = true; try { await saveNote(note.key, text, note.on); if (writing === note) stopWriting() } catch { field.readOnly = false; $('[role=alert]', writer).textContent = 'Not saved. Try again.'; field.focus() }
+async function saveWriting(send) {
+  const note = writing, text = field.value.trim(); if (!note) return; if (!text) return field.focus(); if (send) note.send = true; if (field.readOnly) return
+  if (text !== note.text) { field.readOnly = true; try { await saveNote(note.key, text, note.on) } catch { note.send = field.readOnly = false; $('[role=alert]', writer).textContent = 'Not saved. Try again.'; field.focus(); return } }
+  if (writing === note) stopWriting(); if (note.send) await sendNow()
 }
-field.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); writer.requestSubmit() } }
+writer.onsubmit = e => { e.preventDefault(); saveWriting() }
+field.onkeydown = e => { if (saves(e)) { e.preventDefault(); saveWriting(sends(e)) } }
 $('[data-cancel]', writer).onclick = stopWriting
 // A press beside it closes what was only looked at, and never loses what was written.
 addEventListener('pointerdown', e => { if (e.target.closest?.('.notes')) return; if (!e.target.closest?.('.count')) hush(); if (writing && !dirty()) stopWriting() }, true)
@@ -331,14 +337,14 @@ async function goTo(key) {
 }
 let gone
 for (const b of $$('.talk .count')) b.onclick = () => { const l = inOrder(listed()); if (l.length) goTo(gone = l[(l.indexOf(gone) + 1) % l.length]) }
-for (const b of $$('[data-send]')) b.onclick = async () => { b.disabled = true; try { await sendNotes() } catch (e) { console.error(e) } b.disabled = false }
+for (const b of $$('[data-send]')) b.onclick = async () => { b.disabled = true; await sendNow(); b.disabled = false }
 
 // ---- Where they are saved. Only a later one than the page has counts.
 function hearNote(key, c) {
   if (typeof key !== 'string' || !c || !(c.text === null || typeof c.text === 'string') || typeof c.at !== 'string' || !c.on || typeof c.on !== 'object' || (c.on.box !== undefined && !(Array.isArray(c.on.box) && c.on.box.length === 4 && c.on.box.every(Number.isFinite))) || !(c.at > (notes.get(key)?.at || ''))) return false
   notes.set(key, { text: c.text, on: c.on, at: c.at }); return true
 }
-const mayNote = yes => { for (const b of $$('[data-mark]')) { b.disabled = !yes; b.title = yes ? 'Or press C' : 'Comments cannot be saved here'; b.setAttribute('aria-keyshortcuts', 'c') } boxes.forEach(sayBox); if (yes) writeOn() }
+const mayNote = yes => { for (const b of $$('[data-mark]')) { b.disabled = !yes; b.title = yes ? 'Or press C' : 'Comments cannot be saved here'; b.setAttribute('aria-keyshortcuts', 'c') } boxes.forEach(sayBox); if (yes && sendNotes) for (const b of [$('[type=submit]', writer), ...boxes.map(b => $('button', b.e))]) b.title = `Enter saves. ${/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'}+Enter also sends it to the agent at once`; if (yes) writeOn() }
 function hearAll({ comments, answers = replies, ...rest }) {
   const news = Object.entries(comments).map(([k, c]) => hearNote(k, c)).some(Boolean), other = JSON.stringify(answers) !== JSON.stringify(replies); replies = answers; agent = { ...agent, ...rest }; news || other ? drawNotes() : tellNotes()
 }
