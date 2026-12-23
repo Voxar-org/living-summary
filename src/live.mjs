@@ -4,6 +4,7 @@ import http from 'node:http'
 import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { holders, home } from './store.mjs'
 import { keepPicture, oneColour, sizeOf } from './pictures.mjs'
@@ -14,16 +15,19 @@ const LIMIT = 100e6, MANY = 10000, PHONE = [390, 844], stop = m => { throw new E
 const foldersIn = dir => path.join(dir, 'live')
 
 // ---- A folder, copied as it is and named after what is in it
+// A project that nothing has to build is its own web page. Then its files are those that git has or would take, without the hidden ones.
+const unbuilt = real => { if (!fs.existsSync(path.join(real, '.git')) || !fs.existsSync(path.join(real, 'index.html'))) return false; const p = path.join(real, 'package.json'); return !fs.existsSync(p) || !JSON.parse(fs.readFileSync(p, 'utf8')).scripts?.build }
+const known = real => String(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: real, maxBuffer: 2 ** 28 })).split('\0').filter(f => f && !/(^|\/)\./.test(f) && fs.existsSync(path.join(real, f))).sort()
 function filesOf(root) {
   const real = fs.realpathSync(root), out = []; let bytes = 0
-  const walk = dir => { for (const n of fs.readdirSync(dir).sort()) {
+  const walk = (dir, names = fs.readdirSync(dir).sort()) => { for (const n of names) {
     const f = path.join(dir, n), at = path.relative(real, f)
     if (/^\.(git|env.*)$/.test(n)) stop(`${root} has "${at}", so it is a project and not only its web build. Give the folder that the build makes`)
     const to = fs.realpathSync(f); if (to !== f && !to.startsWith(real + path.sep)) stop(`${root}: "${at}" is a link to something outside the folder`)
     const s = fs.statSync(f); if (s.isDirectory()) { walk(f); continue } if (!s.isFile()) continue
     out.push(at); bytes += s.size; if (out.length > MANY) stop(`${root} has more than ${MANY} files. Give only the web build`)
   } }
-  walk(real); if (bytes > LIMIT) stop(`${root} is ${mb(bytes)}, and a live view may be at most ${mb(LIMIT)}. Build it as for release, or leave out what the app does not need to start`)
+  walk(real, unbuilt(real) ? known(real) : undefined); if (bytes > LIMIT) stop(`${root} is ${mb(bytes)}, and a live view may be at most ${mb(LIMIT)}. Build it as for release, or leave out what the app does not need to start`)
   return { real, files: out }
 }
 function copy(folder, dir, cwd) {

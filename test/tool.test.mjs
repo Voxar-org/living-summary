@@ -93,7 +93,11 @@ test('two folders of photographs are compared: the ones that differ first, and w
 })
 test('photographs are named after the end of their address, and never two the same', async t => {
   const d = desk(t), deep = path.join(d.cwd, 'a', 'very', 'long', 'way', 'down', 'to', 'the', 'pages'); fs.mkdirSync(deep, { recursive: true }); for (const n of ['bill', 'map']) fs.writeFileSync(path.join(deep, n + '.html'), '<title>x</title>x')
-  await d.ok(['photograph', 'shots', ...['bill', 'map'].map(n => 'file://' + path.join(deep, n + '.html'))]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'shots')).sort(), ['pages-bill.png', 'pages-map.png'])
+  await d.ok(['photograph', 'shots', ...['bill', 'map'].map(n => 'file://' + path.join(deep, n + '.html'))]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'shots')).sort(), ['bill.png', 'map.png'])
+})
+test('the same pages in a folder from before and in one from now get the same names', async t => {
+  const d = desk(t), at = (n, ...l) => l.map(f => 'file://' + path.join(d.cwd, n, f)); for (const n of ['before', 'now']) { fs.mkdirSync(path.join(d.cwd, n, 'bikes'), { recursive: true }); for (const f of ['index.html', 'bikes/index.html']) fs.writeFileSync(path.join(d.cwd, n, f), '<title>x</title><h1>' + n) }
+  await d.ok(['photograph', 'one', ...at('before', 'index.html', 'bikes/index.html')]); await d.ok(['photograph', 'two', ...at('now', 'index.html', 'bikes/index.html')]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'one')).sort(), ['bikes-index.png', 'index.png']); assert.match(await d.ok(['compare', 'one', 'two']), /2 of 2 differ/)
 })
 test('a pair that goes on from another one says that the other shows an old screen', async t => {
   const d = desk(t); await begin(d); const pic = (n, c) => execFileSync('magick', ['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')

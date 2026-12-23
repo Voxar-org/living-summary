@@ -72,6 +72,8 @@ function join(boxes, d) {
 // skip: rows at the top to leave out, such as a phone's clock.
 export function compare(before, now, out, { skip = 0 } = {}) {
   const W = Math.max(...[before, now].map(f => +String(magick(['identify', '-format', '%w', f])))), a = read(before, W), b = read(now, W), H = Math.max(a.h, b.h), row = W * 3
+  // Left out: these rows are the same in both, whatever is in them.
+  for (let y = 0; y < Math.min(skip, a.h, b.h); y++) a.keys[y] = b.keys[y] = 'left out ' + y
   // The ground: the colour most whole rows have. An empty stretch of it that came or went is not a change.
   const often = new Map(); for (const c of [...a.flat, ...b.flat]) if (c >= 0) often.set(c, (often.get(c) || 0) + 1)
   const ground = [...often].sort((p, q) => q[1] - p[1])[0]?.[0], empty = (p, y) => p.flat[y] === ground
@@ -90,7 +92,7 @@ export function compare(before, now, out, { skip = 0 } = {}) {
   // Rows that stand in the same place: marked only where they differ, and gone where nothing is left.
   const inPlace = (y0, z0, n) => {
     const spots = []
-    for (let i = Math.max(0, skip - z0); i < n; i++) for (let x = 0; x < W; x++) if (outside(a, y0 + i, b, z0 + i, x) || outside(b, z0 + i, a, y0 + i, x)) { changed++; const s = spots.at(-1); if (s && s[3] === i + 1 && x - s[2] < 24) s[2] = x + 1; else spots.push([x, i, x + 1, i + 1]) }
+    for (let i = 0; i < n; i++) for (let x = 0; x < W; x++) if (outside(a, y0 + i, b, z0 + i, x) || outside(b, z0 + i, a, y0 + i, x)) { changed++; const s = spots.at(-1); if (s && s[3] === i + 1 && x - s[2] < 24) s[2] = x + 1; else spots.push([x, i, x + 1, i + 1]) }
     const areas = join(join(spots, W * .008), W * .02).filter(hair)
     // Nothing there: one colour, the same as beside it. A button of one colour is something.
     const plain = (p, y, [l, t, r, u]) => { const f = o => p.px.readUIntBE(o, 3), c = f((y + t) * row + (l > 3 ? l - 4 : Math.min(W - 1, r + 3)) * 3); for (let v = t; v < u; v++) for (let x = l; x < r; x++) if (f((y + v) * row + x * 3) !== c) return false; return true }

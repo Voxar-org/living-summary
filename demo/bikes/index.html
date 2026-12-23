@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- A made-up app for renting bikes, to show the summary with. With data-before on the html element, or ?before in the address, it is as it was before a ride could end without a station. Each page is at ?page=<its name>. -->
+<head><meta charset="utf-8"><title>Bikes</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#15171b);--card:light-dark(#fff,#22252b);--ink:light-dark(#1b1d21,#f2efe8);--dim:light-dark(#686b73,#a2a6af);--go:#ffb81c;--land:light-dark(#dfe5d3,#2a312c);--road:light-dark(#fff,#3c443e);--water:light-dark(#bcd7e6,#22384a)}
+*{box-sizing:border-box}body{margin:0;font:17px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}main{min-height:100dvh;display:flex;flex-direction:column}
+.map{height:46dvh;min-height:240px;flex:none;width:100%;display:block;background:var(--land)}.panel{flex:1;display:flex;flex-direction:column;gap:12px;padding:32px 20px 28px;background:var(--bg);position:relative}.map+.panel{margin-top:-20px;padding-top:24px;border-radius:24px 24px 0 0}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px}p{margin:0;color:var(--dim)}.row{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:56px;padding:10px 16px;border-radius:14px;background:var(--card)}.row span{color:var(--dim)}.row b{font-weight:600}
+button{font:inherit;font-weight:650;min-height:54px;padding:0 20px;border:0;border-radius:27px;background:var(--go);color:#1b1d21;cursor:pointer}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}button.row{width:100%;font-weight:600;text-align:left;background:var(--card);color:var(--ink);border-radius:14px}button.quiet{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--dim)}.end{margin-top:auto;display:grid;gap:10px}
+.photo{height:220px;border-radius:18px;overflow:hidden;background:var(--card);display:grid;place-items:center;color:var(--dim)}.photo svg,.thumb svg{width:100%;height:100%;display:block}.thumb{width:72px;height:44px;border-radius:8px;overflow:hidden}
+@media(min-width:800px){main{flex-direction:row}.map{width:auto;height:100dvh;flex:1}main .panel{flex:0 0 440px;margin:0;border-radius:0;padding:40px 36px}main .panel:only-child{margin:0 auto}}
+</style></head>
+<body><main></main>
+<script>
+const before = document.documentElement.hasAttribute('data-before') || new URLSearchParams(location.search).has('before'), main = document.querySelector('main')
+const bike = (x, y, s, ink = 'currentColor') => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="0" cy="30" r="20"/><circle cx="76" cy="30" r="20"/><path d="M0 30L22-4H58L76 30M22-4L36 30H0M36 30L58-4L54-18H66M16-12H28"/></g>`
+const map = here => `<svg class="map" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map"><path d="M-400 300C-100 240 60 380 200 320S600 250 900 300V900H-400Z" fill="var(--water)"/><path d="M-400 90L900 190M-400 260L900 60M70-400L160 900M300-400L250 900M-400-60L900 10" stroke="var(--road)" stroke-width="14"/>${[[90, 70], [310, 230], [215, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="var(--ink)"/>`).join('')}<circle cx="${here[0]}" cy="${here[1]}" r="26" fill="var(--go)"/>${bike(here[0] - 13, here[1] - 3, .34, '#1b1d21')}</svg>`
+const photo = `<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" role="img" aria-label="The bike by a wall"><path fill="#c9b8a0" d="M0 0h320v140H0z"/><path fill="#8d8578" d="M0 140h320v60H0z"/><path d="M0 35h320M0 70h320M0 105h320M40 0v35M120 0v35M200 0v35M280 0v35M80 35v35M160 35v35M240 35v35M40 70v35M120 70v35M200 70v35M280 70v35M80 105v35M160 105v35M240 105v35" stroke="#b3a28a" stroke-width="3"/>${bike(102, 118, 1.5, '#1b1d21')}</svg>`
+const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`, go = (to, text, more = '') => `<button type="button" data-go="${to}" ${more}>${text}</button>`
+// Each page: what the map shows, or none, and the panel.
+const pages = {
+  home: () => [map([205, 170]), `<h1>Bike 4417</h1><p>Two minutes away, by the river</p>${row('Unlock', '10 kr')}${row('Each minute', '0.80 kr')}<div class="end">${go('ride', 'Unlock bike 4417')}</div>`],
+  ride: () => [map([262, 150]), `<h1>Riding</h1><p>Bike 4417</p>${row('Time', '18 min')}${row('Price so far', '24 kr')}<div class="end">${go('end', 'End ride')}</div>`],
+  end: () => before ? [map([262, 150]), `<h1>Choose a station</h1><p>A ride ends at a station</p>${[['Central station', '300 m'], ['Harbour', '650 m'], ['Museum', '1.2 km']].map(([n, d]) => `<button type="button" class="row" data-go="bill">${n}</button>`).join('')}`]
+    : [map([262, 150]), `<h1>Leave it here</h1><p>Lock the bike and take a photo of it</p><div class="photo">No photo yet</div><div class="end"><button type="button" data-photo>Take a photo</button></div>`],
+  bill: () => ['', `<h1>Your ride</h1><p>Bike 4417, today</p>${row('Time', '18 min')}${row('Price', '24 kr')}${before ? row('Station', 'Central station') : row('Photo', `<div class="thumb">${photo}</div>`)}<div class="end">${go('thanks', 'Pay')}</div>`],
+  thanks: () => ['', `<h1>Thank you</h1><p>24 kr is paid. The bike is locked.</p><div class="end">${go('home', 'Find another bike', 'class="quiet"')}</div>`]
+}
+const at = () => { const p = new URLSearchParams(location.search).get('page'); return Object.hasOwn(pages, p) ? p : 'home' }
+function show() { const [above, panel] = pages[at()](); main.innerHTML = `${above}<section class="panel">${panel}</section>` }
+addEventListener('click', e => {
+  const b = e.target.closest('button'); if (b?.dataset.go) { const u = new URL(location.href); u.searchParams.set('page', b.dataset.go); history.pushState(null, '', u); show(); scrollTo(0, 0) }
+  if (b && 'photo' in b.dataset) { document.querySelector('.photo').innerHTML = photo; b.parentElement.innerHTML = go('bill', 'Send') + go('end', 'Take it again', 'class="quiet"') }
+})
+addEventListener('popstate', show); show()
+</script></body></html>

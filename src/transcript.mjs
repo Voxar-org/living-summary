@@ -68,12 +68,16 @@ const moves = /^(merge|pull|checkout|switch|stash|rebase|reset|cherry-pick|rever
 const runners = /^(npx|bunx|yarn|pnpm|exec|run|uv|poetry|bundle|python3?|-m)$/
 // Is it a run of tests? By the names of the usual ones. A project's own script for it is not known here.
 function tests({ name, args }) {
-  const l = [name, ...args], script = l.some(a => /^test(:|$)/.test(a)); if (/^(npm|pnpm|yarn|bun|deno|go|cargo|dotnet|swift|mix|flutter|make|rake|mvn|gradlew?|bazel|xcodebuild)$/.test(name)) { if (script || (/^gradlew?$/.test(name) && args.some(a => /test/i.test(a)))) return true }
+  const l = [name, ...args], script = l.some(a => /^test(:|$|-without-building$)/.test(a)); if (/^(npm|pnpm|yarn|bun|deno|go|cargo|dotnet|swift|mix|flutter|make|rake|mvn|gradlew?|bazel|xcodebuild)$/.test(name)) { if (script || (/^gradlew?$/.test(name) && args.some(a => /test|check/i.test(a)))) return true }
   if (name === 'node') return args.some(a => a === '--test'); const first = l.find(a => !runners.test(a)) || ''; return /^(jest|vitest|mocha|ava|pytest|rspec|phpunit|ctest|tox|nextest)$/.test(first) || (first === 'playwright' && args.includes('test'))
 }
 function verdict(text, error) {
+  // Swift has two kinds of tests in one run, and each has its own last line.
+  const ends = re => [...text.matchAll(re)].at(-1), old = ends(/Executed (\d+) tests?, with (\d+) failures?/g), swift = ends(/Test run with (\d+) tests?\b.*? (passed|failed) after/g)
+  const both = [old && +old[1] && (+old[2] ? `${old[2]} failures of ${old[1]}` : `${old[1]} passed`), swift && +swift[1] && (swift[2] === 'passed' ? `${swift[1]} passed` : `failed in a run of ${swift[1]}`)].filter(Boolean).join(', '); if (both) return both
   const last = {}; for (const m of text.slice(-6000).matchAll(/\b(\d+) (pass|fail)(ed|ing|ures?)?\b|\b(pass|fail) (\d+)\b/gi)) last[(m[2] || m[4]).toLowerCase()] = m[1] ? m[0] : `${m[5]} ${m[4]}`
-  const said = [last.pass, last.fail].filter(Boolean).join(', '); return said || (error ? 'ended with an error' : 'no result seen')
+  const said = [last.pass, last.fail].filter(Boolean).join(', '); const whole = ends(/\*\* TEST (SUCCEEDED|FAILED) \*\*|^BUILD (SUCCESSFUL|FAILED) in/gm)
+  return said || (whole ? (/FAILED/.test(whole[0]) ? 'failed' : 'passed') : error ? 'ended with an error' : 'no result seen')
 }
 // What a tool is called when it is told where a picture came from.
 const called = name => name.replace(/^mcp__/, '').replace(/_+/g, ' ')
