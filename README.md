@@ -46,7 +46,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 
 ## Comments
 
-"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks it, and dragging on a picture draws a box, also on one that is open and zoomed in. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
+"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks it, and dragging draws a box: on a picture, also one that is open and zoomed in, or in any other attachment around the things that are meant. Those things are what is marked, so the mark fits them in every width. With a finger a box is drawn on pictures only, since a drag elsewhere scrolls. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
 
 A comment stays as a speech bubble where it was made, and shows its text, and the answer, when it is pointed at. One that waits is orange with lines in it. One that is answered is white with a tick. The reader can change it or take it back until it is answered. If they changed it while the agent answered, it waits again.
 
@@ -58,7 +58,7 @@ An agent reads the comments first in every turn. It can also listen in the backg
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
-Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered.
+Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
 
 ## What the page remembers
 

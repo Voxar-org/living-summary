@@ -291,7 +291,7 @@ const rectOf = e => { const { left: l, top: t, right: r, bottom: b } = e.getBoun
 const words = e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [], r = document.createRange(); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); out.push(rectOf(r)) } return [...out, ...$$('.tag', e).map(rectOf)] }
 const grown = (r, x, y = x) => ({ l: r.l - x, t: r.t - y, r: r.r + x, b: r.b + y })
 // Cells and rows keep theirs inside, so two that meet do not cross.
-const around = e => e.matches('.call') ? grown(joined([...words(e), grown(rectOf($('i', e)), 0, 4)]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, -1) : e.matches('.graph li') ? grown(rectOf(e), 3, -1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
+const around = e => e.matches('.call') ? grown(joined([...words(e), ...$$('i', e).map(i => grown(rectOf(i), 0, 4))]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, -1) : e.matches('.graph li') ? grown(rectOf(e), 3, -1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
 const seen = e => shown(e) && (!e.children.length || [...e.children].some(c => c.checkVisibility({ opacityProperty: true })))
 function circle(d) {
   $$(':scope>.circle', d).forEach(c => c.remove())
