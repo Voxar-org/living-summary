@@ -78,3 +78,6 @@ test('a summary made by mistake is moved away, not deleted, and never one the re
   assert.ok(!fs.existsSync(dir)); assert.equal(JSON.parse(fs.readFileSync(path.join(d.home, 'removed', 'rides', 'summary.json'), 'utf8')).title, 'Rides'); await d.no(/no summary/i, ['show']); assert.match(await d.ok(['find']), /Nothing yet/)
   await d.ok(['start', 'Rides', '--turn', 'Return']); assert.match(await d.ok(['remove', '--summary', 'rides']), /removed\/rides-2/); await d.ok(['start', 'Removed', '--turn', 'Return']); assert.equal(d.saved().id, 'removed-2', 'the folders that are not summaries keep their names')
 })
+test('a step that a turn puts in between others is the only one marked', () => {
+  const how = (...l) => [{ type: 'howto', steps: l.map(x => ({ by: 'click', do: x })) }], marked = l => l[0].steps.filter(s => s.turns).map(s => s.do); assert.deepEqual(marked(stamp(how('One', 'Two'), how('One', 'New', 'Two'), 'b')), ['New'])
+})

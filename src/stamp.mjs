@@ -2,7 +2,7 @@
 // Only these can be pointed at: each drawing writes by() on them.
 const lists = ['rows', 'cells', 'calls', 'items', 'steps', 'places', 'tracks', 'types', 'fields']
 const plain = v => JSON.stringify(v, (k, x) => k === 'turns' ? undefined : x), own = o => plain(Object.fromEntries(Object.entries(o).filter(([k]) => !lists.includes(k))))
-const nameOf = (o, i, list) => { const n = o?.id ?? o?.name ?? o?.what ?? o?.cap ?? o?.text; if (n == null) return '#' + i; return n + '#' + list.slice(0, i).filter(x => (x?.id ?? x?.name ?? x?.what ?? x?.cap ?? x?.text) === n).length }
+const nameOf = (o, i, list) => { const n = o?.id ?? o?.name ?? o?.what ?? o?.cap ?? o?.text ?? o?.do; if (n == null) return '#' + i; return n + '#' + list.slice(0, i).filter(x => (x?.id ?? x?.name ?? x?.what ?? x?.cap ?? x?.text ?? x?.do) === n).length }
 function inside(was, now, turn, later) {
   const out = { ...now }
   for (const l of lists) if (Array.isArray(now[l])) {

@@ -24,7 +24,7 @@ const onPicture = { is: owners + ' .shot', box: true, on: s => ({ picture: s.dat
       return tip
     } }
 const sameAs = (d, detail, side) => $$(onDetail.is, d).filter(o => detailOf(o) === detail && sideOf(o) === side)
-const onDetail = { is: owners + '>.draw :is(tbody td,tbody th,thead th:not(:empty),.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
+const onDetail = { is: owners + '>.draw :is(tbody td,tbody th,thead th:not(:empty),.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.howto li,.quote p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
     on: e => { const d = detailOf(e), side = sideOf(e), n = sameAs(e.closest('.draw'), d, side).indexOf(e); return { detail: d, side, nth: n || undefined } },
     fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && !on.live && detailOf(e) === on.detail }
 // Several of them in one attachment. covered: those that are there and can be seen.

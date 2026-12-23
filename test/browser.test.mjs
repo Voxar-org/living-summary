@@ -481,6 +481,11 @@ for (const w of [1280, 765, 390]) for (const [name, was, is] of [['the old', 300
   for (const y of ys.slice(0, 2)) { const [x, v] = [l + 200 * s, o + y * s]; await p.mouse.move(x, v); await wait(230); const c = await colourAt(p, x, v); assert.deepEqual([c[0], Math.round(c[1] / 20)], [220, Math.floor(y / 50)], 'open ' + y) }
   await p.keyboard.up('Shift'); assert.deepEqual(p.errors, [])
 })
+test('steps for a mouse show with a mouse, and those for a finger on touch', async t => {
+  const d = fs.mkdtempSync(path.join(dir, 'how-')), f = path.join(d, 'p.html'), attachments = [{ type: 'howto', steps: [{ keys: ['Shift'], do: 'Hold it', then: 'x', on: 'mouse' }, { by: 'tap', do: 'Tap it', on: 'touch' }, { by: 'write', do: 'Write' }] }]; fs.writeFileSync(f, html({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments }] }] }))
+  const p = await browser.newPage(); t.after(() => p.close()); const seen = async (w, touch) => { await p.setViewport({ width: w, height: 800, hasTouch: touch, isMobile: touch }); await p.goto(pathToFileURL(f).href); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits at ' + w); return p.$$eval('.howto li', l => l.filter(e => e.checkVisibility()).map(e => e.querySelector('b').textContent)) }
+  assert.deepEqual(await seen(1280, false), ['Hold it', 'Write']); assert.deepEqual(await seen(390, true), ['Tap it', 'Write'])
+})
 test('Shift and Alt do nothing while words are written, and end when the window loses the keyboard', async () => {
   const p = await open(), { at } = await placeOf(p, 'Now'); await p.evaluate(() => { const t = document.createElement('textarea'); t.id = 'mine'; t.style.cssText = 'position:fixed;left:0;top:200px;width:60px'; document.body.append(t); t.focus() }); await p.mouse.move(...at); await p.keyboard.down('Shift'); await wait(150); assert.equal(await lens(p), null); await p.keyboard.up('Shift')
   await p.evaluate(() => document.getElementById('mine').remove()); await p.keyboard.down('Shift'); await becomes(async () => !!await lens(p), true); await p.evaluate(() => dispatchEvent(new Event('blur'))); await becomes(() => lens(p), null); await p.keyboard.up('Shift')
