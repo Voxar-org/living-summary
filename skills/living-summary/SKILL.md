@@ -7,7 +7,7 @@ description: Keeps one page for each task that shows the reader what the agent c
 
 One page for each task. It grows with every turn, and the reader sees at first glance what changed. You write only data; the tool draws it, compares pictures and saves.
 
-If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/living-summary`.
+`living-summary` below is the script `scripts/living-summary` in this skill's folder, and is not on the PATH. Run it by its whole path, from the folder you work in: `sh "${CLAUDE_SKILL_DIR}/scripts/living-summary" <command>`. If the path before `/scripts` is not filled in there, as in a chat on claude.ai, it is the folder that this file was read from. It needs Node 22 or later.
 
 ## In a turn that changes something
 
@@ -166,4 +166,4 @@ It is private until the reader shares it. Never share it yourself. Whoever can o
 
 ## When something is missing
 
-Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.
+Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` at https://github.com/Voxar-org/living-summary says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.

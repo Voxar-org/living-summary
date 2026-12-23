@@ -182,7 +182,7 @@ function drawNotes() {
     for (const key of keys) { const b = pin(l, key), done = !waits(key); b.classList.toggle('done', done); b.setAttribute('aria-label', `Comment: ${notes.get(key).text}${done ? ` Answer: ${replies[key].text}` : ''}`) }
   }
   if (reading) every.includes(reading.key) ? say(reading.l, reading.key, reading.stuck) : hush()
-  watchLives(); placeNotes(); tellNotes()
+  watchLives(); placeNotes(); if (full.open) placeNotes(inFull); tellNotes()
 }
 // They follow what glides: the pictures when they are compared another way, and whatever a press opens.
 let until = 0; function trail() { const going = until > performance.now(); until = performance.now() + 550; if (!going) (function step() { placeNotes(); if (until > performance.now()) requestAnimationFrame(step) })() }

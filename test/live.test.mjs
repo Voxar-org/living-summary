@@ -7,11 +7,11 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openBrowser } from './open.mjs'
 import { desk, git, temp } from './desk.mjs'
-import { serve } from '../src/serve.mjs'
-import { page } from '../src/page.mjs'
-import { attachments } from '../src/attachments/index.mjs'
-import { magick } from '../src/magick.mjs'
-import { slashed } from '../src/store.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 
 // A made-up app with one start page, whose addresses begin with "/". It draws late, and asks for the focus and scrolls as it starts.
 const script = (name, hue) => `const pages = { '/': 'Rides', '/bill': 'Bill' }
