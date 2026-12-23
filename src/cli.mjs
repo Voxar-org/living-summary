@@ -150,7 +150,7 @@ export const commandsOf = {
   } },
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
-const pane = 'Open it yourself in the browser pane beside the chat, and show the pane. Do not write the address in the chat.'
+const pane = 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat.'
 const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
