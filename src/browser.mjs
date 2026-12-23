@@ -4,7 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 const known = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/chromium', '/usr/bin/brave-browser']
-export const findBrowser = () => { const f = process.env.BROWSER || known.find(f => fs.existsSync(f)); if (!f) throw new Error('No browser found. Set BROWSER to the path of one made from Chromium.'); return f }
+// The same by name, for where they are found by it: Linux, and the containers of claude.ai.
+const names = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge']
+const called = () => { const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean); for (const n of names) for (const d of dirs) { const f = path.join(d, n); if (fs.existsSync(f)) return f } }
+export const findBrowser = () => { const f = process.env.BROWSER || known.find(f => fs.existsSync(f)) || called(); if (!f) throw new Error('No browser found. Set BROWSER to the path of one made from Chromium.'); return f }
 // shots: [{ url, file, width, scale, scheme }]. Each is the whole page, from its top to its end.
 // With a height it is an app in a window of that size, which goes on drawing after it has loaded: photographed again until it has stood still for a while and drawn(file) says that there is something on it. The answer says for each if there was (drawn), how long after loading (ms), and else what went wrong first (error).
 const LATE = 15000, STILL = 700, pause = ms => new Promise(r => setTimeout(r, ms))
@@ -40,5 +43,12 @@ export async function photograph(shots) {
     }
     // An app is waited for, so a few at a time.
     const seen = [], left = [...shots.entries()]; await Promise.all(Array.from({ length: shots.every(s => s.height) ? 4 : 1 }, async () => { for (let next; (next = left.shift());) seen[next[0]] = await one(next[1]) })); return seen
-  } finally { ws?.close(); p.kill(); await Promise.race([over, new Promise(r => setTimeout(r, 3000).unref())]); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
+  } finally {
+    // Asked to end by itself, it takes its helpers along. One that is only killed leaves them, and they go on writing in the folder that is removed here.
+    const ended = ms => Promise.race([over, new Promise(r => setTimeout(r, ms).unref())])
+    if (ws?.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ id: 0, method: 'Browser.close' })); await ended(3000) }
+    ws?.close(); p.kill(); await ended(3000)
+    // The pictures are taken by now, so a folder that cannot be removed is no reason to fail.
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) } catch (e) { console.error(`${dir} could not be removed: ${e.message}`) }
+  }
 }
