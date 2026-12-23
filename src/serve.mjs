@@ -35,7 +35,7 @@ export function serve(folder) {
       if (!ours(q)) return no(r, 403, 'Not from this page')
       let c; try { c = body.length <= most[name] && JSON.parse(body) } catch { /* Not JSON: not a choice, as below. */ }
       try {
-        if (name === 'sent.json') send(dir)
+        if (name === 'sent.json') { const s = summary(dir); if (!s || comments.news(s, dir).at) send(dir) }
         else if (name === 'comments.json') { if (!c || !comments.valid(c.id, c)) return no(r, 400, 'Not a comment'); comments.save(dir, [[c.id, c]]) }
         else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn, dir) }
         else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
