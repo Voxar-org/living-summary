@@ -169,7 +169,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 **Once, for a new summary**
 
-1. `living-summary page` writes the files, and prints which to publish, their label and the capabilities to declare. Publish them as a new artifact, with that label and the runtime contract that is current. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
+1. `living-summary page` writes the files, and prints which to publish, their label and the capabilities to declare. Publish them as a new artifact, with that label and the runtime contract that is current. Its title is "Living Summary: <session name>", with the name that the reader sees on this session or chat. If you do not know that name, never guess it: take the title that `page` prints, which has the task's instead. An artifact that is there keeps the title it has. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
 2. Declare the capabilities as they were printed, all at once: a first publish does not take them. Only the owner and editors can then choose and comment.
 3. `living-summary published <address>`.
 
@@ -180,7 +180,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 **The project** is an artifact of its own, one for all sessions. Only the reader starts one. With a second session on the project you may suggest it, in one line, and they decide. Once there is one, keep it up to date without being asked, and whenever the reader says that it is out of step. **Work goes in when it has landed, not before:** when it is merged, or is otherwise where the project keeps what counts. The tool does not know that, so you find it out. If it has not landed when you end, say in one line that the project's page does not have it yet. The session's own summary is always kept up to date, landed or not. The page takes in every session of the project that is on this computer: if one has work that has not landed, do not publish it, and say which one. To make or update it, also with what has landed since from earlier sessions:
 
-1. Find it among the reader's artifacts: its title is "<name> project". Those of the sessions are found as said below, by their labels, once for each repository of the project.
+1. Find it among the reader's artifacts: search for its label, "Living summary of <name> · all sessions". Its title is "Living Summary: <name>", or "<name> project" if it was made by an older version, and it keeps that. Those of the sessions are found as said below, by their labels, once for each repository of the project.
 2. Download its `state.json`, and `living-summary gather <file>`. Leave the pictures where they are: the page is made without them. If there is no artifact yet, gather the `state.json` and the pictures of each session's artifact instead. It says which pictures it lacks, and only those have to be downloaded. One that says there is no `state.json` was published by an older version, and cannot be gathered.
 3. When the work has landed, `living-summary page --project`, publish what it names with the label it prints, and `living-summary published <address> --project`. It has no capabilities to declare. Gather again right before you publish if another session may have done so meanwhile.
 
