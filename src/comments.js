@@ -1,7 +1,8 @@
 // ---- Comments: the reader marks a place and writes what they want there. It stands after client.js and uses its names.
 // notes: what was written, as it is saved: "<summary>.<id>" to { text, on, at }. replies: the agent's answers, by the same names.
 const notes = new Map(), kit = $('#kit').content, piece = s => $(s, kit).cloneNode(true)
-let replies = {}, agent = { listening: false, read: '', sent: '' }, keepNote, sendNotes
+// byHand: nobody listens, but the reader can send what waits (in an artifact). refused: why that did not go.
+let replies = {}, agent = { listening: false, byHand: false, refused: '', read: '', sent: '' }, keepNote, sendNotes
 
 // What can be marked. A press marks the first kind of these that it is in, so more kinds can be put before them. Each says:
 //   is: which elements a press marks (among: where to look for what a box marked). on(e): what is saved of one, beside its part or issue and which attachment of it. fits(e, on): may it be what was saved? says(e): its words.
@@ -325,8 +326,8 @@ function tellNotes() {
   const t = $('.talk', view); if (!t) return
   const list = listed(), open = list.length > 0 && waits(list[0]), before = time => list.every(k => notes.get(k).at <= time), w = $('.wait', t), hint = $('.hint', t)
   t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = counts(list.length, 'comment', open ? (list.length === 1 ? 'waits' : 'wait') : 'answered')
-  $('small', w).textContent = !open ? 'See the answers' : copy || (before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.')
-  $('[data-send]', w).hidden = !open || !agent.listening || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
+  $('small', w).textContent = !open ? 'See the answers' : copy || agent.refused || (before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.')
+  $('[data-send]', w).hidden = !open || !(agent.listening || (agent.byHand && !before(agent.sent))) || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
 }
 let going = 0
 async function goTo(key) {
@@ -338,6 +339,22 @@ async function goTo(key) {
 let gone
 for (const b of $$('.talk .count')) b.onclick = () => { const l = inOrder(listed()); if (l.length) goTo(gone = l[(l.indexOf(gone) + 1) % l.length]) }
 for (const b of $$('[data-send]')) b.onclick = async () => { b.disabled = true; await sendNow(); b.disabled = false }
+
+// In an artifact nobody listens. The platform can bring the agent back to the chat, but only when the reader presses something, and only for those who may edit. What it is told is where to look, since the comments themselves are in the database.
+async function byHand() {
+  const sent = (await database()).collection('sent'); sent.onSnapshot(s => { const d = s.docs.find(d => d.id === view.id)?.data(); if (typeof d?.at === 'string' && d.at > agent.sent) { agent.sent = d.at; tellNotes() } }, e => console.error(e))
+  const talk = await claude.use('comments'); if (!talk?.sendToClaude) return
+  const look = async () => { const can = await talk.canSendToClaude().catch(e => { console.warn(e); return 'off' }) === 'available'; if (can === agent.byHand) return; agent.byHand = can; tellNotes(); if (keepNote) mayNote(true) }
+  let thread = null
+  sendNotes = async () => {
+    const list = mine().filter(waits), at = new Date().toISOString(); if (!agent.byHand || !list.length) return
+    const text = `${counts(list.length, 'comment', list.length === 1 ? 'waits' : 'wait')} in the living summary “${view.id}”: ${list.map(k => k.split('.')[1]).join(', ')}. The words are in this page's database, in the collections comments and choices.`.slice(0, 1000)
+    // One thread for each visit, so that they do not pile up.
+    try { thread = (await talk.sendToClaude({ text, ...(thread ? { threadId: thread } : { anchor: await talk.anchorFor($('.talk', view)) }) })).threadId; agent.refused = ''; agent.sent = at } catch (e) { thread = null; agent.refused = `${e?.code === 'consent_required' ? 'Not allowed' : 'Not sent'}. Read in the next turn.`; throw e } finally { tellNotes() }
+    await sent.doc(view.id).set({ at })
+  }
+  await look(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look() })
+}
 
 // ---- Where they are saved. Only a later one than the page has counts.
 function hearNote(key, c) {
@@ -352,7 +369,7 @@ for (const s of $$('.talk script')) { const { comments, answers } = JSON.parse(s
 if ($('.talk')) (async () => {
   if (inArtifact) {
     const all = (await database()).collection('comments')
-    all.onSnapshot(s => { if (s.docs.map(d => hearNote(d.id, d.data())).some(Boolean)) drawNotes(); if (!s.metadata.fromCache && !keepNote) { keepNote = (key, c) => all.doc(key).set(c); mayNote(true) } }, e => { console.error(e); mayNote(false) }); return
+    all.onSnapshot(s => { if (s.docs.map(d => hearNote(d.id, d.data())).some(Boolean)) drawNotes(); if (!s.metadata.fromCache && !keepNote) { keepNote = (key, c) => all.doc(key).set(c); mayNote(true) } }, e => { console.error(e); mayNote(false) }); byHand().catch(e => console.warn(e)); return
   }
   // While something is being written, the agent does not get the rest yet.
   const ask = async () => hearAll(await load(`comments.json${(writing && dirty()) || boxes.some(b => b === pointing || (b.field === document.activeElement && changed(b))) ? '?writing' : ''}`)); await ask()
