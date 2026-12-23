@@ -7,7 +7,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { openBrowser } from './open.mjs'
-import { desk, temp } from './desk.mjs'
+import { desk, git, temp } from './desk.mjs'
 import { serve } from '../src/serve.mjs'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
@@ -95,6 +95,13 @@ test('a copied folder has an origin of its own, with absolute addresses, pages w
   // A page without a document around it was made for a host that writes one.
   const bare = path.join(d.dir(), 'live', 'e'.repeat(16)); fs.mkdirSync(bare); fs.writeFileSync(path.join(bare, 'index.html'), '<title>Bare</title><p>$& Bare</p>'); const b = (await ask(port, 'e'.repeat(16) + '.localhost', '/')).body; fs.rmSync(bare, { recursive: true }); assert.match(b, /^<!DOCTYPE html>[\s\S]*name="viewport"[\s\S]*livingSummary[\s\S]*<body><title>Bare<\/title><p>\$& Bare/)
   assert.match((await get('/')).headers['content-security-policy'], /frame-ancestors http:\/\/127\.0\.0\.1:\* http:\/\/localhost:\*/)
+})
+test('a project that is its own web page is shown as git knows it: with new files, without hidden and ignored ones', async t => {
+  const d = desk(t), put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d.cwd, f)), { recursive: true }); fs.writeFileSync(path.join(d.cwd, f), x) }, live = { type: 'live', what: 'Photo row added', page: 'on the bill', shows: 'app', now: { folder: '.' } }, add = () => ({ id: 'bill', kind: 'changed', title: 'Photo', attachments: [live] })
+  await d.ok(['start', 'Rides', '--turn', 'Photo']); put('index.html', '<title>Rides</title><link rel="stylesheet" href="css/a.css"><h1>Rides</h1>'); put('css/a.css', 'h1{color:red}'); put('é new.html', '<h1>New</h1>'); put('.gitignore', 'private\n'); put('private/notes.txt', 'x'); put('.env', 'KEY=1'); put('.config/key', 'x'); git(d.cwd, 'add', 'css')
+  await d.ok(['add'], add()); const [c] = copies(d), all = path.join(d.dir(), 'live', c); assert.deepEqual(fs.readdirSync(all, { recursive: true }).map(f => f.normalize()).sort(), ['css', 'css/a.css', 'index.html', 'é new.html'].sort())
+  fs.rmSync(path.join(d.cwd, 'css/a.css')); await d.ok(['add'], add()); assert.ok(!fs.existsSync(path.join(d.dir(), 'live', copies(d)[0], 'css/a.css')))
+  put('package.json', JSON.stringify({ scripts: { build: 'make' } })); await d.no(/folder that the build makes/, ['add'], add())
 })
 test('the types that a web build needs are known', async t => {
   const dir = path.join(d.dir(), 'live', 'f'.repeat(16)); fs.mkdirSync(dir); t.after(() => fs.rmSync(dir, { recursive: true }))
