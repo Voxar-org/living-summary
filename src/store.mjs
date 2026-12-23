@@ -13,6 +13,8 @@ export const dirOf = s => path.join(home(), s.id)
 export const ask = (cwd, args, input) => { try { return execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }, git = (cwd, ...args) => ask(cwd, args)
 // The repository is the same one in all its worktrees. Outside a repository the folder counts (folder: true).
 export const place = cwd => { const repo = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return { repo: repo || slashed(cwd), branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null, folder: !repo } }
+// What the project is called: as where it was cloned from, which is the same on every computer, else as its folder.
+export const projectName = repo => (git(repo, 'remote', 'get-url', 'origin') || (path.basename(repo) === '.git' ? path.dirname(repo) : repo)).replace(/[/\\]+$/, '').split(/[/\\:]/).at(-1).replace(/\.git$/, '')
 // Whether the agent runs in a container of claude.ai, which the reader's browser does not reach and which is gone one day.
 export const away = () => process.env.CLAUDE_CODE_REMOTE === 'true'
 // The chat, by the name that stays the same in it.

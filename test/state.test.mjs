@@ -52,9 +52,10 @@ test('the line of a turn goes on to the edge of the screen where it has more out
   const { p } = await begin(t); await press(p, 'phone'); await press(p, 'return')
   // How many lines end at each edge, and how many picked turns say that they have more there.
   const ends = () => p.evaluate(() => { const top = document.querySelector('.task').getBoundingClientRect().bottom, l = [...document.querySelectorAll('#lines .on')].map(e => e.getPointAtLength(e.getTotalLength()).y), more = [...document.querySelectorAll('[data-turn][aria-pressed=true] small')].map(e => e.textContent); return { up: l.filter(y => y <= top).length, down: l.filter(y => y >= innerHeight).length, says: { up: more.filter(m => m.includes('above')).length, down: more.filter(m => m.includes('below')).length } } })
-  const agree = async want => { let is; await becomes(async () => { is = await ends(); return is.up === is.says.up && is.down === is.says.down && !!want(is) || JSON.stringify(is) }, true) }
-  await agree(e => !e.up && e.down === 1); await p.evaluate(() => scrollTo(0, 1e6)); await agree(e => e.up === 1 && !e.down); await press(p, 'phone'); await agree(e => e.up === 2 && !e.down)
-  await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2 - 400)); await agree(e => e.up && e.down); await press(p, 'phone'); await press(p, 'return'); await agree(e => !e.up && !e.down)
+  // go: where the page is scrolled to. Each time anew, since the page may still grow under it.
+  const agree = async (want, go) => { let is; await becomes(async () => { if (go) await p.evaluate(go); is = await ends(); return is.up === is.says.up && is.down === is.says.down && !!want(is) || JSON.stringify(is) }, true) }
+  await agree(e => !e.up && e.down === 1); const end = () => scrollTo({ top: 1e6, behavior: 'instant' }); await agree(e => e.up === 1 && !e.down, end); await press(p, 'phone'); await agree(e => e.up === 2 && !e.down, end)
+  await agree(e => e.up && e.down, () => scrollTo({ top: document.documentElement.scrollHeight / 2 - 400, behavior: 'instant' })); await press(p, 'phone'); await press(p, 'return'); await agree(e => !e.up && !e.down)
   await press(p, 'return'); await p.setViewport({ width: 1280, height: 6000 }); await p.evaluate(() => scrollTo(0, 0)); await agree(e => !e.up && !e.down)
 })
 test('the page opens where it was left, also when what is above has another height, and at its top when a turn has come', async t => {

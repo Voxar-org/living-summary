@@ -302,9 +302,9 @@ const middle = async p => { await p.evaluate(() => document.querySelector('.pair
 test('looking through: the new picture shows, and a hole at the pointer shows the old one', async () => {
   const p = await open(); await choose(p, 'peek'); await p.mouse.move(2, 2); const [x, y] = await middle(p)
   assert.equal((await seen(p)).before, false)
-  await p.mouse.move(x, y); await wait(300); const a = await seen(p); assert.ok(a.before && a.rim && a.ring > 80, JSON.stringify(a)); assert.equal((await seen(p, 110)).before, false)
-  await p.mouse.move(x + 110, y); await wait(40); assert.equal((await seen(p, 110)).before, true); assert.equal((await seen(p)).before, false)
-  await p.mouse.move(2, 2); await wait(400); assert.equal((await seen(p, 110)).before, false)
+  await p.mouse.move(x, y); await becomes(async () => { const a = await seen(p); return (a.before && a.rim && a.ring > 80) || JSON.stringify(a) }, true); assert.equal((await seen(p, 110)).before, false)
+  await p.mouse.move(x + 110, y); await becomes(async () => (await seen(p, 110)).before, true); assert.equal((await seen(p)).before, false)
+  await p.mouse.move(2, 2); await becomes(async () => (await seen(p, 110)).before, false)
   await p.mouse.click(x, y); await wait(400); assert.equal(await p.$eval('#full img', i => i.alt), 'Now')
 })
 test('looking through with a finger: holding shows the old picture above the finger and follows it, without opening the picture; a tap opens it', async () => {
