@@ -109,6 +109,11 @@ const page = html => {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${inside}</head><body>${html}</body></html>`
 }
 const isFile = f => { try { return fs.statSync(f).isFile() } catch { return false /* Not there, or no name for a file: there is nothing to serve. */ } }
+// A copied app as files for a website: what is served, written down.
+export function publish(id, dir, to) {
+  fs.cpSync(path.join(foldersIn(dir), id), to, { recursive: true }); for (const f of fs.readdirSync(to, { recursive: true }).map(f => path.join(to, f))) if (isFile(f) && typeOf(f).startsWith('text/html')) fs.writeFileSync(f, page(fs.readFileSync(f, 'utf8')))
+}
+export const copiesIn = s => [...new Set(livesOf(holders(s)).map(x => x.copy).filter(Boolean))]
 function fileAt(dir, at) {
   const inDir = f => f.startsWith(dir + path.sep) && isFile(f) ? f : null, f = path.join(dir, at), found = inDir(at.endsWith('/') ? path.join(f, 'index.html') : f) || inDir(f.replace(/[\\/]+$/, '') + '.html') || inDir(path.join(f, 'index.html')); if (found) return found
   if (!path.extname(at)) return path.join(dir, 'index.html')

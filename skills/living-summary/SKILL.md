@@ -142,6 +142,10 @@ For sharing, or for comments. `living-summary page` writes the page and its pict
 - In every turn, read **all** comments on the artifact itself. Get the collections `choices` and `comments` as files, and take each in with `living-summary take <file>`.
 - It is private until the reader shares it. Never share it yourself.
 
+## As a website
+
+`living-summary site <new folder>` writes a copy for any website, with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
+
 ## When something is missing
 
 Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.

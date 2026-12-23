@@ -15,7 +15,7 @@ import { stamp } from './stamp.mjs'
 import { folders, takeIn } from './pictures.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
-import { silent, takeLive, tidy } from './live.mjs'
+import { copiesIn, publish, silent, takeLive, tidy } from './live.mjs'
 import * as sessions from './past.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
@@ -159,6 +159,12 @@ export const commandsOf = {
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file, await deaf(s)) } },
   check: { use: '   may a pull request be opened? Ends with 1 when not', run: async () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.', ...(await silent(s)).map(a => `${a} does not answer, so its live view shows only the picture.`)) } },
   page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },
+  site: { use: '<new folder> [--comments]   a copy for any website, with the apps in it. Read it through before others can see it', run: ([to], o) => {
+    if (!to) stop('site needs a new folder'); const s = current(), from = dirOf(s), out = path.resolve(cwd, to); if (fs.existsSync(out)) stop(`${out} is there already. Give a new folder`)
+    const html = page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(from), comments: o.comments ? comments.read(from) : {}, site: true }), pictures = [...new Set(html.match(/img\/[0-9a-f]+\.\w+/g))], apps = copiesIn(s)
+    fs.mkdirSync(path.join(out, 'img'), { recursive: true }); for (const f of pictures) fs.copyFileSync(path.join(from, f), path.join(out, f)); for (const id of apps) publish(id, from, path.join(out, 'live', id))
+    // GitHub Pages leaves out names that begin with "_" without it.
+    fs.writeFileSync(path.join(out, '.nojekyll'), ''); fs.writeFileSync(path.join(out, 'index.html'), html); say(out, `The page, ${pictures.length} pictures and ${apps.length} apps. Nothing on it can be saved.`) } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
     if (port && await running(port)) return say(url(port), 'It is already running.', pane)
@@ -167,7 +173,7 @@ export const commandsOf = {
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
 const pane = 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat. Then run listen in the background, so that what the reader writes on the page reaches you.'
-const flags = ['another', 'dark', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['another', 'comments', 'dark', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], site: ['comments'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)
