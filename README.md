@@ -18,9 +18,11 @@ claude plugin install living-summary@living-summary
 
 It needs Node 22 or later. Pictures need ImageMagick, version 7 or 6, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
 
-In claude.ai it takes a paid plan. Open [Customize > Plugins](https://claude.ai/customize/plugins), choose Add, then Add marketplace, and give `Voxar-org/living-summary`. Then add the plugin "living-summary" from it. It is then on the account, so Claude Code gets it too where it is signed in to the same one. A chat there loads the skill with its command, and no hooks: nothing stops a pull request, and the agent has only the skill's word to run `check` first. See "In a chat on claude.ai" below.
+In claude.ai it takes a paid plan. Open [Customize > Plugins](https://claude.ai/customize/plugins), choose Add, then Add marketplace, and give `Voxar-org/living-summary`. Then add the plugin "living-summary" from it. It is then on the account, so Claude Code gets it too where it is signed in to the same one. See "In a chat on claude.ai" below.
 
-claude.ai installs no plugin that has a folder `bin` at its top, and gives a chat only the skill's own folder. So all of the tool is in `skills/living-summary`, and the command is not on the PATH: the skill tells the agent where it is.
+Anthropic's documentation says that a chat gets only the skill's own folder, and no hooks. On 23 December 2026 more was seen: a chat had the plugin where Claude Code keeps the ones from the account, and in a session of a project on claude.ai, with the plugin at the same place, the hook stopped a pull request. It was not tried in a chat outside a project. Do not count on the hook there: the skill also tells the agent to run `check` first.
+
+claude.ai installs no plugin that has a folder `bin` at its top. For that, and for chats that get only the skill's folder, all of the tool is in `skills/living-summary`, and the command is not on the PATH: the skill tells the agent where it is.
 
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
