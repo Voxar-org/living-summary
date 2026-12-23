@@ -93,6 +93,15 @@ test('one click saves a choice, it is there next time, and the same click again 
   await press(p, 'explain'); await becomes(() => state(p), { row: 'explain', pressed: ['explain'], tally: '1 issue to explain' }); await becomes(() => p.evaluate(r => document.activeElement.closest(r) && document.activeElement.localName, row), 'textarea')
   assert.deepEqual(p.errors, [])
 })
+test('the words on the choices have space beside them at every width', async t => {
+  const issues = [...task.issues, { id: 'which-colour', title: 'Which colour?', asks: true, turns: task.issues[0].turns }], p = await open(pathToFileURL(path.join(folder(t, { issues }), 'index.html')).href)
+  const tight = []
+  for (const width of [390, 640, 641, 746, 900, 1000, 1001, 1100, 1400]) {
+    await p.setViewport({ width, height: 900 })
+    tight.push(...await p.$$eval('[data-choose]', (l, width) => l.map(e => { const r = document.createRange(); r.selectNodeContents(e); const w = r.getBoundingClientRect(), o = e.getBoundingClientRect(); return [width, e.textContent, Math.round(Math.min(w.left - o.left, o.right - w.right)), Math.round(o.width)] }).filter(x => !(x[2] >= 8)), width))
+  }
+  assert.deepEqual(tight, [], 'width of the page, words, space beside them, width of the button')
+})
 test('quick clicks end at the last one, on the page and in the file', async t => {
   const dir = folder(t), { url } = await listen(t, dir), p = await open(url); await usable(p)
   await p.evaluate(r => { for (const c of ['next', 'later', 'no', 'next', 'later']) document.querySelector(`${r} [data-choose="${c}"]`).click() }, row)
