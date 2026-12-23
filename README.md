@@ -135,6 +135,22 @@ A mistake in the data throws an error that names it.
 
 Commands are one list in `src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
 
+## The demo, and pictures of the tool itself
+
+`demo/` has a made-up app for renting bikes, as it was before a ride could end without a station and as it is now, and a script that makes a summary about it with the tool's own commands. Use it for every picture of the tool, so that a summary of the tool's own changes shows nobody's project, and is a demo of the tool at the same time.
+
+```bash
+node demo/make.mjs <home>
+node demo/shoot.mjs <place.mjs> <folder> --before <commit>
+```
+
+The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> living-summary serve --port 8199`. The second photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
+
+```js
+export const size = [900, 620]
+export default async ({ p, wait }) => { await p.click('.tally'); await wait(500) }
+```
+
 ## Tests
 
 ```bash
