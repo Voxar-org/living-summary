@@ -4,7 +4,7 @@ const notes = new Map(), kit = $('#kit').content, piece = s => $(s, kit).cloneNo
 let replies = {}, agent = { listening: false, read: '', sent: '' }, keepNote, sendNotes
 
 // What can be marked. A press marks the first kind of these that it is in, so more kinds can be put before them. Each says:
-//   is: which elements. on(e): what is saved of one, beside its part or issue and which attachment of it. fits(e, on): may it be what was saved? says(e): its words.
+//   is: which elements a press marks (among: where to look for what a box marked). on(e): what is saved of one, beside its part or issue and which attachment of it. fits(e, on): may it be what was saved? says(e): its words.
 //   frame(e, layer): where it is on the screen. tip(e, on, layer): where its speech bubble points, or null when that is out of sight. box: a place inside it can be marked.
 const wordsIn = (e, between = ' ') => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (w.currentNode.data.trim() && !w.currentNode.parentElement.closest('.tag,.kind')) out.push(w.currentNode.data.trim().replace(/\s+/g, ' ')); return out.join(between).slice(0, 300) }
 const detailOf = e => e.matches('td') ? [$('th', e.parentElement), $$('thead tr>*', e.closest('table'))[e.cellIndex]].map(x => wordsIn(x)).join(', ')
@@ -23,9 +23,13 @@ const onPicture = { is: owners + ' .shot', box: true, on: s => ({ picture: s.dat
       if (layer === onPage && v && root.dataset.compare === 'slider' && (s.dataset.cap === 'Before') !== tip.x <= r.l + (r.r - r.l) * $('input', v).value / 100) return null
       return tip
     } }
-const onDetail = { is: owners + '>.draw :is(tbody td,tbody th,.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
-    on: e => { const d = detailOf(e), side = sideOf(e), n = $$(onDetail.is, e.closest('.draw')).filter(o => detailOf(o) === d && sideOf(o) === side).indexOf(e); return { detail: d, side, nth: n || undefined } },
+const sameAs = (d, detail, side) => $$(onDetail.is, d).filter(o => detailOf(o) === detail && sideOf(o) === side)
+const onDetail = { is: owners + '>.draw :is(tbody td,tbody th,thead th:not(:empty),.call,.tree li,.node,.graph li,.graph section,.track:not(.axis),.cost>div,.steps li>p,.links text)', says: detailOf, frame: e => around(e), tip: e => corner(around(e)),
+    on: e => { const d = detailOf(e), side = sideOf(e), n = sameAs(e.closest('.draw'), d, side).indexOf(e); return { detail: d, side, nth: n || undefined } },
     fits: (e, on) => !!on.detail && on.draw !== undefined && !on.picture && !on.live && detailOf(e) === on.detail }
+// Several of them in one attachment. covered: those that are there and can be seen.
+const covered = (e, on) => on.items.map(x => sameAs(e, x.detail, x.side)[x.nth || 0]).filter(x => x && inSight(x)), aroundAll = l => grown(joined(l.map(around)), 2)
+const onSeveral = { is: ':not(*)', among: owners + '>.draw', on: (e, l) => ({ items: l.map(x => onDetail.on(x)) }), fits: (e, on) => !!on.items && on.draw === drawOf(e) && covered(e, on).length > 0, says: () => '', frame: (e, layer, l) => aroundAll(l), tip: (e, on) => corner(aroundAll(covered(e, on))) }
 // The app itself, which says what is where (live.js). places: where each thing that was marked is now, by what is saved of the comment, or null when it is not in sight.
 const places = new WeakMap(), sideIn = w => w.closest('.live-side'), nameOf = s => s.dataset.side === 'now' ? 'Now' : 'Before', follows = s => !!s.dataset.copy && s.dataset.state === 'live'
 const onLive = { is: owners + ' .live-window', box: true, says: w => `${$('.live-is', sideIn(w)).dataset.live}: ${nameOf(sideIn(w))}`, frame: rectOf,
@@ -47,13 +51,13 @@ for (const s of lives) {
 }
 const boxNow = (s, on) => s.kind?.now ? s.kind.now(s.el, on) : on.box
 const noteKinds = [onLive, onPicture, onDetail,
-  { is: owners + '>.draw', on: () => ({}), fits: (e, on) => on.draw === drawOf(e) && !on.detail && !on.picture && !on.live, says: () => 'The whole attachment', frame: e => grown(rectOf(e), 3), tip: e => corner(rectOf(e)) },
+  onSeveral, { is: owners + '>.draw', on: () => ({}), fits: (e, on) => on.draw === drawOf(e) && !on.detail && !on.picture && !on.live && !on.items, says: () => 'The whole attachment', frame: e => grown(rectOf(e), 3), tip: (e, on) => { if (!on.box) return corner(rectOf(e)); const p = partOf(grown(rectOf(e), 3), on.box); return { x: p.r, y: p.t } } },
   { is: '.issue[data-about]', on: () => ({}), fits: (e, on) => on.draw === undefined, says: e => wordsIn($('b', e)), frame: rectOf, tip: e => beside($('b', e)) },
   { is: '[data-part]>:is(h2,p)', on: e => e.matches('p') ? { detail: wordsIn(e) } : {}, fits: (e, on) => on.draw === undefined && !on.picture && !on.live && (e.matches('p') ? wordsIn(e) === on.detail : !on.detail), says: e => wordsIn(e), frame: e => grown(wordBox(e), 6, 3), tip: beside },
 ]
 // A target: { kind, el }. In the open picture there is only that picture.
-const targetAt = (e, layer = onPage) => { if (layer === inFull) return e === img ? { kind: onPicture, el: set[i] } : null; for (const kind of noteKinds) { const el = e.closest(kind.is); if (el) return { kind, el } } return null }
-const onOf = ({ kind, el }, box) => JSON.parse(JSON.stringify({ part: el.closest('[data-part]')?.dataset.part, issue: el.closest('[data-about]')?.dataset.about, draw: drawOf(el), ...kind.on(el), box }))
+const targetAt = (e, layer = onPage) => { if (pointing && !(pointing.row.contains(e) && e.closest('.draw'))) return null; if (layer === inFull) return e === img ? { kind: onPicture, el: set[i] } : null; for (const kind of noteKinds) { const el = e.closest(kind.is); if (el) return { kind, el } } return null }
+const onOf = ({ kind, el, items }, box) => JSON.parse(JSON.stringify({ part: el.closest('[data-part]')?.dataset.part, issue: el.closest('[data-about]')?.dataset.about, draw: drawOf(el), ...kind.on(el, items), box }))
 // The old picture is only seen through the hole when looking through.
 const inSight = e => shown(e) && !(e.dataset.cap === 'Before' && root.dataset.compare === 'peek')
 // Where a comment is shown: { kind, el }, what it was made on, else { el, tip, lost }: its attachment, part or issue, or the top of the page, and what it was made on.
@@ -66,9 +70,9 @@ function spotFor(on) {
   const part = on.part && $(`[data-part="${CSS.escape(on.part)}"]`, view), about = on.issue && $(`[data-about="${CSS.escape(on.issue)}"]`, view), owner = part || about
   // Of several that fit, the one in the same attachment, then one that can be seen, on the same side, and as far down as it was.
   const alike = (a, b) => drawOf(a) === drawOf(b) && sideOf(a) === sideOf(b), order = (el, all) => all.slice(0, all.indexOf(el)).filter(o => alike(o, el)).length
-  const fit = owner ? noteKinds.flatMap(kind => [...[owner].filter(e => e.matches(kind.is)), ...$$(kind.is, owner)].filter(el => kind.fits(el, on)).map((el, n, all) => ({ kind, el, by: (drawOf(el) === on.draw) * 8 + inSight(el) * 4 + (on.picture ? el.dataset.cap === on.picture : sideOf(el) === on.side) * 2 + (order(el, all) === (on.nth || 0)) }))).sort((a, b) => b.by - a.by)[0] : null
-  if (fit && inSight(fit.el)) return fit
-  const d = fit?.el.closest('.draw'), h = owner && $(part ? 'h2' : 'b', owner), made = on.picture ? `“${on.picture}”` : on.detail ? `“${on.detail}”` : ''
+  const fit = owner ? noteKinds.flatMap(kind => [...[owner].filter(e => e.matches(kind.is)), ...$$(kind.among || kind.is, owner)].filter(el => kind.fits(el, on)).map((el, n, all) => ({ kind, el, by: (drawOf(el) === on.draw) * 8 + inSight(el) * 4 + (on.picture ? el.dataset.cap === on.picture : sideOf(el) === on.side) * 2 + (order(el, all) === (on.nth || 0)) }))).sort((a, b) => b.by - a.by)[0] : null
+  if (fit && inSight(fit.el)) return on.items ? { ...fit, get items() { return covered(fit.el, on) } } : fit
+  const d = fit?.el.closest('.draw'), h = owner && $(part ? 'h2' : 'b', owner), made = on.picture ? `“${on.picture}”` : on.items ? on.items.map(x => `“${x.detail}”`).join(', ') : on.detail ? `“${on.detail}”` : ''
   if (d && shown(d)) return { el: d, tip: () => corner(rectOf(d)), lost: `On ${made}` }
   if (h && shown(h)) return { el: h, tip: () => beside(h), lost: on.picture ? `Made on an earlier picture: ${on.picture}` : made && `Made on ${made}, which is gone` }
   const top = $('main', view); return { el: top, tip: () => { const r = rectOf(top); return { x: r.r - 34, y: r.t + 32 } }, lost: `Made on ${made || 'something'}, which is gone` }
@@ -88,7 +92,7 @@ let aimed
 function outline(l, rect, how = '') { aimed = rect && { l, rect }; aim.hidden = !rect; if (!rect) return; if (aim.parentElement !== l) l.append(aim); aim.className = 'aim ' + how; fitAim() }
 function fitAim() { if (!aimed) return; const r = aimed.rect(); if (!r) { aim.hidden = true; return } aim.hidden = false; move(aim, aimed.l, r.l, r.t); aim.style.width = r.r - r.l + 'px'; aim.style.height = r.b - r.t + 'px' }
 // A spot is a ring around it.
-const areaOf = ({ kind, el }, l, box) => () => { const r = kind.frame(el, l); if (!box) return r; const p = partOf(r, box); return box[2] || box[3] ? p : grown(p, 13) }
+const areaOf = (at, l, box) => () => { const r = at.kind.frame(at.el, l, at.items); if (!box) return r; const p = partOf(r, box); return box[2] || box[3] ? p : grown(p, 13) }
 const isSpot = box => box && !box[2] && !box[3] ? 'spot' : ''
 // Beside what it belongs to where there is room, else below or above, and always on the screen.
 function lay(e, l, r) {
@@ -105,34 +109,46 @@ function pin(l, key) {
   b.onfocus = () => { if (!quiet && b.matches(':focus-visible')) say(l, key, true) }
   return b
 }
-// ---- The box that each issue has. It has the comment on the issue that waits, so that one has no mark: { e, field, id, key, text }, and what was written is another text than what is saved.
-const boxes = $$('.own').map(e => ({ e, field: $('textarea', e), row: e.closest('.issue'), of: e.closest('.view').id, key: undefined, text: '' })), changed = b => b.field.value.trim() !== b.text
+// ---- The box that each issue has. It has the comment on the issue that waits, so that one has no mark: { e, field, row, of, key, text, saved, place }: what is saved, and what the box has now. place: the part of an attachment of the issue that was pointed at.
+// pointing: the box that the next mark on the page belongs to.
+let pointing = null
+const boxes = $$('.own').map(e => ({ e, field: $('textarea', e), row: e.closest('.issue'), of: e.closest('.view').id, point: $('[data-point]', e), key: undefined, text: '', saved: undefined, place: undefined })), samePlace = (a, b) => JSON.stringify(a) === JSON.stringify(b), changed = b => b.field.value.trim() !== b.text || !samePlace(b.place, b.saved)
 const inBox = key => boxes.find(b => b.key === key)
 function sayBox(b) {
   // What is written and not saved is there again when the page is.
-  const kept = changed(b); if (kept || b.kept) rememberOne(b.of, 'boxes', b.row.dataset.about, kept ? b.field.value : undefined); b.kept = kept
+  const kept = changed(b); if (kept || b.kept) rememberOne(b.of, 'boxes', b.row.dataset.about, kept ? { text: b.field.value, place: b.place } : undefined); b.kept = kept
   b.e.classList.toggle('waits', !!b.key); b.e.classList.toggle('dirty', changed(b)); if (!changed(b)) b.failed = false; b.e.classList.toggle('failed', !!b.failed); $('button', b.e).textContent = b.failed ? 'Not saved. Try again' : 'Save'; $('small', b.e).textContent = b.key ? 'Saved' : ''
+  if (b.point) { const says = b.place ? `Marked: ${b.place.items?.map(x => x.detail).join(', ') || b.place.detail || b.place.picture || b.place.live?.label || 'a place'}. Press to remove the mark` : 'Mark what you mean in what is attached here'; b.point.disabled = !keepNote; b.point.setAttribute('aria-pressed', !!b.place); b.point.title = says; b.point.setAttribute('aria-label', says) }
   b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty' : 'Comment on this issue'
 }
 function fillBoxes() {
   for (const b of boxes) {
-    const about = JSON.stringify({ issue: b.row.dataset.about }), [key, c] = [...notes].filter(([k, c]) => c.text !== null && k.startsWith(b.of + '.') && waits(k) && JSON.stringify(c.on) === about).sort((x, y) => x[1].at < y[1].at ? -1 : 1).at(-1) || [], text = c?.text || ''
+    const [key, c] = [...notes].filter(([k, c]) => c.text !== null && k.startsWith(b.of + '.') && waits(k) && c.on.issue === b.row.dataset.about && (c.on.own || Object.keys(c.on).length === 1)).sort((x, y) => x[1].at < y[1].at ? -1 : 1).at(-1) || [], text = c?.text || '', { issue, own, ...on } = c?.on || {}, place = own && on
     // What is being written stays.
-    if (!changed(b) || b.field.value.trim() === text) { b.field.value = text; b.text = text } b.key = key; sayBox(b)
+    if (!changed(b) || (b.field.value.trim() === text && samePlace(b.place, place))) { b.field.value = text; b.place = place; b.text = text; b.saved = place } b.key = key; sayBox(b)
   }
 }
 async function saveBox(b) {
   if (b.busy || !keepNote) return; b.busy = true
-  try { while (changed(b)) { const text = b.field.value.trim(), key = b.key || newKey(); await saveNote(key, text || null, { issue: b.row.dataset.about }); b.text = text; if (document.activeElement === b.field) break } } catch { b.failed = true /* saveNote has printed it. */ }
+  try { // A mark without words says nothing yet.
+    while (changed(b) && (b.field.value.trim() || b.key)) { const text = b.field.value.trim(), key = b.key || newKey(), place = text ? b.place : undefined; await saveNote(key, text || null, { issue: b.row.dataset.about, ...(place && { ...place, own: true }) }); b.text = text; b.saved = place; if (document.activeElement === b.field) break } } catch { b.failed = true /* saveNote has printed it. */ }
   b.busy = false; sayBox(b)
 }
 for (const b of boxes) {
-  b.field.value = recall(b.of).boxes?.[b.row.dataset.about] || ''; b.kept = changed(b)
-  b.field.oninput = () => sayBox(b); b.field.onblur = () => saveBox(b); $('button', b.e).onclick = () => saveBox(b)
-  b.field.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveBox(b) } else if (e.key === 'Escape') { b.field.value = b.text; sayBox(b); b.field.blur() } }
+  const was = recall(b.of).boxes?.[b.row.dataset.about], { text = '', place } = typeof was === 'object' ? was : { text: was }; b.field.value = text; if (b.point) b.place = place; b.kept = changed(b)
+  b.field.oninput = () => sayBox(b); b.field.onblur = () => { if (!marking()) outline(); saveBox(b) }; $('button', b.e).onclick = () => { b.field.value.trim() || b.key ? saveBox(b) : b.field.focus() }
+  // What it is about is outlined while it is written.
+  b.field.onfocus = () => showPlace(b)
+  if (b.point) {
+    // The field keeps the keyboard, so nothing is saved or lost meanwhile.
+    b.point.onmousedown = e => e.preventDefault()
+    b.point.onclick = () => { if (pointing === b) return setMarking(false); if (b.place) { b.place = undefined; sayBox(b); outline(); if (b.field.value.trim()) saveBox(b); return } setMarking(true, b) }
+  }
+  b.field.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveBox(b) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
   // Who asks for more can say of what. On touch the keyboard would come up over the page.
   for (const c of $$('[data-choose]', b.row)) c.addEventListener('click', () => { sayBox(b); if (b.row.dataset.choice === 'explain' && matchMedia('(hover:hover)').matches) b.field.focus({ preventScroll: true }) })
 }
+const showPlace = b => { const on = b.place && { issue: b.row.dataset.about, ...b.place }, s = on && !marking() && spotFor(on); if (s?.kind) outline(onPage, areaOf(s, onPage, boxNow(s, on)), isSpot(boxNow(s, on))) }
 const mine = () => [...notes].filter(([k, c]) => c.text !== null && k.startsWith(view.id + '.')).map(([k]) => k)
 function placeNotes(l = onPage) {
   const all = pinned.get(l), used = []
@@ -149,7 +165,7 @@ function placeNotes(l = onPage) {
   fitAim()
 }
 function drawNotes() {
-  fillBoxes(); const every = mine().filter(k => !inBox(k)); spots.clear()
+  fillBoxes(); const every = mine().filter(k => !inBox(k) || notes.get(k).on.own); spots.clear()
   for (const [l, all] of pinned) {
     const keys = l === inFull && !full.open ? [] : every
     for (const [key, b] of all) if (!keys.includes(key)) { b.remove(); all.delete(key) }
@@ -181,7 +197,7 @@ function say(l, key, stuck) {
 function hush() { if (!reading) return; const b = pinned.get(reading.l).get(reading.key), had = saying.contains(document.activeElement); reading = null; saying.hidden = true; b?.removeAttribute('aria-expanded'); if (!writing) outline(); if (had && b) { quiet = true; b.focus(); quiet = false } }
 saying.onpointerenter = () => clearTimeout(leaving); saying.onpointerleave = e => { if (e.pointerType === 'mouse') leave() }
 addEventListener('focusin', e => { if (reading?.stuck && !saying.contains(e.target) && !e.target.matches('.pin,.count')) hush() })
-$('[data-change]', saying).onclick = () => { const { l, key } = reading, c = notes.get(key), s = spotOf(key), box = boxNow(s, c.on), area = s.kind ? areaOf(s, l, box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(box)) }
+$('[data-change]', saying).onclick = () => { const own = inBox(reading.key); if (own) { hush(); own.field.focus(); own.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } const { l, key } = reading, c = notes.get(key), s = spotOf(key), box = boxNow(s, c.on), area = s.kind ? areaOf(s, l, box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(box)) }
 $('[data-undo]', saying).onclick = () => { const { key } = reading; saveNote(key, null, notes.get(key).on).then(hush, () => { if (reading) $('[role=alert]', saying).textContent = 'Not saved. Try again.' }) }
 
 // ---- The field to write in
@@ -211,7 +227,9 @@ addEventListener('pointerdown', e => { if (e.target.closest?.('.notes')) return;
 // ---- Marking: every press on the page, or on the open picture, marks what it is on
 let press = null, drawing = false, picked = null
 const letters = 'abcdefghjkmnpqrstuvwxyz23456789', newKey = () => { let k; do k = `${view.id}.${[...crypto.getRandomValues(new Uint8Array(4))].map(n => letters[n % letters.length]).join('')}`; while (notes.has(k)); return k }
-function begin(l, target, box) { picked = target; writeAt(l, areaOf(target, l, box), { key: newKey(), on: onOf(target, box) }, isSpot(box)) }
+function begin(l, target, box) {
+  if (pointing) { const b = pointing, { issue, ...place } = onOf(target, box); b.place = place; setMarking(false); sayBox(b); b.field.focus({ preventScroll: true }); showPlace(b); return }
+  picked = target; writeAt(l, areaOf(target, l, box), { key: newKey(), on: onOf(target, box) }, isSpot(box)) }
 // The app is asked what is there first. With a name, a click marks all of that thing.
 async function askFirst(l, target, box, at) {
   if (target.kind.ask && at) { const h = await target.kind.ask(target.el, at); if (!marking() || writing) return; if (h?.label && box && !box[2] && !box[3]) box = h.box }
@@ -224,12 +242,25 @@ async function askAbout(l, t, at) {
   while (wants) { const p = wants; wants = null; const h = await t.kind.ask(t.el, p); if (marking() && !press && !writing && picked?.el === t.el) outline(l, areaOf(t, l, h?.label ? h.box : undefined)) }
   asking = false
 }
-function setMarking(on) {
+function setMarking(on, box = null) {
+  pointing = on ? box : null; root.classList.toggle('pointing', !!pointing); for (const b of boxes) b.e.classList.toggle('points', b === pointing)
   root.classList.toggle('marking', on); for (const s of lives) use(s, false); press = picked = null; drawing = false; told.textContent = ''; if (!writing) outline(); hush(); tellNotes()
 }
 for (const b of $$('[data-mark]')) b.onclick = () => setMarking(!marking())
 // The box between two places on a picture, in % of it. What is beyond its edge is cut off.
 const boxOf = (r, a, b = a) => { const X = v => clamp((v - r.l) / (r.r - r.l) * 100, 0, 100), Y = v => clamp((v - r.t) / (r.b - r.t) * 100, 0, 100), x = [X(a[0]), X(b[0])].sort((p, q) => p - q), y = [Y(a[1]), Y(b[1])].sort((p, q) => p - q); return [x[0], y[0], x[1] - x[0], y[1] - y[0]].map(n => Math.round(n * 100) / 100) }
+// What a box on the screen is around, in the attachment that it began in: { target, box }. A picture that it is on, else the things in it, else the thing that it is in, else that place.
+const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))
+function inBoxOf(d, a, b) {
+  const R = { l: Math.min(a[0], b[0]), t: Math.min(a[1], b[1]), r: Math.max(a[0], b[0]), b: Math.max(a[1], b[1]) }, has = (o, r) => { const x = (r.l + r.r) / 2, y = (r.t + r.b) / 2; return x >= o.l && x <= o.r && y >= o.t && y <= o.b }
+  const seen = [onLive, onPicture].flatMap(kind => $$(kind.is, d).filter(inSight).map(el => ({ kind, el, by: overlap(R, kind.frame(el, onPage)) }))).filter(x => x.by > 0).sort((x, y) => y.by - x.by)
+  const all = $$(onDetail.is, d).filter(inSight), whole = all.filter(e => has(R, around(e))), items = whole.filter(e => !whole.some(o => o !== e && o.contains(e)))
+  // Around the steps of a way through the screens it is the steps, not the largest picture.
+  if (seen[0] && !(items.length > 1 && seen.filter(s => has(R, s.kind.frame(s.el, onPage))).length > 1)) return { target: seen[0], box: boxOf(seen[0].kind.frame(seen[0].el, onPage), a, b) }
+  if (items.length > 1) return { target: { kind: onSeveral, el: d, items } }
+  const el = items[0] || all.filter(e => has(around(e), R)).at(-1); if (el) return { target: { kind: onDetail, el } }
+  const kind = noteKinds.find(k => k.is === owners + '>.draw'); return { target: { kind, el: d }, box: boxOf(kind.frame(d), a, b) }
+}
 function markOn(surface, l) {
   // What floats over the page keeps working.
   const on = (type, f) => surface.addEventListener(type, e => { if (marking() && !e.target.closest('.talk,.tally,.own')) f(e) }, true), quietly = e => { if (l === onPage) e.stopPropagation() }, box = e => boxOf(onPicture.frame(press.target.el, l), press.from, [e.clientX, e.clientY])
@@ -239,12 +270,17 @@ function markOn(surface, l) {
   })
   on('pointermove', e => {
     quietly(e)
-    if (press?.id === e.pointerId && press.target?.kind.box) {
+    // A finger draws on pictures only, and scrolls everywhere else.
+    const d = press?.id === e.pointerId && l === onPage && !press.target?.kind.box && e.pointerType !== 'touch' && press.target?.el.closest('.draw')
+    if (d) {
+      if (!drawing && Math.hypot(e.clientX - press.from[0], e.clientY - press.from[1]) > 5) { drawing = true; surface.setPointerCapture(e.pointerId) }
+      if (drawing) { const box = boxOf(rectOf(d), press.from, [e.clientX, e.clientY]); outline(l, () => partOf(rectOf(d), box), 'drawn') }
+    } else if (press?.id === e.pointerId && press.target?.kind.box) {
       if (!drawing && Math.hypot(e.clientX - press.from[0], e.clientY - press.from[1]) > 5) { drawing = true; surface.setPointerCapture(e.pointerId) }
       if (drawing) { const b = box(e), { target } = press; outline(l, areaOf(target, l, b), 'drawn') }
     } else if (!press && !writing && e.pointerType === 'mouse') { const t = targetAt(e.target, l); if (t?.el !== picked?.el || aim.hidden) { picked = t; t ? outline(l, areaOf(t, l)) : outline() } if (t?.kind.ask) askAbout(l, t, [e.clientX, e.clientY]) }
   })
-  on('pointerup', e => { quietly(e); const p = press; if (p?.id !== e.pointerId) return; const b = drawing && box(e); press = null; if (drawing) askFirst(l, p.target, b, [(p.from[0] + e.clientX) / 2, (p.from[1] + e.clientY) / 2]) })
+  on('pointerup', e => { quietly(e); const p = press; if (p?.id !== e.pointerId) return; const d = drawing && !p.target.kind.box && p.target.el.closest('.draw'); if (d) { press = null; const { target, box } = inBoxOf(d, p.from, [e.clientX, e.clientY]); return begin(l, target, box) } const b = drawing && box(e); press = null; if (drawing) askFirst(l, p.target, b, [(p.from[0] + e.clientX) / 2, (p.from[1] + e.clientY) / 2]) })
   on('pointercancel', () => { press = null; if (drawing) { drawing = false; outline() } })
   on('click', e => {
     e.preventDefault(); e.stopImmediatePropagation(); if (drawing && e.detail) { drawing = false; return }
@@ -266,10 +302,10 @@ addEventListener('keydown', e => {
   }
   // C is the button. Not where somebody writes or chooses with the keyboard.
   if (e.key === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !writing && !e.target.closest?.('input:not([type=range]),textarea,select,[contenteditable]')) { const b = $('[data-mark]', full.open ? full : view); if (b && !b.disabled) { e.preventDefault(); b.click() } return }
-  if (!marking() || writing || full.open || e.metaKey || e.ctrlKey || e.altKey || !document.activeElement.matches('body,[data-mark],main :not(.own *)')) return
+  if (!marking() || writing || full.open || e.metaKey || e.ctrlKey || e.altKey || !(pointing || document.activeElement.matches('body,[data-mark],main :not(.own *)'))) return
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
   if (step) {
-    e.preventDefault(); const all = [...new Set($$(noteKinds.map(k => k.is).join(), $('main', view)).filter(inSight).map(e => targetAt(e).el))], n = all.indexOf(picked?.el), el = all[n < 0 ? (step > 0 ? 0 : all.length - 1) : clamp(n + step, 0, all.length - 1)]; if (!el) return
+    e.preventDefault(); const all = [...new Set($$(noteKinds.map(k => k.is).join(), $('main', view)).filter(inSight).map(e => targetAt(e)?.el).filter(Boolean))], n = all.indexOf(picked?.el), el = all[n < 0 ? (step > 0 ? 0 : all.length - 1) : clamp(n + step, 0, all.length - 1)]; if (!el) return
     picked = { ...targetAt(el), keys: true }; outline(onPage, areaOf(picked, onPage)); told.textContent = picked.kind.says(el); el.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); trail()
   } else if (e.key === 'Enter' && picked?.keys) { e.preventDefault(); e.stopPropagation(); begin(onPage, picked) }
 }, true)
@@ -282,8 +318,8 @@ function tellNotes() {
   const t = $('.talk', view); if (!t) return
   const list = listed(), open = list.length > 0 && waits(list[0]), before = time => list.every(k => notes.get(k).at <= time), w = $('.wait', t), hint = $('.hint', t)
   t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = counts(list.length, 'comment', open ? (list.length === 1 ? 'waits' : 'wait') : 'answered')
-  $('small', w).textContent = !open ? 'See the answers' : agent.listening ? 'An agent is listening' : before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.'
-  $('[data-send]', w).hidden = !open || !agent.listening; hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box on a picture`
+  $('small', w).textContent = !open ? 'See the answers' : before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.'
+  $('[data-send]', w).hidden = !open || !agent.listening || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
 }
 let going = 0
 async function goTo(key) {
@@ -311,7 +347,8 @@ if ($('.talk')) (async () => {
     const all = (await database()).collection('comments')
     all.onSnapshot(s => { if (s.docs.map(d => hearNote(d.id, d.data())).some(Boolean)) drawNotes(); if (!s.metadata.fromCache && !keepNote) { keepNote = (key, c) => all.doc(key).set(c); mayNote(true) } }, e => { console.error(e); mayNote(false) }); return
   }
-  const ask = async () => hearAll(await load('comments.json')); await ask()
+  // While something is being written, the agent does not get the rest yet.
+  const ask = async () => hearAll(await load(`comments.json${(writing && dirty()) || boxes.some(b => b === pointing || (b.field === document.activeElement && changed(b))) ? '?writing' : ''}`)); await ask()
   keepNote = (key, c) => store('comments.json', { id: key, ...c }); sendNotes = async () => { await store('sent.json', {}); await ask() }; mayNote(true)
   // Asked while the page is looked at: an agent may begin or stop listening, and answer.
   let lost = false; setInterval(() => { if (document.visibilityState === 'visible') ask().then(() => { lost = false }, e => { if (!lost) console.warn(e); lost = true; agent.listening = false; tellNotes() }) }, 2000)

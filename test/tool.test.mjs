@@ -27,7 +27,7 @@ test('a turn has a name, not a number, and tells what the reader chose', async t
   const out = await d.ok(['turn', 'Photo']); assert.match(out, /Fix first[\s\S]*old-locks-never-answer/); assert.match(out, /decide[\s\S]*odd-font/i); assert.equal(d.saved().turns.length, 2)
 })
 test('a part is drawn by its data, gets the turn, and a later change marks only what differs', async t => {
-  const d = desk(t); await begin(d); const out = await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', '-'] }, { name: 'Pay', cells: ['yes', 'no'] })); assert.match(out, /where/); assert.ok(out.length < 400, out)
+  const d = desk(t); await begin(d); const out = await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Pay', cells: ['yes', 'no'] })); assert.match(out, /where/); assert.ok(out.length < 400, out)
   assert.deepEqual(d.saved().parts[0].turns, ['return']); await d.ok(['turn', 'Phone'])
   await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', 'yes'] }, { name: 'Pay', cells: ['yes', 'no'] }, { name: 'Lock', cells: ['no', 'yes'] }))
   const [p] = d.saved().parts, r = p.attachments[0].rows; assert.deepEqual(p.turns, ['return', 'phone'])
@@ -144,9 +144,18 @@ test('the server goes on with the new version when the tool is changed, at the s
 })
 test('a reader who asks for more on an issue gets it first, and then chooses again', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'explain', '--said', 'what is slow?']); assert.match(await d.ok(['show']), /slow-photo.*Explain more/); await d.no(/To explain[\s\S]*slow-photo/, ['check'])
-  const out = await d.ok(['turn', 'Photo']); assert.match(out, /Explain first[\s\S]*slow-photo/); assert.doesNotMatch(out, /Not decided/)
+  const out = await d.ok(['turn', 'Photo']); assert.match(out, /explain first[\s\S]*slow-photo/); assert.doesNotMatch(out, /Not decided/)
   // Other words for the title explain nothing.
   await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo']); await d.no(/To explain/, ['check']); await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo', '--text', 'It is sent twice.']); await d.ok(['no-issues'])
   assert.match(await d.ok(['show']), /slow-photo.*not decided/); await d.no(/To decide[\s\S]*slow-photo/, ['check']); assert.deepEqual(d.saved().issues[0].turns, ['return', 'photo'])
   await d.ok(['choose', 'slow-photo', 'explain', '--said', 'still not clear']); await d.no(/To explain/, ['check'])
+})
+test('a table is not saved until each place that was not tried says why, and one from before still opens', async t => {
+  const d = desk(t); await begin(d); const table = cell => ({ id: 'tested', kind: 'tested', title: 'Where it was tried', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Pay', cells: ['yes', cell] }] }] })
+  await d.no(/"Pay, Phone"[\s\S]*why[\s\S]*skipped[\s\S]*blocked[\s\S]*tests[\s\S]*unknown/, ['add'], table('-')); assert.equal(d.saved().parts.length, 0)
+  await d.ok(['add'], table({ v: '-', why: 'blocked', text: 'No phone here' })); const s = d.saved(); s.parts[0].attachments[0].rows[0].cells[1] = '-'; fs.writeFileSync(d.file(), JSON.stringify(s)); await d.ok(['add'], { id: 'tested', title: 'Where it was seen to work' })
+})
+test('a cell that changed in one turn, and is given again as it is in the next, stays as it is', async t => {
+  const d = desk(t); await begin(d); const give = v => d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where', attachments: [{ type: 'table', cols: ['Web'], rows: [{ name: 'Pay', cells: [v] }] }] }), cell = () => d.saved().parts[0].attachments[0].rows[0].cells[0]
+  await give('yes'); await d.ok(['turn', 'Photo']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] }); await d.ok(['turn', 'Third']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] })
 })

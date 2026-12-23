@@ -14,7 +14,7 @@ export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed
 // Away from the green, red and blue that say what changed.
 const colours = [['.16', 295], ['.15', 60],  ['.17', 350], ['.13', 95], ['0', 0]].map(([c, h]) => `light-dark(oklch(.64 ${c} ${h}),oklch(.78 ${c} ${h}))`)
 
-const compare = '<select class="compare" aria-label="How to compare before and now" title="Or hold a key over a picture: Shift looks through it, Alt divides it"><option value="side">Side by side</option><option value="diff">Difference</option><option value="peek">Look through</option><option value="slider">Slider</option></select>'
+const compare = '<select class="compare" aria-label="How to compare before and now" title="Or hold a key over a picture: Shift looks through it, Alt divides it, Ctrl shows the difference"><option value="side">Side by side</option><option value="diff">Difference</option><option value="peek">Look through</option><option value="slider">Slider</option></select>'
 
 function part(p, s) {
   const say = `"${p.title}" in "${s.title}"`

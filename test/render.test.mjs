@@ -78,6 +78,15 @@ test('yes, no, partly and not tried are icons that say what they are, and a word
   assert.match(words(html.slice(html.indexOf('</table>'))), /Not tried/)
   assert.ok(!draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: ['yes'] }] }).split('</table>')[1].includes('Not tried'))
 })
+test('what was not tried says why: an icon for the kind of reason, and the reason in words under it', () => {
+  const html = draw({ type: 'table', cols: ['A', 'B', 'C', 'D', 'E'], rows: [{ name: 'X', cells: [{ v: '-', why: 'skipped', text: 'Same code as A' }, { v: '-', why: 'blocked' }, { v: '-', why: 'tests' }, { v: '-', why: 'unknown' }, 'na'] }] })
+  const cells = [...html.matchAll(/<td class="([^"]+)".*?<\/td>/g)].map(m => [m[1], (m[0].match(/<svg[^>]*aria-label="([^"]*)"/) || [])[1], words(m[0].replace(/<svg[\s\S]*?<\/svg>/g, '')).trim()])
+  assert.deepEqual(cells, [['nil', 'Skipped', 'Same code as A'], ['nil', 'Could not be tried', 'Could not be tried'], ['nil', 'Only automatic tests', 'Only automatic tests'], ['nil', 'No record', 'No record'], ['na', 'Does not apply', '']])
+  assert.equal(new Set([...html.matchAll(/<svg class="mark [^>]*>.*?<\/svg>/g)].slice(0, 5).map(m => m[0].replace(/<title>.*?<\/title>|aria-label="[^"]*"/g, ''))).size, 5, 'each has an icon of its own')
+  assert.match(draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: ['unknown'] }] }), /<td class="text"/, 'a word is a word')
+  // Only the icon whose name does not stand in its cell is explained.
+  assert.equal(words(html.split('</table>')[1].replace(/<svg.*?<\/svg>/g, '')).trim(), 'Skipped'); assert.throws(() => draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: [{ v: '-', why: 'lazy' }] }] }), /lazy.*skipped, blocked, tests, unknown/)
+})
 test('a cell that changed shows both icons, the old one first', () => {
   const html = draw({ type: 'table', cols: ['A'], rows: [{ name: 'X', cells: [{ v: 'yes', was: 'no' }] }] })
   assert.deepEqual([...html.matchAll(/aria-label="([^"]*)"/g)].map(m => m[1]), ['Before: No', 'Yes'])
@@ -116,4 +125,7 @@ test('a mistake in the data is an error that names it', () => {
   const bad = { ...task, parts: [{ kind: 'new', title: 'X', turns: ['nope'] }] }
   assert.throws(() => page({ summaries: [bad] }), /"X".*no turn "nope"/)
   assert.throws(() => page({ summaries: [{ ...task, parts: [{ kind: 'odd', title: 'X', turns: ['photo'] }] }] }), /"X".*kind "odd"/)
+})
+test('a cell that an earlier version saved letter by letter is drawn as what it was', () => {
+  const html = draw({ type: 'table', cols: ['A', 'B'], rows: [{ name: 'X', cells: [{ 0: '-', turns: ['one'] }, { 0: 'n', 1: 'o', turns: ['one'] }] }] }); assert.deepEqual([...html.matchAll(/<td class="([^"]+)"/g)].map(m => m[1]), ['nil', 'no'])
 })

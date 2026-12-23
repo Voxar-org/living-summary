@@ -24,12 +24,12 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 
 ## Rules the page follows
 
-- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried. A word is added only where it says more.
+- Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried, with why in it. A word is added only where it says more.
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
 - Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every attachment is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
-- How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, and Alt divides it at the pointer, with before to the left. In the difference picture both show the old one. When the key is let go, all is as it was.
+- How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, Alt divides it at the pointer, with before to the left, and Ctrl shows the difference. In the difference picture the first two show the old one. When the key is let go, all is as it was.
 - A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out.
 - A title and the line above a pair say what happened, never only how it is, which would leave the reader to work out the change: "Home depot removed from the user page", not "The user page has no home depot".
 - What changed has the same three colours wherever it is marked: green is new, red is gone, and blue is the same thing, different. A change says which it is (`new`, `gone` or `changed`), in words too, and nothing else is a change.
@@ -41,12 +41,12 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - The number in a row stays the same at every width. There is one other layout, for phones.
 - A part says what kind it is: new feature, changed, removed, how it works now, tested.
 - What is left undone is an issue in the list at the end, never a part or only a line of text. What is attached to it always shows under it, on the same card. How many are left to decide is always in sight.
-- What was not tried is marked as such, and a table that has such a mark explains it. A cost says whether it was counted, measured or estimated.
+- What was not tried is marked as such and says why: it was skipped, it could not be tried, only automatic tests cover it, or there is no record. Each has its own icon, with the reason in a few words under it. What does not apply is a grey line. A table without a reason is not saved. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.
 
 ## Comments
 
-"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks it, and dragging on a picture draws a box, also on one that is open and zoomed in. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
+"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks it, and dragging draws a box: on a picture, also one that is open and zoomed in, or in any other attachment around the things that are meant. Those things are what is marked, so the mark fits them in every width. With a finger a box is drawn on pictures only, since a drag elsewhere scrolls. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
 
 A comment stays as a speech bubble where it was made, and shows its text, and the answer, when it is pointed at. One that waits is orange with lines in it. One that is answered is white with a tick. The reader can change it or take it back until it is answered. If they changed it while the agent answered, it waits again.
 
@@ -54,11 +54,11 @@ A place on a picture belongs to that picture. When the picture is replaced, or w
 
 A live view is marked in the same way, and nothing in the app is pressed by it. In a copied app the thing that is pointed at is outlined, and the comment keeps its name and its page. So the mark goes along when the app scrolls, and is found again when the app starts over or a later build has it. While it is out of sight, or the app is on another page, the mark waits at the corner of the app and says where it belongs. In an app at an address or in an artifact only the place in the window is known.
 
-An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment, and then offers "Send to the agent". Otherwise the page says that comments are saved and read in the next turn.
+An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment. What the reader writes then reaches it by itself, together, when nothing more was written for ten seconds. "Send now" does not wait. While something is being written the rest is held, for two minutes at most. An issue that the reader wants explained reaches it in the same way, but no other choice does. The agent is given only what is new to it, and the names of what it has not answered. Without one that listens, the page says that comments are saved and read in the next turn, and the commands that an agent runs in a turn remind it to listen.
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
-Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered.
+Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
 
 ## What the page remembers
 

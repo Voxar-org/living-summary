@@ -18,7 +18,7 @@ const file = (d, name, data) => { fs.writeFileSync(path.join(d.cwd, name), JSON.
 const table = (...rows) => ({ type: 'table', cols: ['Web', 'Phone'], rows }), pair = { type: 'pair', what: 'Price is cut off', page: 'on the bill', before: 'a.png', now: 'b.png' }
 
 test('a part that was given or saved with the former name for attachments keeps them', async t => {
-  const d = await begin(t); await d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where it was tried', draw: [table({ name: 'Pay', cells: ['yes', '-'] })] })
+  const d = await begin(t); await d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where it was tried', draw: [table({ name: 'Pay', cells: ['yes', { v: '-', why: 'skipped' }] })] })
   const s = d.saved(); assert.equal(s.parts[0].attachments[0].type, 'table'); assert.ok(!('draw' in s.parts[0]))
   s.parts[0].draw = s.parts[0].attachments; delete s.parts[0].attachments; fs.writeFileSync(d.file(), JSON.stringify(s))
   assert.match(await d.ok(['show']), /\[tested: table\]/); assert.match(await d.ok(['find', 'pay']), /where/)

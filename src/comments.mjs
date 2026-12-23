@@ -4,13 +4,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { readJson, saveLatest, timed, writeJson } from './store.mjs'
 import { bubble, esc } from './html.mjs'
-import { key } from './issues.mjs'
+import { key, read as chosen, sorted } from './issues.mjs'
 import { magick, sizeOf } from './pictures.mjs'
 
 const word = (v, most = 300) => typeof v === 'string' && v.length > 0 && v.length <= most, count = v => Number.isInteger(v) && v >= 0 && v < 1000
-// What was marked. Every key may be left out: part, issue (their ids), draw (which attachment of it), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
-const known = { part: word, issue: word, detail: word, side: word, picture: word, draw: count, nth: count, live: v => !!v && typeof v === 'object' && [v.side, v.route, v.label].every(x => x === undefined || word(x)), img: v => word(v) && /^\w[\w.-]*$/.test(v), box: v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) }
-const place = on => !!on && typeof on === 'object' && !Array.isArray(on) && JSON.stringify(on).length <= 4000 && Object.entries(known).every(([k, fits]) => on[k] === undefined || fits(on[k]))
+// What was marked. Every key may be left out: part, issue (their ids), draw (which attachment of it), detail (the words of a row, a cell or a box, with side: 'Before' or 'Now', and nth when the same words come more than once), picture (its caption), img (its file), items (several things in one attachment, each { detail, side, nth }), own (written in the issue's box, where it also shows), live (in the app itself: side, and for a copied app the route and the label of what is there), box ([x, y, width, height] in % of the picture, a spot has no size). Keys that are not known here may be there too.
+const thing = o => !!o && typeof o === 'object' && word(o.detail) && (o.side === undefined || word(o.side)) && (o.nth === undefined || count(o.nth))
+const known = { items: v => Array.isArray(v) && v.length > 0 && v.length <= 60 && v.every(thing), own: v => v === true, part: word, issue: word, detail: word, side: word, picture: word, draw: count, nth: count, live: v => !!v && typeof v === 'object' && [v.side, v.route, v.label].every(x => x === undefined || word(x)), img: v => word(v) && /^\w[\w.-]*$/.test(v), box: v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 100) }
+const place = on => !!on && typeof on === 'object' && !Array.isArray(on) && JSON.stringify(on).length <= 12000 && Object.entries(known).every(([k, fits]) => on[k] === undefined || fits(on[k]))
 export const valid = (k, c) => key.test(k) && timed(c?.at) && place(c.on) && (c.text === null || (word(c.text, 2000) && !!c.text.trim()))
 
 const file = dir => path.join(dir, 'comments.json'), sentFile = dir => path.join(dir, 'sent.json'), readFile = dir => path.join(dir, 'read.json')
@@ -20,17 +21,23 @@ export const save = (dir, list) => saveLatest(file(dir), list.map(([k, { text, o
 export const answered = (c, a) => !!a && !(a.at < c.at)
 export const open = (s, dir) => Object.entries(read(dir)).filter(([k, c]) => c.text !== null && !answered(c, s.answers?.[k])).map(([k, c]) => ({ key: k, id: k.split('.')[1], ...c }))
 
-// The reader presses "Send to the agent" (sent.json, written by the server), and the agent is given the open ones (read.json, written by the command).
+// The open ones are sent to the agent that listens (sent.json, written by the server) and given to it (read.json, written by the command: when, and the time of each that it was given, by its key).
 const stamp = f => writeJson(f, { at: new Date().toISOString() }), when = f => readJson(f, {}).at || ''
 export const send = dir => stamp(sentFile(dir))
 export const unread = dir => when(sentFile(dir)) > when(readFile(dir))
+// The issues that the reader wants explained, each with when they asked.
+const asks = (s, dir) => { const all = chosen(dir); return s.issues ? sorted(s, all).explain.map(i => { const key = `${s.id}.${i.id}`; return { key, title: i.title, id: i.id, at: all[key].at } }) : [] }
+// What of both the agent was not given as it is now. at: when the latest was written.
+export function news(s, dir) {
+  const { given = {} } = readJson(readFile(dir), {}), [said, asked] = [open(s, dir), asks(s, dir)].map(l => l.filter(x => given[x.key] !== x.at)); return { said, asked, at: [...said, ...asked].map(x => x.at).sort().at(-1) }
+}
 export const state = (s, dir) => ({ comments: read(dir), answers: s ? s.answers || {} : undefined, sent: when(sentFile(dir)), read: when(readFile(dir)) })
 
 // Where it is, in words an agent can go by.
 export function where(on, s) {
   const issue = on.issue && s.issues?.find(i => i.id === on.issue), p = s.parts.find(x => x.id === on.part), d = (issue || p)?.attachments?.[on.draw]
   const live = on.live && [on.live.label && `“${on.live.label}”`, `${on.live.route ? `at ${on.live.route} ` : ''}in the live app`, on.live.side, d?.page, !on.img && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top`]
-  const inside = (live || [on.detail && `“${on.detail}”`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page]).filter(Boolean).join(', ')
+  const inside = (live || [on.items?.map(x => `“${x.detail}”${x.side ? `, ${x.side}` : ''}`).join(', '), on.detail && `“${on.detail}”`, !on.img && !on.items && !on.detail && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top of what is attached`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page]).filter(Boolean).join(', ')
   return (issue ? `The issue “${issue.title}”` : p ? p.title : on.part || on.issue ? `${on.part || on.issue}, which is gone` : 'The page') + (inside ? `: ${inside}` : '')
 }
 // The picture with the mark on it, and enough around it to know the place. Its colour is the one the page gives a comment that waits.
@@ -53,11 +60,13 @@ export const line = (c, s, dir) => {
   return `${c.id}  ${c.text.trim().replace(/\s*\n\s*/g, '\n      ')}\n      ${[where(c.on, s), look].filter(Boolean).join('. ')}`
 }
 export const waiting = n => `${n} ${n === 1 ? 'comment waits' : 'comments wait'}`
-// All the open ones, given to the agent: they are read from now on.
-export function give(s, dir) {
+export const explain = 'To explain first, as the reader asked. Give more with: issue "<title>" --change <issue> --text "<more>" --attach <file>'
+// All the open ones, given to the agent: they are read from now on. fresh: only what is new to it, the issues to explain as well, and the rest by name.
+export function give(s, dir, fresh) {
   // Before they are read, so that one that is saved meanwhile is never taken for read.
-  stamp(readFile(dir)); const list = open(s, dir); if (!list.length) return ''
-  return [`${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir))].join('\n')
+  const at = new Date().toISOString(), every = open(s, dir), { said, asked } = news(s, dir), some = fresh && said.length + asked.length > 0, list = some ? said : every, rest = every.filter(c => !list.some(x => x.key === c.key)).map(c => c.id)
+  writeJson(readFile(dir), { at, given: Object.fromEntries([...every, ...asks(s, dir)].map(x => [x.key, x.at])) })
+  return [list.length && `${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir)), some && rest.length && `Not answered yet: ${rest.join(', ')}`, some && asked.length && [explain, ...asked.map(i => `- ${i.title} (${i.id})`)].join('\n')].filter(Boolean).join('\n')
 }
 export const forget = (id, dir) => fs.rmSync(path.join(marks(dir), id + '.png'), { force: true })
 
@@ -66,7 +75,7 @@ const button = `<button type="button" class="float" data-mark disabled title="Co
 // What floats beside the issues that are left: the button, and above it how many comments wait.
 export function talk(s, comments = {}) {
   const mine = Object.fromEntries(Object.entries(comments).filter(([k]) => k.startsWith(s.id + '.')))
-  return `<div class="talk"><p class="float hint" hidden></p><div class="float wait" hidden><button type="button" class="count">${bubble}<span><b></b><small></small></span></button><button type="button" data-send hidden>Send to the agent</button></div>${button}<script type="application/json">${JSON.stringify({ comments: mine, answers: s.answers || {} }).replace(/</g, '\\u003c')}</script></div>`
+  return `<div class="talk"><p class="float hint" hidden></p><div class="float wait" hidden><button type="button" class="count">${bubble}<span><b></b><small></small></span></button><button type="button" data-send hidden>Send now</button></div>${button}<script type="application/json">${JSON.stringify({ comments: mine, answers: s.answers || {} }).replace(/</g, '\\u003c')}</script></div>`
 }
 // What comments.js puts on the page and in the open picture, once each: a mark, what it says, the field to write in, and the outline.
 export const kit = `<template id="kit"><button type="button" class="pin">${bubble}</button><div class="said" role="group" aria-label="Comment" hidden><p class="text"></p><p class="lost" hidden></p><div class="reply" hidden><small>${bubble}<span></span></small><p></p></div><p role="alert"></p><div class="do"><button type="button" data-change>Change</button><button type="button" data-undo>Take back</button></div></div><form class="write" hidden><textarea rows="2" maxlength="2000" aria-label="Comment" placeholder="What do you want here?"></textarea><p role="alert"></p><div class="do"><button type="button" data-cancel>Cancel</button><button type="submit">Save</button></div></form><i class="aim" hidden></i>${button}</template>`

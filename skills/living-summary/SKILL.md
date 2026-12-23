@@ -63,7 +63,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
 - **Do not build a native app only for the summary,** unless the change is important. Use the pictures from testing.
 - **Always a `cost` attachment** when a change alters what it costs to run or to wait for: calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
-- **Always a `tested` part** with a table of where it was seen to work. What was not tried is `"-"`, never left out. Automatic tests are not the same as seen: give them a column of their own.
+- **Always a `tested` part** with a table of where it was seen to work. What was not tried is never left out, and says why: `{ "v": "-", "why": "skipped|blocked|tests|unknown", "text": "<the reason, in a few words>" }` (you chose not to, you could not, only automatic tests cover it, nobody noted it). What can never apply is `"na"`. The reason is the true one, in the reader's words. Automatic tests are not the same as seen: give them a column of their own.
 - **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.
 - **One size for all:** a small task has fewer parts, not another kind of page.
 
@@ -74,7 +74,7 @@ The reader marks a place on the page and writes what they want there. `living-su
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
-- **Listen when the page is shown:** run `living-summary listen` in the background. It ends when the reader presses "Send to the agent", and prints what they wrote. That begins a new turn. Listen again after it.
+- **Listen all the time that the page is shown,** so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
 
 ## The reader decides
 

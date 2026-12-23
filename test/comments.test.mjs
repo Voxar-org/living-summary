@@ -21,7 +21,7 @@ const bill = async t => {
   const d = desk(t), pic = (n, ...a) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, path.join(d.cwd, n)])
   pic('a.png', '-draw', 'rectangle 20,20 200,60'); pic('b.png', '-draw', 'rectangle 20,20 200,60', '-draw', 'rectangle 20,300 200,340')
   await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); await d.ok(['no-issues'])
-  await d.ok(['add'], [{ id: 'bill', kind: 'changed', title: 'Station replaced by a photo', text: 'As it was asked.', attachments: [{ type: 'pair', what: 'Station replaced', page: 'on the bill', before: 'a.png', now: 'b.png' }] }, { id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Pay', cells: ['yes', '-'] }, { name: 'Lock', cells: ['no', 'yes'] }] }] }])
+  await d.ok(['add'], [{ id: 'bill', kind: 'changed', title: 'Station replaced by a photo', text: 'As it was asked.', attachments: [{ type: 'pair', what: 'Station replaced', page: 'on the bill', before: 'a.png', now: 'b.png' }] }, { id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Pay', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Lock', cells: ['no', 'yes'] }] }] }])
   const file = path.join(d.dir(), 'comments.json'), img = d.saved().parts[0].attachments[0].now
   // As the page saves it.
   const said = (id, text, on = {}, at = early) => fs.writeFileSync(file, JSON.stringify({ ...json(file), ['rides-end-anywhere.' + id]: { text, on, at } }))
@@ -63,8 +63,9 @@ test('comments from an artifact are taken in as choices are, and what is neither
 })
 
 // ---- The local server
-const served = async (t, d) => {
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill())
+// quiet: how long the reader has to be still, in ms, before the agent gets what they wrote.
+const served = async (t, d, quiet = 60000) => {
+  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } }); t.after(() => p.kill())
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), { port } = new URL(url)
   const put = (file, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/rides-end-anywhere/' + file, method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
   return { url, port, put, stop: () => p.kill(), state: async () => (await fetch(url + 'comments.json')).json() }
@@ -80,15 +81,34 @@ test('the server saves a comment, the latest counts, and refuses what is not one
   assert.equal(saved()[id].text, 'Larger'); assert.equal(await s.put('comments.json', { ...one, text: null, on: {}, at: '2026-01-03T10:00:00.000Z' }), 200); assert.match(await d.ok(['comments']), /no comment/i)
 })
 test('listening ends when the reader sends, and the page knows whether somebody listens now', async t => {
-  const d = await bill(t), s = await served(t, d); d.said('k3f9', 'Larger, please', { part: 'bill' }); assert.equal((await s.state()).listening, false)
+  const d = await bill(t), s = await served(t, d); assert.equal((await s.state()).listening, false)
   // One that was killed does not listen any more.
   const dead = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); dead.p.kill('SIGKILL'); await becomes(async () => (await s.state()).listening, false)
-  const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); assert.equal(await s.put('sent.json', {}), 200); const { code, out } = await l.over; assert.equal(code, 0, out); assert.match(out, /k3f9\s+Larger, please/)
+  const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); d.said('k3f9', 'Larger, please', { part: 'bill' }); assert.equal(await s.put('sent.json', {}), 200); const { code, out } = await l.over; assert.equal(code, 0, out); assert.match(out, /k3f9\s+Larger, please/)
   const after = await s.state(); assert.equal(after.listening, false); assert.ok(after.read >= after.sent && after.sent > early)
   // Taken back after it was sent: nothing is left to read, so the next one waits.
-  await s.put('sent.json', {}); d.said('k3f9', null, {}, late); assert.match((await listens(t, d, s.port).over).out, /no comment/i); const idle = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); idle.p.kill(); await becomes(async () => (await s.state()).listening, false); d.said('k3f9', 'Larger, please', { part: 'bill' }, late)
+  await s.put('sent.json', {}); d.said('k3f9', null, {}, late); assert.match((await listens(t, d, s.port).over).out, /no comment/i); const idle = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); idle.p.kill(); await becomes(async () => (await s.state()).listening, false); d.said('k3f9', 'Larger, please', { part: 'bill' }, '2026-01-03T10:00:00.000Z')
   // Sent while nobody listened: the next one ends at once.
   await s.put('sent.json', {}); assert.match((await listens(t, d, s.port).over).out, /Larger, please/); const again = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); s.stop(); const end = await again.over; assert.equal(end.code, 1); assert.match(end.out, /stopped.*serve/i)
+})
+const newest = () => new Date().toISOString(), note = (id, text, on = { part: 'bill' }) => ({ id: 'rides-end-anywhere.' + id, text, on, at: newest() }), going = l => Promise.race([l.over.then(() => false), wait(500).then(() => true)])
+test('what the reader writes reaches the agent by itself when they have been still for a while, all of it at once, and is not given twice', async t => {
+  const d = await bill(t), s = await served(t, d, 900), hears = async l => becomes(async () => (await s.state()).listening, true); const l = listens(t, d, s.port); await hears(l)
+  await s.put('comments.json', note('k3f9', 'Larger, please')); assert.equal(await going(l), true, 'not while they may write more'); await s.put('comments.json', note('p2x8', 'And darker')); assert.equal(await going(l), true)
+  const { code, out } = await l.over; assert.equal(code, 0); assert.match(out, /Larger, please[\s\S]*And darker/); assert.match(out, /listen/)
+  // It listens again at once, while it works on those two. They are not new, and are named when something is.
+  const again = listens(t, d, s.port); await hears(); await wait(1300); assert.equal(await going(again), true); await s.put('comments.json', note('q7q7', 'Say more')); const next = (await again.over).out; assert.match(next, /q7q7\s+Say more/); assert.doesNotMatch(next, /Larger, please/); assert.match(next, /Not answered yet: k3f9, p2x8/)
+  // One that is changed is new again. One that was written while nobody listened waits for whoever does.
+  await s.put('comments.json', note('k3f9', 'Half as large')); await wait(1000); assert.match((await listens(t, d, s.port).over).out, /Half as large/); const idle = listens(t, d, s.port); await hears(); await s.put('comments.json', { ...note('q7q7', 'x'), text: null }); await wait(1300); assert.equal(await going(idle), true, 'taking one back is nothing to wake somebody for')
+})
+test('to be asked to explain an issue wakes the agent as a comment does, and no other choice does', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Old lock']); const s = await served(t, d, 300), l = listens(t, d, s.port), choose = (i, choice) => s.put('choices.json', { id: 'rides-end-anywhere.' + i, choice, at: newest() }); await becomes(async () => (await s.state()).listening, true)
+  await choose('old-lock', 'next'); await wait(600); assert.equal(await going(l), true); await choose('slow-photo', 'explain'); const { out } = await l.over; assert.match(out, /explain[\s\S]*Slow photo \(slow-photo\)/); assert.doesNotMatch(out, /Old lock/)
+  const again = listens(t, d, s.port); await wait(900); assert.equal(await going(again), true, 'it knows of that one'); again.p.kill()
+})
+test('while the server runs and nobody listens, the agent is told to, and not otherwise', async t => {
+  const d = await bill(t), s = await served(t, d), run = async (...a) => d.ok(a), tell = /Nobody listens.*living-summary listen/; assert.doesNotMatch(await run('turn', 'One'), tell); process.env.LIVING_SUMMARY_PORT = s.port; t.after(() => { delete process.env.LIVING_SUMMARY_PORT })
+  assert.match(await run('turn', 'Two'), tell); assert.match(await run('no-issues'), tell); const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); assert.doesNotMatch(await run('turn', 'Three'), tell); l.p.kill()
 })
 test('listening needs the local server, and says so in one line', async t => {
   const d = await bill(t), r = await d.run(['listen', '--port', '1']); assert.equal(r.code, 1); assert.match(r.err, /serve/); assert.equal(r.err.trim().split('\n').length, 1)
@@ -195,9 +215,9 @@ test('a comment on a picture that is out of sight is on its drawing, and goes ba
   await p.select('.compare', 'side'); await wait(700); near(Object.values(await rect(p, '.pin')), Object.values(was), 1)
 })
 test('how many wait is always in sight and leads to them, and what is said about the agent is true', async t => {
-  const { d, s, p } = await begin(t); const pill = () => p.$eval('.talk .wait', e => e.checkVisibility() ? e.innerText.replace(/\s*\n\s*/g, ' | ') : ''); assert.equal(await pill(), ''); d.said('k3f9', 'Larger', photo(d.img)); d.said('p2x8', 'Why?', { part: 'where', draw: 0, detail: 'Lock, Web' })
+  const { d, s, p } = await begin(t); const pill = () => p.$eval('.talk .wait', e => e.checkVisibility() ? e.innerText.replace(/\s*\n\s*/g, ' | ') : ''); assert.equal(await pill(), ''); d.said('k3f9', 'Larger', photo(d.img), newest()); d.said('p2x8', 'Why?', { part: 'where', draw: 0, detail: 'Lock, Web' }, newest())
   await becomes(pill, '2 comments wait | Saved. Read in the next turn.'); const seen = () => p.$eval('.said', e => e.checkVisibility() && e.querySelector('.text').textContent); await p.click('.wait .count'); await becomes(seen, 'Larger'); await p.click('.wait .count'); await becomes(seen, 'Why?'); const r = await rect(p, cell); assert.ok(r.t > 60 && r.b < 700); await p.keyboard.press('Escape')
-  const l = listens(t, d, s.port); await becomes(pill, '2 comments wait | An agent is listening | Send to the agent'); await p.click('[data-send]'); assert.match((await l.over).out, /Larger[\s\S]*Why\?/); await becomes(pill, '2 comments wait | The agent has read them'); await d.ok(['answer', 'k3f9', 'Done.']); await d.ok(['answer', 'p2x8', 'Done.']); await becomes(pill, '2 comments answered | See the answers'); assert.deepEqual(p.errors, [])
+  const l = listens(t, d, s.port); await becomes(pill, '2 comments wait | The agent gets them soon | Send now'); await p.click('[data-send]'); assert.match((await l.over).out, /Larger[\s\S]*Why\?/); const busy = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); await becomes(pill, '2 comments wait | The agent has read them'); await wait(2300); assert.equal(await pill(), '2 comments wait | The agent has read them', 'also when it listens again'); busy.p.kill(); await d.ok(['answer', 'k3f9', 'Done.']); await d.ok(['answer', 'p2x8', 'Done.']); await becomes(pill, '2 comments answered | See the answers'); assert.deepEqual(p.errors, [])
 })
 test('what could not be saved keeps its words and says so, and where nothing can be saved nothing can be marked', async t => {
   const { d, p } = await begin(t); await marking(p); await p.mouse.click(...await at(p, cell)); await p.evaluate(() => { const f = fetch; window.fetch = (u, o) => o?.method === 'PUT' ? Promise.resolve(new Response('', { status: 500 })) : f(u, o) }); await p.keyboard.type('Keep me'); await p.keyboard.press('Enter'); await becomes(() => p.$eval('.write [role=alert]', e => e.textContent), 'Not saved. Try again.'); assert.equal(await p.$eval('.write textarea', e => e.value), 'Keep me'); assert.deepEqual(json(d.file), {})
@@ -219,7 +239,7 @@ test('a mark at the edge of a phone stays on the page, does not widen it, and co
   const k = await rect(p, '[data-part=where] .kind'), b = await rect(p, '.pin[data-key$=cccc]'); assert.ok(b.l >= k.r - 1 || b.t >= k.b || b.b <= k.t, JSON.stringify([k, b]))
 })
 for (const w of [1280, 390, 360]) test('what a mark says lies beside what was marked, and the way to send has room for its words, at ' + w, async t => {
-  const { d, s, p } = await begin(t, w); for (const n of 'abcdefghijkl') d.said(n.repeat(4), 'One of many', { part: 'where', draw: 0, detail: 'Lock, Web' }); const l = listens(t, d, s.port); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); assert.equal(await p.$eval('.wait b', e => e.textContent), '12 comments wait')
+  const { d, s, p } = await begin(t, w); for (const n of 'abcdefghijkl') d.said(n.repeat(4), 'One of many', { part: 'where', draw: 0, detail: 'Lock, Web' }, newest()); const l = listens(t, d, s.port); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); assert.equal(await p.$eval('.wait b', e => e.textContent), '12 comments wait')
   assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), []); const [b, c] = [await rect(p, '.wait b'), await rect(p, '[data-send]')]; assert.ok(b.r <= c.l, JSON.stringify([b, c])); l.p.kill()
   await at(p, cell); await p.$eval('.pin', e => e.click()); await wait(200); const m = await rect(p, cell), q = await rect(p, '.said'); assert.ok(q.l >= m.r || q.r <= m.l || q.t >= m.b || q.b <= m.t, JSON.stringify([m, q]))
 })
@@ -262,4 +282,36 @@ test('C turns commenting on and off, also with a button in focus and in the open
 })
 test('on a phone nothing floats over the box of an issue while somebody writes in it', async t => {
   const { p } = await listed(t, 390), over = () => p.$$eval('.talk,.tally', l => l.map(e => +getComputedStyle(e).opacity)); await wait(300); assert.deepEqual(await over(), [1, 1]); await p.$eval(own('slow-photo'), e => e.focus()); await becomes(over, [0, 0]); await p.$eval(own('slow-photo'), e => e.blur()); await becomes(over, [1, 1])
+})
+
+// ---- Parts of what is attached
+test('a comment that is being written holds the ones that are saved, so that the agent gets all of it', async t => {
+  const d = await bill(t), s = await served(t, d, 3000), p = await show(s.url); await usable(p); const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'First'); await p.mouse.click(...await at(p, now, 40, 30)); await becomes(() => p.evaluate(() => document.activeElement.matches('.write textarea')), true); await p.keyboard.type('Sec')
+  await wait(5500); assert.equal(await going(l), true, 'still writing'); await p.keyboard.type('ond'); await p.keyboard.press('Enter'); assert.match((await l.over).out, /First[\s\S]*Second/)
+})
+const grid = '[data-part="where"] tbody '
+test('a box around several things in a drawing marks them all, is found again, and the agent reads their names', async t => {
+  const { d, p, last } = await begin(t); await marking(p); const a = await at(p, grid + 'tr:nth-child(1) td:nth-child(2)', 8, 10), b = await rect(p, grid + 'tr:nth-child(2) td:nth-child(3)'); await drag(p, a, [b.r - 4, b.b - 4]); await wait(100)
+  const all = await rect(p, grid + 'tr:nth-child(1) td:nth-child(2)'); near(Object.values(await rect(p, '.aim')), [all.l, all.t, b.r, b.b], 8); await write(p, 'These four'); assert.deepEqual(last().on, { part: 'where', draw: 0, items: [{ detail: 'Pay, Web' }, { detail: 'Pay, Phone' }, { detail: 'Lock, Web' }, { detail: 'Lock, Phone' }] })
+  assert.match(await d.ok(['comments']), /These four\n\s+Where it was seen to work: “Pay, Web”, “Pay, Phone”, “Lock, Web”, “Lock, Phone”/); await p.keyboard.press('Escape'); await wait(100); const pin = await rect(p, '.pin'); near([pin.l, pin.b], [b.r, all.t], 24); await p.reload(); await usable(p); await at(p, grid + 'tr:nth-child(1) td:nth-child(2)', 8, 10); near(Object.values(await rect(p, '.pin')), Object.values(pin), 1)
+  // One thing in the box is that thing. Less than one thing is the thing that it is in.
+  await p.keyboard.press('c'); const one = await rect(p, grid + 'tr:nth-child(1) td:nth-child(3)'); await drag(p, [one.l + 5, one.t + 5], [one.r - 5, one.b - 5]); await write(p, 'x'); assert.deepEqual(last().on, { part: 'where', draw: 0, detail: 'Pay, Phone' }); await drag(p, [one.l + 6, one.t + 6], [one.l + 22, one.t + 14]); await write(p, 'x'); assert.deepEqual(last().on, { part: 'where', draw: 0, detail: 'Pay, Phone' }); assert.deepEqual(p.errors, [])
+})
+test('a box that begins beside a picture marks the picture it is on', async t => {
+  const { d, p, last } = await begin(t); await marking(p); const [x, y] = await at(p, '[data-part=bill] figcaption', 97, 50), r = await rect(p, now); await drag(p, [Math.min(x, r.r - 10), y], [r.l + (r.r - r.l) * .5, r.t + (r.b - r.t) * .2]); await write(p, 'The top'); const { box, ...on } = last().on; assert.deepEqual(on, { part: 'bill', draw: 0, picture: 'Now', img: d.img }); assert.equal(box[1], 0); near([box[0], box[3]], [50, 20], 1.5); assert.deepEqual(p.errors, [])
+})
+test('every kind of attachment takes a box, and it is there again after a reload', async t => {
+  const parts = Object.entries(attachments).map(([id, d]) => ({ id, kind: 'now', title: `About ${id}`, turns: ['return'], attachments: [d.example] })), home = path.join(temp(t, 'ls-page-'), 'bikes'), file = path.join(home, 'comments.json'); fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [{ ...task, parts, issues: undefined }] }))
+  const { serve } = await import('../src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const p = await show(`http://127.0.0.1:${h.address().port}/`); await usable(p); await marking(p)
+  for (const { id } of parts) { const e = `[data-part="${id}"] .draw`; await drag(p, await at(p, e, 12, 14), await at(p, e, 88, 86)); await write(p, 'x'); const { on } = Object.values(json(file)).at(-1); assert.equal(on.part, id); assert.ok(on.items?.length > 1 || on.box?.[2] > 0, `${id}: ${JSON.stringify(on)}`) }
+  await p.keyboard.press('Escape'); const places = () => p.$$eval('.pin', l => l.filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.evaluate(() => scrollTo(0, 0)); await wait(200); const was = await places(); assert.equal(was.length, parts.length); await p.reload(); await usable(p); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
+})
+test('from the comment box of an issue the reader points at a part of what is attached to it, and the comment has both', async t => {
+  const d = await bill(t); fs.writeFileSync(path.join(d.cwd, 'one.json'), JSON.stringify({ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Send', cells: ['yes', 'no'] }] })); await d.ok(['issue', 'Slow photo', '--attach', 'one.json']); await d.ok(['issue', 'Old lock']); const s = await served(t, d), p = await show(s.url); await usable(p)
+  const point = id => `[data-about="${id}"] .own [data-point]`, last = () => Object.values(json(d.file)).at(-1), places = () => p.$$eval('.issue *', l => l.filter(e => !e.closest('svg')).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join() })), cell = '[data-about="slow-photo"] tbody td:nth-child(3)'
+  assert.equal(await p.$(point('old-lock')), null, 'nothing is attached there'); await p.click(own('slow-photo')); await p.keyboard.type('Why this one?'); const was = await places(); await p.click(point('slow-photo')); await wait(200); assert.deepEqual(await places(), was); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true)
+  // Only what is attached to that issue can be pointed at.
+  await p.mouse.click(...await at(p, '[data-about="old-lock"] b')); await wait(150); assert.equal(await p.$('.write:not([hidden])'), null); await p.mouse.click(...await at(p, cell)); await becomes(() => p.evaluate(s => document.activeElement === document.querySelector(s), own('slow-photo')), true); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), false); assert.equal(await value(p, 'slow-photo'), 'Why this one?'); assert.equal(await p.$eval(point('slow-photo'), e => e.getAttribute('aria-pressed')), 'true')
+  await p.keyboard.press('Enter'); await becomes(() => last()?.on, { issue: 'slow-photo', draw: 0, detail: 'Send, Phone', own: true }); assert.match(await d.ok(['comments']), /Why this one\?\n\s+The issue “Slow photo”: “Send, Phone”/); assert.equal((await pins(p)).length, 1)
+  await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), 'Why this one?'); assert.equal(await p.$eval(point('slow-photo'), e => e.getAttribute('aria-pressed')), 'true'); await p.click(point('slow-photo')); await p.click(own('old-lock')); await becomes(() => last().on, { issue: 'slow-photo' }); assert.equal(last().text, 'Why this one?'); assert.deepEqual(p.errors, [])
 })

@@ -44,8 +44,10 @@ function lines() {
   for (const [n, t] of active().entries()) {
     const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
     let above = 0, below = 0; const down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
-    for (const e of targets(t)) {
-      const q = e.getBoundingClientRect(), X = q.left - (e.matches('td,th,.call,.issue') ? 0 : 6), Y = q.top + Math.min(q.height / 2, 34)
+    // A line stops at the row of a table, where it crosses none of its words.
+    for (const e of new Set(targets(t).map(e => e.matches('td') ? e.parentElement : e))) {
+      // It stays level with the turn's own dot for as long as that is beside what was changed.
+      const q = e.getBoundingClientRect(), X = q.left - (e.matches('tr,th,.call,.issue') ? 0 : 6), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
       if (Y < top) { above++; continue }
       if (Y > end) { below++; continue }
       if (!wide.matches) continue
@@ -290,7 +292,7 @@ const rectOf = e => { const { left: l, top: t, right: r, bottom: b } = e.getBoun
 const words = e => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [], r = document.createRange(); while (w.nextNode()) if (w.currentNode.data.trim()) { r.selectNodeContents(w.currentNode); out.push(rectOf(r)) } return [...out, ...$$('.tag', e).map(rectOf)] }
 const grown = (r, x, y = x) => ({ l: r.l - x, t: r.t - y, r: r.r + x, b: r.b + y })
 // Cells and rows keep theirs inside, so two that meet do not cross.
-const around = e => e.matches('.call') ? grown(joined([...words(e), grown(rectOf($('i', e)), 0, 4)]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, -1) : e.matches('.graph li') ? grown(rectOf(e), 3, -1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
+const around = e => e.matches('.call') ? grown(joined([...words(e), ...$$('i', e).map(i => grown(rectOf(i), 0, 4))]), 9, 6) : e.matches('.tree li') ? grown(joined(words(e)), 9, 6) : e.matches('text') ? grown(rectOf(e), 9, 5) : e.matches('.track') ? grown(rectOf(e), 10, -1) : e.matches('.graph li') ? grown(rectOf(e), 3, -1) : e.matches('td') ? grown(rectOf(e), -2) : grown(rectOf(e), 3)
 const seen = e => shown(e) && (!e.children.length || [...e.children].some(c => c.checkVisibility({ opacityProperty: true })))
 function circle(d) {
   $$(':scope>.circle', d).forEach(c => c.remove())
