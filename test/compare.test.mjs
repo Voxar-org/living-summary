@@ -47,6 +47,11 @@ test('a line between rows is not circled, and nor is a clock that is left out', 
   assert.deepEqual(compare(draw('a.png', top, '40,100 360,101'), draw('b.png', top), f('d.png')).circles, { before: [], now: [] })
   assert.deepEqual(compare(draw('a.png', '20,20 60,40', section), draw('b.png', '30,20 70,40', section), f('d.png'), { skip: 50 }).circles, { before: [], now: [] })
 })
+test('a clock that is left out stays out when what is below it moved', () => {
+  const old = draw('a.png', '20,12 60,40', '300,8 360,30', top.replace('20,20', '20,70').replace(',60', ',110'), '40,200 360,230', '40,300 200,330'), now = draw('b.png', '30,20 90,34', top.replace('20,20', '20,70').replace(',60', ',110'), '40,200 300,290', '40,360 200,390')
+  assert.ok(compare(old, now, f('d.png')).circles.now.some(c => c[1] < 6)); const r = compare(old, now, f('d.png'), { skip: 50 })
+  for (const l of [r.circles.before, r.circles.now]) assert.ok(l.every(c => c[1] > 6), JSON.stringify(r.circles)); assert.ok(r.circles.now.length)
+})
 test('something gone above a button that stays at the bottom is marked where it was', () => {
   const foot = '40,740 360,780', r = compare(draw('a.png', top, section, foot), draw('b.png', top, foot), f('d.png'))
   assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1); assert.ok(red(colour(f('d.png'), 45, 140))); assert.ok(!red(colour(f('d.png'), 45, 760)))
