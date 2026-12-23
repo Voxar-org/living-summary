@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { all, away, dirOf, here, holders, home, keep, kept, moveAway, near, newTo, place, renamed, see, seenTo, session, slug } from './store.mjs'
 import { putIn, timeOf } from './turns.mjs'
-import { choiceOf, choices, choicesOf, read, save, sorted } from './issues.mjs'
+import { acceptedOf, choiceOf, choices, choicesOf, read, save, sorted } from './issues.mjs'
 import * as comments from './comments.mjs'
 import { waits } from './check.mjs'
 import { page } from './page.mjs'
@@ -25,7 +25,9 @@ import * as sessions from './past.mjs'
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = +(process.env.LIVING_SUMMARY_PORT || 8198), bullets = l => l.map(x => '- ' + x)
 let on
-const current = () => { const s = on ? all().find(s => s.id === on) : near(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. Begin with: start "<title>" --turn "<name>"`) }
+const current = () => { const s = on ? all().find(s => s.id === on) : near(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. ${away() && !at.folder ? `If the work was begun in another chat, its summary is an artifact. Search the reader's artifacts for ${searches().map(x => `"${x}"`).join(', then ')}, and restore it. Else begin` : 'Begin'} with: start "<title>" --turn "<name>"`) }
+// First the one of this branch, then all of the project.
+const searches = () => [...new Set([artifact.label(at.repo, at.branch), artifact.label(at.repo)])]
 const now = s => s.turns.at(-1), only = (s, picture) => page({ summaries: [{ ...s, seen: seenTo(s), within: { name: project.projectOf(s), href: project.about(project.projectOf(s)).artifact } }], choices: read(dirOf(s)), comments: comments.read(dirOf(s)), picture })
 // Draws it all before it is saved, so that a mistake in the data is never kept.
 const commit = s => { only(s); s.session = session(); return keep(s) }
@@ -49,7 +51,6 @@ const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { answer: [], decide
 // Work outside every repository belongs to the project of the summary that this chat works on.
 const projectHere = () => { const s = at.folder && (on ? all().find(s => s.id === on) : near(at)[0]); return s ? project.projectOf(s) : project.projectAt(at) }
 // A search among artifacts finds a page by its title only, so the project is in it.
-const titled = s => { const name = project.projectOf(s); return s.title.toLowerCase().includes(name.toLowerCase()) ? s.title : `${s.title} (${name})` }
 const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all.filter(t => ids.includes(t)), ...new Set(ids.filter(t => !all.includes(t)))] }
 // What is attached, with its pictures taken in and what the turn changed in it marked.
 function attach(s, was, list, turn) {
@@ -78,6 +79,9 @@ const kindsOf = p => (p.attachments || []).map(d => d.type).join(', ')
 // What --attach names: a picture, or JSON with one attachment or a list of them.
 const attached = file => /\.(png|jpe?g|webp)$/i.test(file) ? [{ type: 'picture', img: file }] : [input(file)].flat()
 
+// The suggested fixes of an issue, for the outline.
+const fixesOf = (s, i, chosen) => { const l = (i.suggestions || []).filter(f => !f.withdrawn), is = acceptedOf(s, i, chosen); return i.fixed ? '' : is ? `, accepted: ${is.id}` : l.length ? `, suggested: ${l.map(f => f.id).join(', ')}` : '' }
+
 // Something found and left, or a question to the reader (asks), or more on one.
 async function found(title, o, asks) {
   const was = current(); if (o.change && !issue(was, o.change).asks === asks) stop(`${o.change} is ${asks ? 'an issue. Change it with: issue' : 'a question. Change it with: question'}`); try {
@@ -105,7 +109,7 @@ export const commandsOf = {
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
     putIn(s.turns, { ...newTurn(s, name), at: when(o) }); commit(s); const w = waiting(s)
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), ...comments.explained(w.explain), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its database's collections choices, comments and seen with: take <file>`, await deaf(s))
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its database's collections choices, comments and seen with: take <file>`, await deaf(s))
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
@@ -132,6 +136,18 @@ export const commandsOf = {
   } },
   describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
   issue: { use: '"<title>" [--text "<more>"] [--attach <picture or JSON file>] [--change <issue>] [--tag "<feature>"] [--turn <turn>]   something found and left, or more on one', run: ([title], o) => { if (!title) stop('An issue needs a title'); return found(title, o, false) } },
+  suggest: { use: '<issue> "<what to do>" --text "<how, and what it costs or risks>"   a fix that you know can be done, which the reader can accept on the page. Again for another one. Or --withdraw <fix>', run: async ([id, title], o) => {
+    const s = current(), i = issue(s, id), chosen = read(dirOf(s)), l = i.suggestions || []; if (i.asks) stop(`"${i.title}" is a question. Say what you would do in its text`); if (i.fixed) stop(`"${i.title}" is fixed`)
+    if (o.withdraw !== undefined) {
+      const f = l.find(f => f.id === o.withdraw && !f.withdrawn) || stop(`There is no suggested fix "${o.withdraw}". There are: ${l.filter(f => !f.withdrawn).map(f => f.id).join(', ') || 'none'}`)
+      // Its id is kept, so that one that is accepted meanwhile is never taken for another.
+      if (acceptedOf(s, i, chosen)?.id === f.id) stop('The reader has accepted this. It stays'); f.withdrawn = true; commit(s); return say(`Withdrawn: ${f.id}`)
+    }
+    if (choiceOf(s, i, chosen) === 'no') stop('The reader wants this left as it is'); if (!title?.trim()) stop('suggest needs an issue and what to do')
+    if (!o.text?.trim()) stop('The reader has to know what they accept: how it is done, what gets better, and what it costs or risks. Give it with --text "<more>"')
+    if (l.some(f => !f.withdrawn && f.title.toLowerCase() === title.trim().toLowerCase())) stop(`That is suggested already. To say it in another way, withdraw it first`)
+    const f = { id: slug(title, l.map(f => f.id)), title: title.trim(), text: o.text.trim() }; i.suggestions = [...l, f]; i.turns = inOrder(s, [...i.turns, now(s).id]); commit(s); say(`Suggested: ${f.id}`, await deaf(s))
+  } },
   question: { use: '"<question>" --text "<context>" [--attach <picture or JSON file>] [--change <question>] [--tag "<feature>"]   for the reader, who answers or skips it on the page', run: async ([title], o) => {
     if (!title?.trim().endsWith('?')) stop('A question ends with "?"')
     if (!o.text && !o.change) stop('A question needs its context. The reader sees it alone, long after: what it is about, why you ask, what each answer changes, and what you would do. Give it with --text "<context>"')
@@ -140,17 +156,18 @@ export const commandsOf = {
   'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: async () => { const s = current(), n = (s.issues || []).filter(i => !i.asks && i.turns[0] === now(s).id && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved', await deaf(s)) } },
   fixed: { use: '<issue> [--turn <turn>]', run: ([id], o) => { const s = current(), t = turnOf(s, o.turn), i = issue(s, id); if (i.asks) stop(`"${i.title}" is a question. When the reader answered it in the chat: answered ${id} --said "<their words>"`); if (s.turns.findIndex(x => x.id === i.turns[0]) > s.turns.indexOf(t)) stop(`"${i.title}" was found after "${t.name}", so it was not fixed then`); i.fixed = t.id; told(s, t); commit(s); say(`Fixed: ${id}`) } },
   answered: { use: '<question> --said "<the reader\'s words>"   when they answered it in the chat', run: ([id], o) => { const s = current(), i = issue(s, id); if (!i.asks) stop(`"${i.title}" is an issue, not a question`); if (!o.said) stop('Give the reader\'s words with --said'); Object.assign(i, { fixed: now(s).id, said: o.said }); commit(s); say(`Answered: ${id}`) } },
-  choose: { use: `<issue or question> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(), can = choicesOf(issue(s, id)).sort((a, b) => (b === 'skip') - (a === 'skip')); if (c !== 'none' && !can.includes(c)) stop(`A choice is one of: ${can.join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
-  comments: { use: '[id]   what the reader wrote on the page and is not answered, each with a picture of the place', run: ([id]) => {
+  choose: { use: `<issue or question> ${Object.keys(choices).join('|')}|none --said "<the reader's words>" [--fix <suggested fix>]`, run: ([id, c], o) => { const s = current(), can = choicesOf(issue(s, id)).sort((a, b) => (b === 'skip') - (a === 'skip')); if (c !== 'none' && !can.includes(c)) stop(`A choice is one of: ${can.join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); const fixes = (issue(s, id).suggestions || []).filter(f => !f.withdrawn).map(f => f.id); if (o.fix !== undefined && (c !== 'next' || !fixes.includes(o.fix))) stop(c !== 'next' ? '--fix goes with next' : `There is no suggested fix "${o.fix}". There are: ${fixes.join(', ') || 'none'}`)
+    save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said, fix: o.fix }]]); comments.heard(s, id, dirOf(s)); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
+  comments: { use: '[id]   what the reader wrote on the page and is not answered, each with a picture of the place, and what they want fixed or explained', run: ([id]) => {
     const s = current(), dir = dirOf(s); if (!id) return say(comments.give(s, dir) || 'No comment waits')
     const c = comment(s, id), a = s.answers?.[c.key]; say(comments.line(c, s, dir), a && `      Answered${comments.answered(c, a) ? '' : ', before it was changed'}: ${a.text}`)
   } },
   answer: { use: '<comment> "<what was done, or why not>" [--open]   on a question it closes it, or not, with --open, when the reader only asked back', run: async ([id, text], o) => { const s = current(), c = comment(s, id); if (!text?.trim()) stop('answer needs what was done, or why not'); s.answers = { ...s.answers, [c.key]: { text: text.trim(), turn: now(s).id, at: c.at } }; const q = s.issues?.find(i => i.asks && !i.fixed && i.id === c.on.issue); if (q && !o.open) Object.assign(q, { fixed: now(s).id, said: c.text.trim() }); commit(s); comments.forget(id, dirOf(s)); const n = comments.open(s, dirOf(s)).length; say(`Answered ${id}. ${n ? comments.waiting(n) : 'No comment waits'}`, await deaf(s)) } },
-  listen: { use: `[--port ${PORT}]   waits until the reader has written comments on the page, or wants an issue explained, then prints them and ends. Run it in the background, and again each time it ends`, run: async (_, o) => {
+  listen: { use: `[--port ${PORT}]   waits until the reader has written comments on the page, or wants an issue fixed or explained, then prints them and ends. Run it in the background, and again each time it ends`, run: async (_, o) => {
     const s = current(), port = +(o.port ?? PORT); if (!await running(port)) stop('Listening needs the local server. Start it first, in the background: serve')
     // The server holds the connection until the reader has been still for a while, or sends, so nothing is asked again and again, and the page knows that somebody listens.
-    const ask = () => new Promise((r, no) => { http.get(`${local(port)}${s.id}/listen`, { headers: { 'content-type': 'application/json' } }, a => { let t = ''; a.setEncoding('utf8'); a.on('data', d => { t += d }); a.on('end', () => r(t)); a.on('error', () => r('')) }).on('error', no) })
-    // It goes away for a moment when the tool was changed.
+    const ask = () => new Promise((r, no) => { http.get(`${local(port)}${s.id}/listen`, { headers: { 'content-type': 'application/json' } }, a => { let t = ''; a.setEncoding('utf8'); a.on('data', d => { t += d }); a.on('end', () => r(t)); a.on('error', () => r('')) }).on('error', e => e.code === 'ECONNRESET' ? r('') : no(e)) })
+    // It goes away for a moment when the tool was changed. On Windows the connection is reset then, and not closed.
     let got = await ask(); while (got !== 'sent') { const end = Date.now() + 5000; let back = false; while (!back && Date.now() < end) { await new Promise(r => setTimeout(r, 200)); back = await running(port) } if (!back) break; got = await ask().catch(() => '') }
     if (got !== 'sent') stop('The local server stopped. Start it again with serve, then listen'); say(comments.give(current(), dirOf(s), true) || 'No comment waits', `This was the reader, on the page. Listen again now, before you begin: living-summary listen --on ${s.id}`)
   } },
@@ -162,7 +179,7 @@ export const commandsOf = {
   show: { use: '[part]   the outline, or one part in full', run: ([id]) => {
     const s = current(); // What it was before is long, and nobody gives it back.
     if (id) { const { was, ...x } = holders(s).find(p => p.id === id) || stop(`There is no part "${id}"`); return say(JSON.stringify(x)) }
-    const c = read(dirOf(s)), n = comments.open(s, dirOf(s)).length; say(`${s.id}: ${s.title}`, n && `${comments.waiting(n)}. See: comments`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. New to the reader: ${s.turns.filter(t => newTo(s).includes(t.id)).map(t => t.name).join(', ')}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${kindsOf(p) && ': ' + kindsOf(p)}] ${p.title}`), ...(s.issues || []).map(i => `${i.asks ? 'question' : 'issue'} ${i.id}  [${i.fixed ? (i.asks ? 'answered' : 'fixed') : choices[choiceOf(s, i, c)]?.name || (i.asks ? 'not answered' : 'not decided')}${kindsOf(i) && ': ' + kindsOf(i)}] ${i.title}`))
+    const c = read(dirOf(s)), n = comments.open(s, dirOf(s)).length; say(`${s.id}: ${s.title}`, n && `${comments.waiting(n)}. See: comments`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. New to the reader: ${s.turns.filter(t => newTo(s).includes(t.id)).map(t => t.name).join(', ')}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${kindsOf(p) && ': ' + kindsOf(p)}] ${p.title}`), ...(s.issues || []).map(i => `${i.asks ? 'question' : 'issue'} ${i.id}  [${i.fixed ? (i.asks ? 'answered' : 'fixed') : choices[choiceOf(s, i, c)]?.name || (i.asks ? 'not answered' : 'not decided')}${fixesOf(s, i, c)}${kindsOf(i) && ': ' + kindsOf(i)}] ${i.title}`))
   } },
   find: { use: '[words]   in every summary', run: words => {
     const q = words.join(' ').toLowerCase().split(/\s+/).filter(Boolean), l = all(); if (!q.length) return say(...l.map(s => `${s.id}  ${s.title}  (${s.at.slice(0, 10)}, ${path.basename(path.dirname(s.repo))})`), !l.length && 'Nothing yet')
@@ -194,7 +211,7 @@ export const commandsOf = {
   page: { use: '[folder] [--all] [--project]   the page as files, for an artifact, and which of them to publish: what is not there yet, or all. With a folder they are copied there. --project: the page of the project', run: ([folder], o) => {
     const name = o.project && projectHere(), p = name && project.collect(name), s = p ? { ...p, ...project.about(name) } : current(), dir = p ? project.folderOf(name) : dirOf(s), f = path.join(dir, 'index.html'); fs.mkdirSync(dir, { recursive: true })
     if (p && !p.turns.length) stop(`No session has done anything in the project "${name}" yet`); fs.writeFileSync(f, p ? page({ project: p }) : only(s)); const to = folder ? path.resolve(cwd, folder) : away() && path.join(beside(), '.living-summary', s.id), { files, remove } = p ? artifact.packProject(p, name, { ...o, to }) : artifact.pack(s, { ...o, to }), old = s.artifact && !o.all
-    say(!to && f, `Publish these ${files.length} files${old ? ` to ${s.artifact}` : ` as a new artifact with the title "${p ? `${s.title} project` : titled(s)}"`}:`, JSON.stringify(files), files.length > artifact.MOST && `One publish takes ${artifact.MOST} files, so begin with index.html and state.json, and send the rest after them.`, remove.length && `Remove: ${JSON.stringify(remove)}`, !old && !p && `Then declare its capabilities, all at once: ${JSON.stringify(may)}`, `When it is there: published <its address>${p ? ' --project' : ''}`)
+    say(!to && f, `Publish these ${files.length} files${old ? ` to ${s.artifact}` : ` as a new artifact with the title "${p ? `${s.title} project` : s.title}"`}:`, JSON.stringify(files), `With the label, each time, since a search finds it by that: ${p ? artifact.projectLabel(name) : artifact.label(s.repo, s.branches.includes(at.branch) ? at.branch : s.branches.at(-1))}`, files.length > artifact.MOST && `One publish takes ${artifact.MOST} files, so begin with index.html and state.json, and send the rest after them.`, remove.length && `Remove: ${JSON.stringify(remove)}`, !old && !p && `Then declare its capabilities, all at once: ${JSON.stringify(may)}`, `When it is there: published <its address>${p ? ' --project' : ''}`)
   } },
   published: { use: '<address> [--project]   the files that page named last are in the artifact at this address now', run: ([address], o) => { if (!/^https:\/\//.test(address || '')) stop('published needs the address of the artifact')
     if (o.project) { const name = projectHere(), there = artifact.packed(project.folderOf(name)); project.keepAbout({ ...project.about(name), artifact: address, there }); return say('Saved. The pages of the sessions link to it from now on.') }
@@ -221,7 +238,7 @@ const pane = () => away() ? 'Only you reach this address: the reader\'s browser 
 const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '.git' ? path.dirname(at.repo) : at.repo)
 // What the page needs in an artifact: a place for what the reader writes, where only the owner and editors write, and a way to send it.
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
-const flags = ['all', 'another', 'dark', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['all', 'another', 'dark', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

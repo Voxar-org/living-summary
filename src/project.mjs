@@ -3,17 +3,16 @@
 // <home>/projects/names.json: { <repository>: { project, place } }. <home>/projects/<project>/: project.json ({ name, artifact, there }), sources/ (summaries of sessions that are not on this computer, as { summary, choices }), and img/ (the pictures of all).
 import fs from 'node:fs'
 import path from 'node:path'
-import { all, choices as choicesIn, dirOf, home, readJson, slug, writeJson } from './store.mjs'
+import { all, choices as choicesIn, dirOf, home, projectName, readJson, slug, writeJson } from './store.mjs'
 import { choiceOf, choices } from './issues.mjs'
 import { pictures } from './pictures.mjs'
 import { isPlace } from './features.mjs'
 const names = () => path.join(home(), 'projects', 'names.json')
-export const repoName = repo => path.basename(path.basename(repo) === '.git' ? path.dirname(repo) : repo).replace(/\.git$/, '')
 const named = repo => readJson(names(), {})[repo] || {}
-// What was said here about the repository counts first. A summary from another computer has its project with it, and the name of its place (from): its repository's, unless another was given.
-export const fromOf = s => named(s.repo).place || s.from || repoName(s.repo)
+// What was said here about the repository counts first. A summary from another computer has its project with it, and the name of its place (from): its repository's, unless another was given. One that an older version published has none.
+export const fromOf = s => named(s.repo).place || s.from || (s.repo ? projectName(s.repo) : '')
 export const projectOf = s => named(s.repo).project || s.project || fromOf(s)
-export const projectAt = ({ repo }) => named(repo).project || repoName(repo)
+export const projectAt = ({ repo }) => named(repo).project || projectName(repo)
 export const nameIt = (repo, given) => writeJson(names(), { ...readJson(names(), {}), [repo]: { ...named(repo), ...given } })
 const same = (a, b) => slug(a) === slug(b)
 export const folderOf = name => path.join(home(), 'projects', slug(name)), about = name => ({ name, ...readJson(path.join(folderOf(name), 'project.json'), {}) }), keepAbout = p => writeJson(path.join(folderOf(p.name), 'project.json'), p)
@@ -33,9 +32,9 @@ const shows = ['kind', 'title', 'text', 'attachments']
 // Which turn of its session changed a detail says nothing here.
 const plain = x => Array.isArray(x) ? x.map(plain) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'turns').map(([k, v]) => [k, plain(v)])) : x
 export function collect(name) {
-  const l = sessions(name), repos = new Set(l.map(x => fromOf(x.s).toLowerCase())), parts = new Map(), left = []
+  const l = sessions(name), repos = new Set(l.map(x => fromOf(x.s).toLowerCase()).filter(Boolean)), parts = new Map(), left = []
   // In a project of several repositories, each is a place of its own.
-  const tags = (x, s) => { const t = [...(x.tags || [])], r = '@' + fromOf(s); if (repos.size > 1 && !t.some(o => o.toLowerCase() === r.toLowerCase())) t.push(r); return t }
+  const tags = (x, s) => { const t = [...(x.tags || [])], r = '@' + fromOf(s); if (repos.size > 1 && r !== '@' && !t.some(o => o.toLowerCase() === r.toLowerCase())) t.push(r); return t }
   let nth = 0; for (const { s, chosen } of l) {
     const ours = p => same(p.project || projectOf(s), name)
     for (const p of s.parts.filter(ours)) {

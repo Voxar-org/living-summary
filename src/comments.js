@@ -1,7 +1,7 @@
 // ---- Comments: the reader marks a place and writes what they want there. It stands after client.js and uses its names.
 // notes: what was written, as it is saved: "<summary>.<id>" to { text, on, at }. replies: the agent's answers, by the same names.
 const notes = new Map(), kit = $('#kit').content, piece = s => $(s, kit).cloneNode(true)
-// byHand: nobody listens, but the reader can send what waits (in an artifact). refused: why that did not go.
+// byHand: nobody listens, but the reader can send what waits, comments and choices (in an artifact). refused: why that did not go.
 let replies = {}, agent = { listening: false, byHand: false, refused: '', read: '', sent: '' }, keepNote, sendNotes
 
 // What can be marked. A press marks the first kind of these that it is in, so more kinds can be put before them. Each says:
@@ -154,7 +154,7 @@ for (const b of boxes) {
     b.point.onmousedown = e => e.preventDefault()
     b.point.onclick = () => { if (pointing === b) return setMarking(false); if (b.place) { b.place = undefined; sayBox(b); outline(); if (b.field.value.trim()) saveBox(b); return } setMarking(true, b) }
   }
-  b.field.onkeydown = e => { if (saves(e)) { e.preventDefault(); saveBox(b, sends(e)) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
+  b.field.onkeydown = e => { if (saves(e)) { e.preventDefault(); /* Also while something is being saved: then this is saved after it. */ b.again = true; saveBox(b, sends(e)) } else if (e.key === 'Escape') { b.field.value = b.text; b.place = b.saved; sayBox(b); b.field.blur() } }
   // Who asks for more can say of what. On touch the keyboard would come up over the page.
   for (const c of $$('[data-choose]', b.row)) c.addEventListener('click', () => { sayBox(b); if (b.row.dataset.choice === 'explain' && matchMedia('(hover:hover)').matches) b.field.focus({ preventScroll: true }) })
 }
@@ -333,21 +333,27 @@ addEventListener('keydown', e => {
   } else if (e.key === 'Enter' && picked?.keys) { e.preventDefault(); e.stopPropagation(); begin(onPage, picked) }
 }, true)
 
-// ---- How many wait, and whether an agent listens
-const counts = (n, one, what) => `${n} ${n === 1 ? one : one + 's'} ${what}`
-const inOrder = keys => keys.map(k => [k, rectOf(spotOf(k).el).t]).sort((a, b) => a[1] - b[1]).map(([k]) => k)
-const listed = () => { const open = mine().filter(waits); return open.length ? open : mine().filter(k => $(`[data-list=new] [data-turn="${CSS.escape(replies[k].turn)}"]`, view)) }
+// ---- How many wait, and whether an agent listens. What waits is a comment, by its key, or the row of an issue with a choice.
+// Where nobody listens, the reader's choices are sent as the comments are: those that an agent has to know at once, by the rule of news() in comments.mjs. Only what is saved, since that is where the agent looks.
+const acts = c => ['next', 'explain', 'skip'].includes(c), differs = ({ saved, dataset }, was) => saved.at > was.at && (saved.choice !== was.choice || saved.fix !== was.fix) && (acts(saved.choice) || (!('asks' in dataset) && acts(was.choice)))
+const unsent = r => differs(r, r.known), ownRows = () => issues.filter(r => r.closest('.view') === view), choicesNow = () => agent.byHand ? ownRows().filter(r => !r.hidden && (differs(r, r.made) || unsent(r))) : []
+const isRow = x => x instanceof Element, counts = (n, one) => `${n} ${n === 1 ? one : one + 's'}`
+// With both there is no room for more words on a narrow phone.
+const howMany = (list, open = true) => { const r = list.filter(isRow).length, c = list.length - r; return c && r ? `${counts(c, 'comment')}, ${counts(r, 'choice')}` : `${counts(list.length, r ? 'choice' : 'comment')} ${!open ? 'answered' : list.length === 1 ? 'waits' : 'wait'}` }
+const inOrder = list => list.map(x => [x, rectOf(isRow(x) ? x : spotOf(x).el).t]).sort((a, b) => a[1] - b[1]).map(([x]) => x)
+const listed = () => { const open = [...mine().filter(waits), ...choicesNow()]; return open.length ? open : mine().filter(k => $(`[data-list=new] [data-turn="${CSS.escape(replies[k].turn)}"]`, view)) }
 function tellNotes() {
   const t = $('.talk', view); if (!t) return
-  const list = listed(), open = list.length > 0 && waits(list[0]), before = time => list.every(k => notes.get(k).at <= time), w = $('.wait', t), hint = $('.hint', t)
-  t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = counts(list.length, 'comment', open ? (list.length === 1 ? 'waits' : 'wait') : 'answered')
+  const list = listed(), open = list.some(x => isRow(x) || waits(x)), before = time => time > '' && list.every(x => isRow(x) ? !unsent(x) : notes.get(x).at <= time), w = $('.wait', t), hint = $('.hint', t)
+  t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = howMany(list, open)
   $('small', w).textContent = !open ? 'See the answers' : copy || agent.refused || (before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.')
   $('[data-send]', w).hidden = !open || !(agent.listening || (agent.byHand && !before(agent.sent))) || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
 }
 let going = 0
 async function goTo(key) {
-  if (away(notes.get(key).on)) { lookAtAll(); spots.clear(); placeNotes() }
-  const me = ++going, s = spotOf(key), b = inBox(key); hush(); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
+  if (away(isRow(key) ? { issue: key.dataset.about } : notes.get(key).on)) { lookAtAll(); spots.clear(); placeNotes() }
+  const me = ++going; hush(); if (isRow(key)) return key.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
+  const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
   // It says what it says when the page stands still, so that it has a place on the screen.
   for (let last, same = 0, end = performance.now() + 1500; same < 4 && performance.now() < end;) { await new Promise(requestAnimationFrame); const y = rectOf(s.el).t + rectOf(s.el).l; same = y === last ? same + 1 : 0; last = y }
   if (me === going && notes.get(key)?.text) { placeNotes(); say(onPage, key, true) }
@@ -356,18 +362,20 @@ let gone
 for (const b of $$('.talk .count')) b.onclick = () => { const l = inOrder(listed()); if (l.length) goTo(gone = l[(l.indexOf(gone) + 1) % l.length]) }
 for (const b of $$('[data-send]')) b.onclick = async () => { b.disabled = true; await sendNow(); b.disabled = false }
 
-// In an artifact nobody listens. The platform can bring the agent back to the chat, but only when the reader presses something, and only for those who may edit. What it is told is where to look, since the comments themselves are in the database.
+// In an artifact nobody listens. The platform can bring the agent back to the chat, but only when the reader presses something, and only for those who may edit. What it is told is where to look, since the comments and the choices themselves are in the database. sent has when that was, and the choices that went (told), by the issue's own id.
 async function byHand() {
-  const sent = (await database()).collection('sent'); sent.onSnapshot(s => { const d = s.docs.find(d => d.id === view.id)?.data(); if (typeof d?.at === 'string' && d.at > agent.sent) { agent.sent = d.at; tellNotes() } }, e => console.error(e))
+  const sent = (await database()).collection('sent'); sent.onSnapshot(s => { const d = s.docs.find(d => d.id === view.id)?.data(); if (typeof d?.at === 'string' && d.at > agent.sent) { agent.sent = d.at; for (const r of ownRows()) { const c = d.told?.[r.dataset.about]; if (c?.at > r.known.at) r.known = { choice: c.choice, at: c.at, ...(c.fix && { fix: c.fix }) } } tellNotes() } }, e => console.error(e))
   const talk = await claude.use('comments'); if (!talk?.sendToClaude) return
-  const look = async () => { const can = await talk.canSendToClaude().catch(e => { console.warn(e); return 'off' }) === 'available'; if (can === agent.byHand) return; agent.byHand = can; tellNotes(); if (keepNote) mayNote(true) }
+  const look = async () => { const can = await talk.canSendToClaude().catch(e => { console.warn(e); return 'off' }) === 'available'; if (can === agent.byHand) return; agent.byHand = can; tellNotes(); if (keepNote) mayNote(true) }; chosen = tellNotes
   let thread = null
   sendNotes = async () => {
-    const list = mine().filter(waits), at = new Date().toISOString(); if (!agent.byHand || !list.length) return
-    const text = `${counts(list.length, 'comment', list.length === 1 ? 'waits' : 'wait')} in the living summary “${view.id}”: ${list.map(k => k.split('.')[1]).join(', ')}. The words are in this page's database, in the collections comments and choices.`.slice(0, 1000)
+    const open = mine().filter(waits), rows = choicesNow().filter(unsent).map(r => [r, r.saved]), at = new Date().toISOString(); if (!agent.byHand || !(open.length + rows.length)) return
+    const names = c => rows.filter(([, s]) => c ? s.choice === c : !acts(s.choice)).map(([r, s]) => r.dataset.about + (s.fix ? ` (as suggested: ${s.fix})` : '')), parts = [['Comments', open.map(k => k.split('.')[1])], ['To fix', names('next')], ['To explain', names('explain')], ['Skipped', names('skip')], ['Taken back', names()]].filter(([, l]) => l.length)
+    // The names come last, since a long text is cut.
+    const text = `${howMany([...open, ...rows.map(([r]) => r)])} in the living summary “${view.id}”. All of it is in this page's database, in the collections comments and choices. ${parts.map(([what, l]) => `${what}: ${l.join(', ')}.`).join(' ')}`.slice(0, 1000)
     // One thread for each visit, so that they do not pile up.
-    try { thread = (await talk.sendToClaude({ text, ...(thread ? { threadId: thread } : { anchor: await talk.anchorFor($('.talk', view)) }) })).threadId; agent.refused = ''; agent.sent = at } catch (e) { thread = null; agent.refused = `${e?.code === 'consent_required' ? 'Not allowed' : 'Not sent'}. Read in the next turn.`; throw e } finally { tellNotes() }
-    await sent.doc(view.id).set({ at })
+    try { thread = (await talk.sendToClaude({ text, ...(thread ? { threadId: thread } : { anchor: await talk.anchorFor($('.talk', view)) }) })).threadId; agent.refused = ''; agent.sent = at; for (const [r, s] of rows) r.known = s } catch (e) { thread = null; agent.refused = `${e?.code === 'consent_required' ? 'Not allowed' : 'Not sent'}. Read in the next turn.`; throw e } finally { tellNotes() }
+    await sent.doc(view.id).set({ at, told: Object.fromEntries(ownRows().filter(r => r.known !== r.made).map(r => [r.dataset.about, r.known])) })
   }
   await look(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look() })
 }

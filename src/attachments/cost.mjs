@@ -2,7 +2,7 @@ import { esc, by } from '../html.mjs'
 const hows = { counted: 'Counted', measured: 'Measured', estimated: 'Estimated' }
 // unit: a word, or [one, many].
 const unit = (u, v) => Array.isArray(u) ? u[v === 1 ? 0 : 1] : u
-const n = v => v.toLocaleString('en')
+const n = v => esc(v.toLocaleString('en'))
 export default {
   title: 'What it costs',
   when: ['Always, when a change alters: calls to a server, rows or queries for each request, paid use such as AI tokens, how long someone waits, download size, or build minutes', 'Leave it out when none of these changed'],

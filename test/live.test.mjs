@@ -11,6 +11,7 @@ import { serve } from '../src/serve.mjs'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
 import { magick } from '../src/magick.mjs'
+import { slashed } from '../src/store.mjs'
 
 // A made-up app with one start page, whose addresses begin with "/". It draws late, and asks for the focus and scrolls as it starts.
 const script = (name, hue) => `const pages = { '/': 'Rides', '/bill': 'Bill' }
@@ -45,7 +46,7 @@ test('a folder that cannot be shown is one line that says why, and nothing is ke
   await no(/no folder .*nope/i, { now: { folder: 'nope' } }); await no(/has no "now"/, {}); await no(/"folder" or an "address"/, { now: {} }); await no(/app, page, component or design/, { shows: 'thing', now: { folder: 'nope' } })
   await no(/path "bill".*begins with "\/"/, { ...make('p', () => {}), now: { folder: 'p', path: 'bill' } })
   await no(/no index\.html/, make('a', x => fs.rmSync(path.join(x, 'index.html')))); await no(/\.env/, make('b', x => fs.writeFileSync(path.join(x, '.env'), 'KEY=1')))
-  await no(/101 MB.*100 MB/, make('c', x => { const f = fs.openSync(path.join(x, 'big.bin'), 'w'); fs.ftruncateSync(f, 101e6); fs.closeSync(f) })); await no(/link.*outside/, make('e', x => fs.symlinkSync('/etc/hosts', path.join(x, 'hosts'))))
+  await no(/101 MB.*100 MB/, make('c', x => { const f = fs.openSync(path.join(x, 'big.bin'), 'w'); fs.ftruncateSync(f, 101e6); fs.closeSync(f) })); await no(/link.*outside/, make('e', x => fs.symlinkSync(temp(t, 'ls-out-'), path.join(x, 'out'), 'junction')))
   await no(/draws nothing.*no such thing/s, make('f', x => fs.writeFileSync(path.join(x, 'index.html'), '<!DOCTYPE html><script>throw new Error("no such thing")</script>')))
   assert.deepEqual(copies(d), []); assert.deepEqual(d.saved().parts, [])
 })
@@ -99,7 +100,7 @@ test('a copied folder has an origin of its own, with absolute addresses, pages w
 test('a project that is its own web page is shown as git knows it: with new files, without hidden and ignored ones', async t => {
   const d = desk(t), put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d.cwd, f)), { recursive: true }); fs.writeFileSync(path.join(d.cwd, f), x) }, live = { type: 'live', what: 'Photo row added', page: 'on the bill', shows: 'app', now: { folder: '.' } }, add = () => ({ id: 'bill', kind: 'changed', title: 'Photo', attachments: [live] })
   await d.ok(['start', 'Rides', '--turn', 'Photo']); put('index.html', '<title>Rides</title><link rel="stylesheet" href="css/a.css"><h1>Rides</h1>'); put('css/a.css', 'h1{color:red}'); put('é new.html', '<h1>New</h1>'); put('.gitignore', 'private\n'); put('private/notes.txt', 'x'); put('.env', 'KEY=1'); put('.config/key', 'x'); git(d.cwd, 'add', 'css')
-  await d.ok(['add'], add()); const [c] = copies(d), all = path.join(d.dir(), 'live', c); assert.deepEqual(fs.readdirSync(all, { recursive: true }).map(f => f.normalize()).sort(), ['css', 'css/a.css', 'index.html', 'é new.html'].sort())
+  await d.ok(['add'], add()); const [c] = copies(d), all = path.join(d.dir(), 'live', c); assert.deepEqual(fs.readdirSync(all, { recursive: true }).map(f => slashed(f).normalize()).sort(), ['css', 'css/a.css', 'index.html', 'é new.html'].sort())
   fs.rmSync(path.join(d.cwd, 'css/a.css')); await d.ok(['add'], add()); assert.ok(!fs.existsSync(path.join(d.dir(), 'live', copies(d)[0], 'css/a.css')))
   put('package.json', JSON.stringify({ scripts: { build: 'make' } })); await d.no(/folder that the build makes/, ['add'], add())
 })

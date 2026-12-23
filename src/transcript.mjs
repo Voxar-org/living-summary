@@ -4,12 +4,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { ask, home } from './store.mjs'
+import { ask, home, slashed } from './store.mjs'
 import { goTo, opening, steps } from './pr.mjs'
 
 const config = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), projects = () => path.join(config(), 'projects')
 const list = dir => { try { return fs.readdirSync(dir) } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return []; throw e } }
-const within = (f, dir) => f === dir || f.startsWith(dir.endsWith('/') ? dir : dir + '/')
+const within = (a, b) => { const f = slashed(a), dir = slashed(b); return f === dir || f.startsWith(dir.endsWith('/') ? dir : dir + '/') }
 
 // ---- Lines
 async function* lines(file) {
@@ -148,17 +148,17 @@ function turnsOf(events) {
 const roots = new Map()
 // The folder with .git that a file is in, or was, and what its worktrees share. Read from the files, since there can be thousands of paths.
 export function rootOf(file) {
-  const dir = path.dirname(file); if (roots.has(dir)) return roots.get(dir)
-  const at = path.join(dir, '.git'); let r = null; const s = fs.statSync(at, { throwIfNoEntry: false })
-  if (s?.isDirectory()) r = { root: dir, common: at }; else if (s) { const g = path.resolve(dir, fs.readFileSync(at, 'utf8').match(/^gitdir: (.+)$/m)?.[1] || '.'); r = { root: dir, common: g.replace(/\/worktrees\/[^/]+$/, '') } } else if (dir !== path.dirname(dir)) r = rootOf(dir)
+  const dir = slashed(path.dirname(file)); if (roots.has(dir)) return roots.get(dir)
+  const at = slashed(path.join(dir, '.git')); let r = null; const s = fs.statSync(at, { throwIfNoEntry: false })
+  if (s?.isDirectory()) r = { root: dir, common: at }; else if (s) { const g = slashed(path.resolve(dir, fs.readFileSync(at, 'utf8').match(/^gitdir: (.+)$/m)?.[1] || '.')); r = { root: dir, common: g.replace(/\/worktrees\/[^/]+$/, '') } } else if (dir !== path.dirname(dir)) r = rootOf(dir)
   roots.set(dir, r); return r
 }
 export const mainOf = common => common.endsWith('/.git') ? path.dirname(common) : common
 // A file is the same one in every worktree, also in one that is gone. null: a note or a trial beside the work, which changes nothing.
 function whose(file, cwd) {
   if (within(file, config()) || within(file, home())) return null
-  const r = rootOf(file); if (r) return { main: mainOf(r.common), root: r.root, rel: path.relative(r.root, file).replace(/^\.claude\/worktrees\/[^/]+\//, '') }
-  return within(file, cwd || '\0') ? { main: cwd, rel: path.relative(cwd, file) } : [os.tmpdir(), '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].some(d => within(file, d)) ? null : { main: '', rel: file }
+  const r = rootOf(file); if (r) return { main: mainOf(r.common), root: r.root, rel: slashed(path.relative(r.root, file)).replace(/^\.claude\/worktrees\/[^/]+\//, '') }
+  return within(file, cwd || '\0') ? { main: slashed(cwd), rel: slashed(path.relative(cwd, file)) } : [os.tmpdir(), '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].some(d => within(file, d)) ? null : { main: '', rel: slashed(file) }
 }
 // What git is told to ignore is no part of the project: a trial, or something that was built. Takes [event, whose file it is], and gives the events.
 function ignored(list) {
@@ -183,7 +183,7 @@ function settle(events) {
   const byRepo = new Map()
   for (const e of events) if (e.kind === 'commit') {
     // A worktree beside the project that is gone tells nothing of whose it was, so the project the session was in is asked.
-    e.repo = mainOf((rootOf(path.join(standing(e.dir), 'x')) || (!fs.existsSync(e.dir) && rootOf(path.join(standing(e.cwd), 'x'))))?.common || e.dir); const from = Math.floor(Date.parse(e.from) / 1000), to = Math.ceil(Date.parse(e.to) / 1000) + 1
+    e.repo = mainOf((rootOf(path.join(standing(e.dir), 'x')) || (!fs.existsSync(e.dir) && rootOf(path.join(standing(e.cwd), 'x'))))?.common || slashed(e.dir)); const from = Math.floor(Date.parse(e.from) / 1000), to = Math.ceil(Date.parse(e.to) / 1000) + 1
     e.made = e.shas.length ? e.shas.map(s => ({ ...s, amend: e.amend, told: `${e.id} ${s.sha}` })) : movesOf(e.dir, e.repo).filter(m => m.at >= from && m.at <= to).reverse()
     // By the time alone it may be somebody else's, so it is only perhaps this one, and of more than were made none is.
     if (!e.shas.length && !fs.existsSync(e.dir)) e.made = e.made.length > e.runs ? [] : e.made.map(m => ({ ...m, perhaps: true })); byRepo.set(e.repo, [...(byRepo.get(e.repo) || []), ...e.made])

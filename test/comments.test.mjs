@@ -1,21 +1,23 @@
 // What the reader marks on the page and writes, and how the agent reads and answers it.
-import test, { before, after } from 'node:test'
+import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
-import { bin, desk, temp } from './desk.mjs'
+import { desk, start, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
-import { openBrowser, website } from './open.mjs'
+import { glided, openBrowser, website } from './open.mjs'
 import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
-const becomes = async (read, want, ms = 5000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
+// The time is long, since a busy computer takes seconds to start the command.
+const becomes = async (read, want, ms = 15000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const json = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}
 // A summary with a pair of real pictures, made by the command.
 const bill = async t => {
@@ -34,7 +36,7 @@ const photo = (img, box = [5, 46, 52, 8]) => ({ part: 'bill', draw: 0, picture: 
 test('an agent gets each open comment with its id, its words, where it is, and a picture with the mark', async t => {
   const d = await bill(t); assert.match(await d.ok(['comments']), /no comment/i)
   d.said('k3f9', 'Make the photo larger', photo(d.img)); d.said('p2x8', 'Why not?\nIt works for me', { part: 'where', draw: 0, detail: 'Lock, Web' }); d.said('took', null, {}); d.said('q7q7', 'Say more', { part: 'lost', detail: 'X' })
-  const out = await d.ok(['comments']), png = out.match(/\/\S+\.png/)[0]
+  const out = await d.ok(['comments']), png = out.match(/(\/|[A-Z]:\\)\S+\.png/)[0]
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
   const [w, h] = String(magick(['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
@@ -66,13 +68,13 @@ test('comments from an artifact are taken in as choices are, and what is neither
 // ---- The local server
 // quiet: how long the reader has to be still, in ms, before the agent gets what they wrote.
 const served = async (t, d, quiet = 60000) => {
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } }); t.after(() => p.kill())
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), { port } = new URL(url)
   const put = (file, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/rides-end-anywhere/' + file, method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
   return { url, port, put, stop: () => p.kill(), state: async () => (await fetch(url + 'comments.json')).json() }
 }
 // "listen", in the background as an agent runs it.
-const listens = (t, d, port) => { let out = ''; const p = spawn(bin, ['listen', '--port', port], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); t.after(() => p.kill()); return { p, over } }
+const listens = (t, d, port) => { let out = ''; const p = start(t, ['listen', '--port', port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); return { p, over } }
 test('the server saves a comment, the latest counts, and refuses what is not one', async t => {
   const d = await bill(t), s = await served(t, d), id = 'rides-end-anywhere.k3f9', one = { id, text: 'Larger', on: { ...photo(d.img), live: { width: 390 } }, at: late }, saved = () => json(d.file)
   assert.equal(await s.put('comments.json', one), 200); assert.deepEqual(saved(), { [id]: { text: 'Larger', on: one.on, at: late } }); assert.equal(await s.put('comments.json', { ...one, text: 'Older', at: early }), 200); assert.equal(saved()[id].text, 'Larger')
@@ -102,10 +104,32 @@ test('what the reader writes reaches the agent by itself when they have been sti
   // One that is changed is new again. One that was written while nobody listened waits for whoever does.
   await s.put('comments.json', note('k3f9', 'Half as large')); await wait(1000); assert.match((await listens(t, d, s.port).over).out, /Half as large/); const idle = listens(t, d, s.port); await hears(); await s.put('comments.json', { ...note('q7q7', 'x'), text: null }); await wait(1300); assert.equal(await going(idle), true, 'taking one back is nothing to wake somebody for')
 })
-test('to be asked to explain an issue wakes the agent as a comment does, and no other choice does', async t => {
-  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Old lock']); const s = await served(t, d, 300), l = listens(t, d, s.port), choose = (i, choice) => s.put('choices.json', { id: 'rides-end-anywhere.' + i, choice, at: newest() }); await becomes(async () => (await s.state()).listening, true)
-  await choose('old-lock', 'next'); await wait(600); assert.equal(await going(l), true); await choose('slow-photo', 'explain'); const { out } = await l.over; assert.match(out, /explain[\s\S]*Slow photo \(slow-photo\)/); assert.doesNotMatch(out, /Old lock/)
-  const again = listens(t, d, s.port); await wait(900); assert.equal(await going(again), true, 'it knows of that one'); again.p.kill()
+// Two issues, a server that soon sends, and what the page saves when the reader chooses.
+const chooses = async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Old lock']); const s = await served(t, d, 300)
+  return { d, s, choose: (i, choice) => s.put('choices.json', { id: 'rides-end-anywhere.' + i, choice, at: newest() }), listen: async () => { const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); return l } }
+}
+for (const [choice, says] of [['next', /To fix first/], ['explain', /To explain first/]]) test(`"${choice}" for an issue wakes the agent as a comment does, once, and to leave one does not`, async t => {
+  const { choose, listen } = await chooses(t), l = await listen(); await choose('old-lock', 'later'); await wait(600); await choose('old-lock', 'no'); await wait(600); assert.equal(await going(l), true, 'nothing to do now')
+  await choose('slow-photo', choice); const { code, out } = await atOnce(l); assert.equal(code, 0, out); assert.match(out, says); assert.match(out, /- Slow photo \(slow-photo\)/); assert.doesNotMatch(out, /Old lock/)
+  const again = await listen(); await wait(900); assert.equal(await going(again), true, 'it knows of that one'); again.p.kill()
+})
+test('what the reader takes back after the agent got it reaches the agent too, once, and what is done or was never given does not', async t => {
+  const { d, choose, listen } = await chooses(t); let l = await listen(); await choose('slow-photo', 'next'); await atOnce(l)
+  l = await listen(); await choose('slow-photo', 'later'); const { out } = await atOnce(l); assert.match(out, /took these back[\s\S]*- Slow photo \(slow-photo\): Fix later/); assert.doesNotMatch(out, /To fix first/)
+  l = await listen(); await choose('slow-photo', null); await choose('old-lock', 'no'); await wait(900); assert.equal(await going(l), true, 'it has left that one already')
+  await choose('old-lock', 'next'); assert.match((await atOnce(l)).out, /To fix first[\s\S]*Old lock/); await d.ok(['fixed', 'old-lock']); l = await listen(); await choose('old-lock', 'later'); await wait(900); assert.equal(await going(l), true, 'it is fixed'); l.p.kill()
+})
+test('what the reader chose in the chat is no news to the agent, and what they take back on the page then is', async t => {
+  const { d, choose, listen } = await chooses(t); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix that']); await d.ok(['choose', 'old-lock', 'later', '--said', 'not now']); const l = await listen(); await choose('old-lock', 'no'); await wait(900); assert.equal(await going(l), true)
+  await choose('slow-photo', null); const { out } = await atOnce(l); assert.match(out, /took these back[\s\S]*Slow photo \(slow-photo\): not decided/); assert.doesNotMatch(out, /Old lock/)
+})
+test('a file with the choices that is gone keeps nothing else from the agent', async t => {
+  const { d, s, choose, listen } = await chooses(t); let l = await listen(); await choose('slow-photo', 'next'); await atOnce(l); fs.rmSync(path.join(d.dir(), 'choices.json')); l = await listen(); await s.put('comments.json', note('k3f9', 'Larger, please')); const { out } = await atOnce(l); assert.match(out, /Larger, please/); assert.doesNotMatch(out, /took these back/)
+})
+test('what is to be fixed or explained is given in full with the comments, also when nobody listened', async t => {
+  const { d, choose } = await chooses(t); await choose('slow-photo', 'next'); await choose('old-lock', 'explain'); const both = /To explain first[\s\S]*Old lock[\s\S]*To fix first[\s\S]*Slow photo/
+  assert.match(await d.ok(['comments']), both); const out = await d.ok(['turn', 'Next']); assert.match(out, both); assert.equal(out.split('Slow photo').length, 2, 'said once'); assert.equal(out.split('Old lock').length, 2, 'said once')
 })
 test('while the server runs and nobody listens, the agent is told to, and not otherwise', async t => {
   const d = await bill(t), s = await served(t, d), run = async (...a) => d.ok(a), tell = /Nobody listens.*living-summary listen/; assert.doesNotMatch(await run('turn', 'One'), tell); process.env.LIVING_SUMMARY_PORT = s.port; t.after(() => { delete process.env.LIVING_SUMMARY_PORT })
@@ -119,12 +143,13 @@ test('listening needs the local server, and says so in one line', async t => {
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const show = async (url, width = 1280, first, ...told) => {
-  const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c); const touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first, ...told); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
 const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
-const marking = async p => { await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
+// On a phone the bar fades in again when a box is left, and takes no press until then.
+const marking = async p => { await becomes(() => p.$eval('.talk [data-mark]', e => e.checkVisibility({ visibilityProperty: true })), true); await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
 // The middle of something, or a place in it in %, after it has come into view.
 const at = async (p, sel, x = 50, y = 50) => { await p.$eval(sel, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); return p.$eval(sel, (e, x, y) => { const r = e.getBoundingClientRect(); return [r.left + r.width * x / 100, r.top + r.height * y / 100] }, x, y) }
 const rect = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })
@@ -228,6 +253,23 @@ for (const held of ['Meta', 'Control']) test('Enter saves a comment on a marked 
   const { d, s, p, last } = await begin(t), l = listens(t, d, s.port); await heard(s); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Why this one?'); assert.equal(last().text, 'Why this one?'); assert.equal(await going(l), true, 'Enter alone waits')
   await p.mouse.click(...await at(p, now)); await write(p, 'Larger', held); const { code, out } = await atOnce(l); assert.equal(code, 0); assert.match(out, /Why this one\?[\s\S]*Larger/); await becomes(() => p.$eval('.wait small', e => e.textContent), 'The agent has read them'); assert.deepEqual(p.errors, [])
 })
+test('"Fix" on the page reaches the agent that listens without a word in the chat', async t => {
+  const { d, s, listen } = await chooses(t), p = await show(s.url); await usable(p); const l = await listen(), fix = '[data-about="slow-photo"] [data-choose=next]'; await becomes(() => p.$eval(fix, b => b.disabled), false)
+  assert.equal(await p.$eval(fix, b => b.textContent), 'Fix'); await p.$eval(fix, b => b.scrollIntoView({ block: 'center' })); await p.click(fix); const { code, out } = await atOnce(l); assert.equal(code, 0, out); assert.match(out, /To fix first[\s\S]*Slow photo/); assert.match(await d.ok(['show']), /slow-photo {2}\[Fix\]/); assert.deepEqual(p.errors, [])
+})
+test('a suggested fix that is accepted on the page reaches the agent that listens, in its own words, and so does another one after it', async t => {
+  const { d, s, listen } = await chooses(t); for (const f of ['Send it smaller', 'Send it afterwards']) await d.ok(['suggest', 'slow-photo', f, '--text', 'It takes a second.']); const p = await show(s.url), press = f => p.$eval(`[data-accept="${f}"]`, b => b.click()); await usable(p); await becomes(() => p.$eval('[data-accept]', b => b.disabled), false)
+  let l = await listen(); await press('send-it-smaller'); assert.match((await atOnce(l)).out, /To fix first[\s\S]*Slow photo[\s\S]*do it in this way: Send it smaller \(send-it-smaller\)\. It takes a second/)
+  l = await listen(); await press('send-it-afterwards'); const { out } = await atOnce(l); assert.match(out, /Send it afterwards/); assert.doesNotMatch(out, /smaller/); assert.deepEqual(p.errors, [])
+})
+test('in an artifact, a suggested fix that is accepted is saved in its database and named to the agent, and so is another one after it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); for (const f of ['Send it smaller', 'Send it afterwards']) await d.ok(['suggest', 'slow-photo', f, '--text', 'It takes a second.']); await d.ok(['page'])
+  const { shown, says } = byHand(d), p = await shown('available'), press = f => p.$eval(`[data-accept="${f}"]`, b => b.click()), send = async n => { await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), n); return p.evaluate(() => window.calls.at(-1).text) }
+  await usable(p); await becomes(() => p.$eval('[data-accept]', b => b.disabled), false); await press('send-it-smaller'); await becomes(() => p.evaluate(() => window.saved.choices?.['rides-end-anywhere.slow-photo']?.fix), 'send-it-smaller'); assert.match(await send(1), /To fix: slow-photo \(as suggested: send-it-smaller\)\.$/)
+  await press('send-it-afterwards'); assert.match(await send(2), /as suggested: send-it-afterwards/); await becomes(() => says(p), '1 choice waits | Sent to the agent'); const got = await p.evaluate(() => window.saved), q = await shown('available'); await usable(q)
+  // In a later visit the page knows what was sent.
+  await q.evaluate(got => { for (const c of ['choices', 'sent']) for (const [id, x] of Object.entries(got[c])) window.elsewhere(c, id, x) }, got); await becomes(() => says(q), '1 choice waits | Sent to the agent'); assert.equal(await q.$eval('.fixes small', e => e.textContent), 'Accepted: Send it afterwards'); assert.deepEqual([...p.errors, ...q.errors], [])
+})
 test('Cmd+Enter in the box of an issue or a question sends what it says then, and what was saved in it before', async t => {
   const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['question', 'Is it large enough?', '--text', 'The photo.']); const s = await served(t, d), p = await show(s.url); await usable(p); let l = listens(t, d, s.port); await heard(s); const box = id => `[data-about="${id}"] .own textarea`
   // Saved a moment ago, and more was written since: both in one go.
@@ -254,14 +296,18 @@ test('in an artifact a comment is saved in its database, and what else is there 
   await p.evaluate(() => { window.elsewhere('comments', 'rides-end-anywhere.zzzz', { text: 'Another reader', on: { part: 'bill' }, at: '2026-01-01T10:00:00.000Z' }); window.elsewhere('comments', 'rides-end-anywhere.yyyy', { text: 7, on: null, at: 'x' }); window.elsewhere('comments', 'rides-end-anywhere.xxxx', { text: 'No box', on: { part: 'bill', picture: 'Now', box: 'x' }, at: '2026-01-01T10:00:00.000Z' }) }); assert.equal((await pins(p)).length, 3); assert.equal(await p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), '2 comments wait | Saved. Read in the next turn.')
   const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id, data: x })); await d.ok(['take', 'got.txt']); assert.match(await d.ok(['comments']), /From afar/); assert.deepEqual(p.errors, [])
 })
-test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
-  const d = await bill(t); await d.ok(['page']); const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
-    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []
-    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => { (all[c] ||= {})[id] = x; tell(c) } }) }) }
+// The page of a summary as an artifact, on a platform that can bring the agent back to the chat, or not (can).
+const byHand = d => {
+  const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
+    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []; window.elsewhere = (c, id, x) => { (all[c] ||= {})[id] = x; tell(c) }
+    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => window.elsewhere(c, id, x) }) }) }
     const comments = { canSendToClaude: async () => window.can, anchorFor: async e => ({ path: e.className, x: 0, y: 0 }), sendToClaude: async o => { if (window.refuse) throw { code: window.refuse }; window.calls.push(o); return { threadId: 't1' } } }
     window.claude = { use: async n => n === 'db' ? db : n === 'comments' ? comments : null }
   }, can), says = p => p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), note = async (p, text) => { await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, text); await p.keyboard.press('Escape') }
-  const p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
+  return { shown, says, note }
+}
+test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
+  const d = await bill(t); await d.ok(['page']); const { shown, says, note } = byHand(d), p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
   await p.click('[data-send]'); await becomes(() => says(p), '1 comment waits | Sent to the agent'); const [one] = await p.evaluate(() => window.calls), id = await p.evaluate(() => Object.keys(window.saved.comments)[0].split('.')[1]); assert.match(one.text, new RegExp(`1 comment waits.*rides-end-anywhere.*${id}`)); assert.doesNotMatch(one.text, /Larger/); assert.equal(one.anchor.path, 'talk')
   assert.match(await p.evaluate(() => window.saved.sent['rides-end-anywhere'].at), /^\d{4}-/)
   // One more: there is something to send again, in the same thread.
@@ -269,6 +315,30 @@ test('in an artifact the reader can send what waits, one thread for each visit, 
   await p.evaluate(() => { window.refuse = null }); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Sent to the agent'); await note(p, 'Third'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), 3); assert.equal((await p.evaluate(() => window.calls[2])).threadId, 't1'); assert.deepEqual(p.errors, [])
   // Where it cannot be sent, nothing says that it can.
   for (const can of ['no_session', 'writers_only', 'off']) { const q = await shown(can); await usable(q); await note(q, 'Larger'); await becomes(() => says(q), '1 comment waits | Saved. Read in the next turn.') }
+})
+test('in an artifact, what waits leads to a choice that is not shown, and shows it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo', '--tag', 'Photos']); await d.ok(['issue', 'Paid twice', '--tag', 'Paying']); await d.ok(['page']); const { shown, says } = byHand(d), p = await shown('available'), seen = () => p.$$eval('.issue', l => l.filter(e => e.checkVisibility()).map(e => e.dataset.about))
+  await usable(p); await becomes(() => p.$eval('[data-choose]', b => b.disabled), false); await p.$eval('[data-about="slow-photo"] [data-choose=next]', b => b.click()); await p.select('.only', 'Paying'); await becomes(seen, ['paid-twice']); await glided(p); await becomes(() => says(p), '1 choice waits | Saved. Read in the next turn. | Send now')
+  await p.click('.count'); await becomes(seen, ['slow-photo', 'paid-twice']); await becomes(async () => { const r = await rect(p, '[data-about="slow-photo"]'); return r.t >= 0 && r.b <= 800 }, true); assert.deepEqual(p.errors, [])
+})
+test('in an artifact the reader can send what they chose that the agent has to know, also without a comment', async t => {
+  const d = await bill(t); for (const i of ['Slow photo', 'Old lock', 'Paid twice']) await d.ok(['issue', i]); await d.ok(['question', 'Which colour?', '--text', 'The lock is grey or green.']); await d.ok(['choose', 'old-lock', 'next', '--said', 'Fix it']); await d.ok(['page'])
+  const { shown, says, note } = byHand(d), p = await shown('available'), choose = (p, id, c) => p.$eval(`[data-about="${id}"] [data-choose="${c}"]`, b => b.click()), texts = () => p.evaluate(() => window.calls.map(c => c.text)), quiet = p => p.$eval('.wait', e => e.hidden)
+  // What the agent knew when it made the page, and what it need not know, is not sent.
+  await usable(p); await becomes(() => p.$eval('[data-choose]', b => b.disabled), false); assert.equal(await quiet(p), true); await choose(p, 'paid-twice', 'later'); await wait(200); assert.equal(await quiet(p), true)
+  await choose(p, 'slow-photo', 'next'); await becomes(() => says(p), '1 choice waits | Saved. Read in the next turn. | Send now'); await p.click('.count'); await wait(700); const r = await rect(p, '[data-about="slow-photo"]'); assert.ok(r.t >= 0 && r.b <= 800, JSON.stringify(r))
+  await choose(p, 'old-lock', 'next'); await choose(p, 'which-colour', 'skip'); await becomes(() => says(p), '3 choices wait | Saved. Read in the next turn. | Send now'); assert.deepEqual(await texts(), [])
+  await p.click('[data-send]'); await becomes(() => says(p), '3 choices wait | Sent to the agent'); const [one] = await texts(); assert.match(one, /^3 choices wait in the living summary “rides-end-anywhere”/); assert.match(one, /To fix: slow-photo\. Skipped: which-colour\. Taken back: old-lock\.$/); assert.doesNotMatch(one, /paid-twice|omment waits/)
+  // Chosen again as it was is nothing new. Sent once, it is not sent again with a comment.
+  await choose(p, 'slow-photo', 'next'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await choose(p, 'slow-photo', 'next'); await becomes(() => says(p), '3 choices wait | Sent to the agent')
+  await note(p, 'Larger'); await becomes(() => says(p), '1 comment, 3 choices | Saved. Read in the next turn. | Send now'); 
+  // There is room for the words, on a narrow phone too.
+  for (const width of [360, 1280]) { await p.setViewport({ width, height: 800 }); await wait(200); const c = await rect(p, '[data-send]'); assert.ok(c.r <= width, JSON.stringify([width, c])); for (const says of [null, '12 comments, 10 choices']) assert.deepEqual(await p.$eval('.wait', (w, says) => { const b = w.querySelector('b'), was = b.textContent; if (says) b.textContent = says; const r = document.createRange(); r.selectNodeContents(b); const over = r.getBoundingClientRect().right > w.querySelector('[data-send]').getBoundingClientRect().left; b.textContent = was; return over }, says), false, says) }
+  await p.click('[data-send]'); await becomes(() => says(p), '1 comment, 3 choices | Sent to the agent'); const two = (await texts())[1]; assert.match(two, /^1 comment waits in .*Comments: [a-z0-9]{4}\.$/)
+  await choose(p, 'slow-photo', 'explain'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(async () => (await texts()).length, 3); assert.match((await texts())[2], /To explain: slow-photo\.$/); assert.deepEqual(p.errors, [])
+  // In a later visit the page knows what was sent.
+  const got = await p.evaluate(() => window.saved), q = await shown('available'); await usable(q); await q.evaluate(got => { for (const c of ['choices', 'sent']) for (const [id, x] of Object.entries(got[c])) window.elsewhere(c, id, x) }, got); await becomes(() => says(q), '3 choices wait | Sent to the agent')
+  const off = await shown('off'); await usable(off); await choose(off, 'slow-photo', 'next'); await wait(300); assert.equal(await quiet(off), true)
 })
 test('a mark at the edge of a phone stays on the page, does not widen it, and covers no word beside a title', async t => {
   const d = await bill(t); d.said('aaaa', 'At the edge', photo(d.img, [90, 10, 10, 10])); d.said('bbbb', 'All of it', { part: 'where', draw: 0 }); d.said('cccc', 'The title', { part: 'where' }); const { url } = await served(t, d), p = await show(url, 390); await usable(p); await wait(300)
@@ -295,6 +365,10 @@ test('each issue has a comment box in its row, and what is written there is a co
   await p.click('.talk .count'); await becomes(() => p.evaluate(s => document.activeElement === document.querySelector(s), own('slow-photo')), true)
   await p.$eval(own('slow-photo'), e => e.select()); await p.keyboard.press('Backspace'); await p.keyboard.press('Enter'); await becomes(() => all(), [{ ...one, text: null }]); assert.deepEqual(p.errors, [])
 })
+test('what is changed in the box while it is being saved is saved after it, also when Enter was pressed meanwhile', async t => {
+  const { p, all } = await listed(t); await p.evaluate(() => { const f = fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === 'PUT') await new Promise(r => setTimeout(r, 600)); return r } })
+  await p.click(own('slow-photo')); await p.keyboard.type('Is it'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await p.keyboard.type(' the phone?'); await p.keyboard.press('Enter'); await becomes(() => all().map(c => c.text), ['Is it the phone?']); assert.deepEqual(p.errors, [])
+})
 test('an answer empties the box of an issue, and stands where the comment was made', async t => {
   const { d, p, all } = await listed(t); await p.click(own('paid-twice')); await p.keyboard.type('Really?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await d.ok(['answer', all()[0].key.split('.')[1], 'Yes, tried five times.'])
   await becomes(() => value(p, 'paid-twice'), ''); assert.deepEqual((await pins(p)).map(x => x.done), [true]); await p.click(own('paid-twice')); await p.keyboard.type('And on a phone?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 2); assert.equal((await pins(p)).length, 1); assert.deepEqual(p.errors, [])
@@ -309,7 +383,8 @@ test('where comments cannot be saved, the box of an issue cannot be written in, 
 for (const w of [1280, 390]) test('in a copy to look at, comments can be tried, and each place says then that nothing is saved, at ' + w, async t => {
   const copy = 'This is a copy. Nothing is saved here.', d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(await website(t, d.dir(), 404), w); await usable(p); const line = () => p.$eval('.issues [role=status]', e => e.textContent), size = () => p.$eval('.issues', e => e.offsetHeight), was = await size(); assert.equal(await line(), '')
   await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await enter(p); await becomes(line, copy); assert.equal(await size(), was); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await p.$eval('[data-about="slow-photo"] .own small', e => e.textContent), '')
-  await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
+  // On a phone the bar is away while a box has the keyboard, so the reader leaves the box first.
+  await p.$eval(own('slow-photo'), e => e.blur()); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
   const r = await rect(p, '.wait'); assert.ok(r.l >= 0 && r.r <= w, JSON.stringify(r)); assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), [])
   await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), ''); assert.deepEqual(await pins(p), []); assert.equal(await line(), ''); assert.deepEqual(p.errors, [])
 })

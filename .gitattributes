@@ -1,0 +1,2 @@
+# The shell scripts do not run with the line endings of Windows, and what is compared by its text has to be the same everywhere.
+* text=auto eol=lf
