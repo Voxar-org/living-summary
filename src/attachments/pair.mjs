@@ -15,13 +15,13 @@ export default {
   html: d => { if (!d.page) throw new Error(`pair "${d.what}" does not name its page`)
     return `<figure class="draw pair${d.diff ? ' differs' : ''}${d.size[1] > d.size[0] * 1.2 ? ' tall' : ''}" style="--long:${d.size[1] / d.size[0]}"${by(d)}><figcaption><b><span>Before</span><span class="how"></span></b><span>${esc(d.what)} <span>${esc(d.page)}</span></span><b>Now</b></figcaption>
 <div class="views" style="--r:${d.size[0]}/${d.size[1]}">${shot(d, d.before, 'Before')}${d.diff ? shot(d, d.diff, 'Difference') : ''}${shot(d, d.now, 'Now')}<i class="bar"></i><i class="hole"></i><input type="range" min="0" max="100" value="50" aria-label="Slide between before and now" tabindex="-1"></div></figure>` },
-  // A picture has one size, however it is compared, so nothing moves and nothing is left empty. Tall ones leave room for three beside each other; of others, and on a phone, the difference takes the place of the old one.
+  // A picture has one size, however it is compared, so nothing moves. Both have a frame as tall as the taller one, and lie in it from the top. Where they lie on each other, the shorter one is empty below its end, so that the other one is not taken for it. Tall ones leave room for three beside each other; of others, and on a phone, the difference takes the place of the old one.
   css: `
 .pair{--g:14px;--w:calc((100cqi - var(--g))/2);--mid:calc(50% - var(--w)/2);container-type:inline-size}.pair.tall{--w:min(240px,(100cqi - 2*var(--g))/3,620px/var(--long))}
 .pair figcaption{width:calc(2*var(--w) + var(--g));margin-inline:auto;transition:width var(--t);display:grid;grid-template-columns:1fr auto 1fr;gap:2px 14px;align-items:last baseline;margin-bottom:8px}
 .pair figcaption b{font-size:14px;color:var(--mute)}.pair figcaption b:last-child{text-align:right}.pair figcaption>span{text-align:center;max-width:calc(2*var(--w) + var(--g) - 130px);text-wrap:balance;font-weight:600}.pair figcaption>span>span{font-weight:400}
 .views{--x:50%;position:relative}.views::before{content:"";display:block;width:var(--w);aspect-ratio:var(--r)}
-.views .shot{position:absolute;top:0;left:calc(50% - var(--w) - var(--g)/2);width:var(--w);clip-path:inset(0 0 0 0);transition:left var(--t),opacity var(--t),clip-path var(--t),visibility var(--t)}.views [data-cap=Now]{left:calc(50% + var(--g)/2)}
+.views .shot{position:absolute;top:0;height:100%;left:calc(50% - var(--w) - var(--g)/2);width:var(--w);clip-path:inset(0 0 0 0);transition:left var(--t),opacity var(--t),clip-path var(--t),visibility var(--t)}.views [data-cap=Now]{left:calc(50% + var(--g)/2)}
 .tall .views [data-cap=Difference]{left:var(--mid)}.views [data-cap=Difference]{opacity:0;visibility:hidden}
 .views .bar,.views input{position:absolute;opacity:0;visibility:hidden}.views .bar{top:0;bottom:0;left:calc(var(--mid) + var(--w)*var(--p,.5));width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 1px #0006;transition:opacity var(--t),visibility var(--t)}
 .views .bar::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;translate:-50% -50%;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008}
@@ -29,6 +29,9 @@ export default {
 [data-compare=diff] .differs [data-cap=Difference]{opacity:1;visibility:visible}
 @media(min-width:640.02px){[data-compare=diff] .differs.tall figcaption{width:calc(3*var(--w) + 2*var(--g))}[data-compare=diff] .differs.tall [data-cap=Before]{left:calc(var(--mid) - var(--w) - var(--g))}[data-compare=diff] .differs.tall [data-cap=Now]{left:calc(var(--mid) + var(--w) + var(--g))}}
 [data-compare=diff] .differs:not(.tall) [data-cap=Before]{opacity:0;visibility:hidden}
+/* A button has what is in it in its middle. */
+.views .shot img{position:absolute;top:0;left:0}
+:is([data-compare=slider],[data-compare=peek]) .views .shot{background:var(--card)}
 [data-compare=slider] .views .shot{left:var(--mid)}[data-compare=slider] .views [data-cap=Before]{z-index:1;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
 [data-compare=slider] .views .bar{z-index:2;opacity:1;visibility:visible}[data-compare=slider] .views input{z-index:3;visibility:visible}[data-compare=slider] .views:has(input:focus-visible) .bar::after{outline:3px solid var(--ink)}
 .views.live .shot{transition:none}
@@ -40,7 +43,7 @@ export default {
 [data-compare=peek] .views .shot{left:var(--mid);touch-action:pan-y;user-select:none;-webkit-touch-callout:none}[data-compare=peek] .views [data-cap=Before]{z-index:1;pointer-events:none;clip-path:inset(calc(var(--hy,0px) - var(--s)) calc(100% - var(--hx,0px) - var(--s)) calc(100% - var(--hy,0px) - var(--s)) calc(var(--hx,0px) - var(--s)) round var(--s))}
 [data-compare=peek] .views [data-cap=Before]:focus-visible{clip-path:inset(0)}
 /* The same for as long as a key is held (lens.js), laid on the picture that is pointed at. */
-.lens{position:absolute;z-index:4;pointer-events:none;transition:--s .16s}.lens img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:top;border-radius:12px}.lens[data-how=diff] .rim{opacity:0}.lens .rim{position:absolute;left:var(--hx);top:var(--hy)}
+.lens{position:absolute;z-index:4;pointer-events:none;transition:--s .16s}.lens img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;object-position:top;background:var(--card);border-radius:12px}.lens[data-how=diff] .rim{opacity:0}.lens .rim{position:absolute;left:var(--hx);top:var(--hy)}
 [data-how=glass] img{clip-path:circle(var(--s) at var(--hx) var(--hy))}[data-how=glass] .rim{width:calc(2*var(--s));height:calc(2*var(--s));translate:-50% -50%;border-radius:50%;box-shadow:0 0 0 3px #fff,0 0 0 4px #0006,0 6px 22px #0007}[data-how=divide] .rim{top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 1px #0006}
 /* The line lies outside what it goes around. Around one line of text it is thinner, since the next line is close. */
 .shot .circle{box-sizing:content-box;padding:2px;margin:-5px}.shot .thin{padding:1px 3px;margin:-3px -5px;border-width:2px;border-radius:9px;box-shadow:none}

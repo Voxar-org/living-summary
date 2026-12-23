@@ -6,7 +6,8 @@ const capped = (shots, cap) => shots.find(s => s.dataset.cap === cap)
 // The pair under the mouse: { host, on: the picture that is pointed at, shots, r: where that is }. In the open picture there is only one at a time.
 function pointed() {
   const e = mouse && document.elementFromPoint(...mouse), within = r => mouse[0] >= r.left && mouse[0] <= r.right && mouse[1] >= r.top && mouse[1] <= r.bottom, v = e?.closest('.views')
-  if (e && full.open) { const r = img.getBoundingClientRect(); return !closing && pan.contains(e) && set[i].closest('.pair') && within(r) ? { host: pan, on: set[i], shots: set, r } : null }
+  // An open picture has no frame, so it gets the one that it has on the page.
+  if (e && full.open) { const { left, top, right, width } = img.getBoundingClientRect(), f = set[i].getBoundingClientRect(), height = width * f.height / f.width, r = { left, top, right, width, height, bottom: top + height }; return !closing && pan.contains(e) && set[i].closest('.pair') && within(r) ? { host: pan, on: set[i], shots: set, r } : null }
   if (!v || !within(v.getBoundingClientRect())) return null
   const shots = $$('.shot', v), how = root.dataset.compare, r = capped(shots, 'Now').getBoundingClientRect()
   // In these two ways both lie in the same place.
