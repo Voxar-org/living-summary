@@ -102,10 +102,32 @@ test('what the reader writes reaches the agent by itself when they have been sti
   // One that is changed is new again. One that was written while nobody listened waits for whoever does.
   await s.put('comments.json', note('k3f9', 'Half as large')); await wait(1000); assert.match((await listens(t, d, s.port).over).out, /Half as large/); const idle = listens(t, d, s.port); await hears(); await s.put('comments.json', { ...note('q7q7', 'x'), text: null }); await wait(1300); assert.equal(await going(idle), true, 'taking one back is nothing to wake somebody for')
 })
-test('to be asked to explain an issue wakes the agent as a comment does, and no other choice does', async t => {
-  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Old lock']); const s = await served(t, d, 300), l = listens(t, d, s.port), choose = (i, choice) => s.put('choices.json', { id: 'rides-end-anywhere.' + i, choice, at: newest() }); await becomes(async () => (await s.state()).listening, true)
-  await choose('old-lock', 'next'); await wait(600); assert.equal(await going(l), true); await choose('slow-photo', 'explain'); const { out } = await l.over; assert.match(out, /explain[\s\S]*Slow photo \(slow-photo\)/); assert.doesNotMatch(out, /Old lock/)
-  const again = listens(t, d, s.port); await wait(900); assert.equal(await going(again), true, 'it knows of that one'); again.p.kill()
+// Two issues, a server that soon sends, and what the page saves when the reader chooses.
+const chooses = async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Old lock']); const s = await served(t, d, 300)
+  return { d, s, choose: (i, choice) => s.put('choices.json', { id: 'rides-end-anywhere.' + i, choice, at: newest() }), listen: async () => { const l = listens(t, d, s.port); await becomes(async () => (await s.state()).listening, true); return l } }
+}
+for (const [choice, says] of [['next', /To fix first/], ['explain', /To explain first/]]) test(`"${choice}" for an issue wakes the agent as a comment does, once, and to leave one does not`, async t => {
+  const { choose, listen } = await chooses(t), l = await listen(); await choose('old-lock', 'later'); await wait(600); await choose('old-lock', 'no'); await wait(600); assert.equal(await going(l), true, 'nothing to do now')
+  await choose('slow-photo', choice); const { code, out } = await atOnce(l); assert.equal(code, 0, out); assert.match(out, says); assert.match(out, /- Slow photo \(slow-photo\)/); assert.doesNotMatch(out, /Old lock/)
+  const again = await listen(); await wait(900); assert.equal(await going(again), true, 'it knows of that one'); again.p.kill()
+})
+test('what the reader takes back after the agent got it reaches the agent too, once, and what is done or was never given does not', async t => {
+  const { d, choose, listen } = await chooses(t); let l = await listen(); await choose('slow-photo', 'next'); await atOnce(l)
+  l = await listen(); await choose('slow-photo', 'later'); const { out } = await atOnce(l); assert.match(out, /took these back[\s\S]*- Slow photo \(slow-photo\): Fix later/); assert.doesNotMatch(out, /To fix first/)
+  l = await listen(); await choose('slow-photo', null); await choose('old-lock', 'no'); await wait(900); assert.equal(await going(l), true, 'it has left that one already')
+  await choose('old-lock', 'next'); assert.match((await atOnce(l)).out, /To fix first[\s\S]*Old lock/); await d.ok(['fixed', 'old-lock']); l = await listen(); await choose('old-lock', 'later'); await wait(900); assert.equal(await going(l), true, 'it is fixed'); l.p.kill()
+})
+test('what the reader chose in the chat is no news to the agent, and what they take back on the page then is', async t => {
+  const { d, choose, listen } = await chooses(t); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix that']); await d.ok(['choose', 'old-lock', 'later', '--said', 'not now']); const l = await listen(); await choose('old-lock', 'no'); await wait(900); assert.equal(await going(l), true)
+  await choose('slow-photo', null); const { out } = await atOnce(l); assert.match(out, /took these back[\s\S]*Slow photo \(slow-photo\): not decided/); assert.doesNotMatch(out, /Old lock/)
+})
+test('a file with the choices that is gone keeps nothing else from the agent', async t => {
+  const { d, s, choose, listen } = await chooses(t); let l = await listen(); await choose('slow-photo', 'next'); await atOnce(l); fs.rmSync(path.join(d.dir(), 'choices.json')); l = await listen(); await s.put('comments.json', note('k3f9', 'Larger, please')); const { out } = await atOnce(l); assert.match(out, /Larger, please/); assert.doesNotMatch(out, /took these back/)
+})
+test('what is to be fixed or explained is given in full with the comments, also when nobody listened', async t => {
+  const { d, choose } = await chooses(t); await choose('slow-photo', 'next'); await choose('old-lock', 'explain'); const both = /To explain first[\s\S]*Old lock[\s\S]*To fix first[\s\S]*Slow photo/
+  assert.match(await d.ok(['comments']), both); const out = await d.ok(['turn', 'Next']); assert.match(out, both); assert.equal(out.split('Slow photo').length, 2, 'said once'); assert.equal(out.split('Old lock').length, 2, 'said once')
 })
 test('while the server runs and nobody listens, the agent is told to, and not otherwise', async t => {
   const d = await bill(t), s = await served(t, d), run = async (...a) => d.ok(a), tell = /Nobody listens.*living-summary listen/; assert.doesNotMatch(await run('turn', 'One'), tell); process.env.LIVING_SUMMARY_PORT = s.port; t.after(() => { delete process.env.LIVING_SUMMARY_PORT })
@@ -227,6 +249,10 @@ const heard = s => becomes(async () => (await s.state()).listening, true)
 for (const held of ['Meta', 'Control']) test('Enter saves a comment on a marked place, and with ' + held + ' the agent has it at once', async t => {
   const { d, s, p, last } = await begin(t), l = listens(t, d, s.port); await heard(s); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Why this one?'); assert.equal(last().text, 'Why this one?'); assert.equal(await going(l), true, 'Enter alone waits')
   await p.mouse.click(...await at(p, now)); await write(p, 'Larger', held); const { code, out } = await atOnce(l); assert.equal(code, 0); assert.match(out, /Why this one\?[\s\S]*Larger/); await becomes(() => p.$eval('.wait small', e => e.textContent), 'The agent has read them'); assert.deepEqual(p.errors, [])
+})
+test('"Fix" on the page reaches the agent that listens without a word in the chat', async t => {
+  const { d, s, listen } = await chooses(t), p = await show(s.url); await usable(p); const l = await listen(), fix = '[data-about="slow-photo"] [data-choose=next]'; await becomes(() => p.$eval(fix, b => b.disabled), false)
+  assert.equal(await p.$eval(fix, b => b.textContent), 'Fix'); await p.$eval(fix, b => b.scrollIntoView({ block: 'center' })); await p.click(fix); const { code, out } = await atOnce(l); assert.equal(code, 0, out); assert.match(out, /To fix first[\s\S]*Slow photo/); assert.match(await d.ok(['show']), /slow-photo {2}\[Fix\]/); assert.deepEqual(p.errors, [])
 })
 test('Cmd+Enter in the box of an issue or a question sends what it says then, and what was saved in it before', async t => {
   const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['question', 'Is it large enough?', '--text', 'The photo.']); const s = await served(t, d), p = await show(s.url); await usable(p); let l = listens(t, d, s.port); await heard(s); const box = id => `[data-about="${id}"] .own textarea`

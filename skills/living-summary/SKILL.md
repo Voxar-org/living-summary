@@ -85,7 +85,7 @@ The reader marks a place on the page and writes what they want there. `living-su
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
-- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
+- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, issues to fix or explain, and those that the reader took back. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
 
 ## Ask the reader on the page
 
@@ -105,7 +105,7 @@ Each issue has four buttons and a comment box on the page. There is no choice un
 | Choice | You |
 |---|---|
 | None | Leave it in the list. Name it when you ask to open a pull request |
-| Fix next turn | Fix it first in the next turn |
+| Fix (`next`) | Fix it before anything else: at once when `listen` gives it, else first in the next turn. Then `living-summary fixed <issue>`. It allows that fix and nothing beyond it. If `listen` says that they took it back, stop, and say what you had done already |
 | Fix later | Remind them after the pull request, and when the next task starts |
 | Don't fix | Leave it |
 | Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what. Then the choice is theirs again |

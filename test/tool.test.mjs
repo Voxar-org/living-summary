@@ -26,7 +26,7 @@ test('a turn has a name, not a number, and tells what the reader chose', async t
   await d.no(/already.*Return/, ['turn', 'Return'])
   await d.ok(['issue', 'Old locks never answer']); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Odd font'])
   await d.ok(['choose', 'old-locks-never-answer', 'next', '--said', 'fix that']); await d.ok(['choose', 'slow-photo', 'later', '--said', 'later'])
-  const out = await d.ok(['turn', 'Photo']); assert.match(out, /Fix first[\s\S]*old-locks-never-answer/); assert.match(out, /decide[\s\S]*odd-font/i); assert.equal(d.saved().turns.length, 2)
+  const out = await d.ok(['turn', 'Photo']); assert.match(out, /To fix first[\s\S]*old-locks-never-answer/); assert.match(out, /decide[\s\S]*odd-font/i); assert.equal(d.saved().turns.length, 2)
 })
 test('a part is drawn by its data, gets the turn, and a later change marks only what differs', async t => {
   const d = desk(t); await begin(d); const out = await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Pay', cells: ['yes', 'no'] })); assert.match(out, /where/); assert.ok(out.length < 400, out)

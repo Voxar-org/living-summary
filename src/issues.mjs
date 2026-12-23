@@ -2,8 +2,9 @@
 import { choices as file, readJson, saveLatest, timed } from './store.mjs'
 import { bubble, esc, by, shape, shapes } from './html.mjs'
 import { draw } from './attachments/index.mjs'
+// No name says when, since that depends on whether the agent listens. next: the name it is saved under.
 export const choices = {
-  next: { name: 'Fix next turn', says: 'A pull request waits until it is fixed' },
+  next: { name: 'Fix', says: 'The agent gets it at once when it listens, else in its next turn. A pull request waits until it is fixed' },
   later: { name: 'Fix later', says: 'After the pull request, or in another session. You get a reminder' },
   no: { name: 'Don’t fix', says: 'Leave it as it is' },
   explain: { name: 'Explain more', says: 'You get more detail, context or pictures first, and then choose' },
@@ -26,10 +27,10 @@ export const save = (dir, list) => saveLatest(file(dir), list.map(([k, { choice,
   if (!valid(k, { choice, at })) throw new Error(`"${k}" is not a choice for an issue: ${JSON.stringify({ choice, at })}`)
   return [k, { choice, at, ...(said && { said }) }]
 }))
-// What a pull request waits for in one summary (answer: questions, decide, next, explain), what to remind the reader of after it (later), and the questions that they skipped (skip).
+// What a pull request waits for in one summary (answer: questions, decide, next, explain), what to remind the reader of after it (later), what they want left as it is (no), and the questions that they skipped (skip).
 export function sorted(s, chosen) {
   const by = c => (s.issues || []).filter(i => !i.fixed && choiceOf(s, i, chosen) === c)
-  return { answer: by(null).filter(i => i.asks), decide: by(null).filter(i => !i.asks), skip: by('skip'), next: by('next'), explain: by('explain'), later: by('later') }
+  return { answer: by(null).filter(i => i.asks), decide: by(null).filter(i => !i.asks), skip: by('skip'), next: by('next'), explain: by('explain'), later: by('later'), no: by('no') }
 }
 
 const own = { next: '<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12h9M13 8.5l3.5 3.5-3.5 3.5"/>', skip: `<circle cx="12" cy="12" r="9.5"/>${shapes.skipped}`, written: '<path d="M4 5h16v11.500H11L6.500 20.500V16.500H4zM8 9h8M8 12.500h5"/>', later: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.8V12l3.4 2.4"/>', no: '<circle cx="12" cy="12" r="9.5"/><path d="M5.4 18.6L18.6 5.4"/>', explain: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.6a2.8 2.8 0 1 1 4.3 2.3c-1 .7-1.6 1.200-1.6 2.300M12 17.300v.01"/>' }
@@ -57,7 +58,7 @@ export function issues(s, chosen = {}) {
     for (const t of turnsOf(i)) if (!s.turns.some(x => x.id === t)) throw new Error(`${say}: there is no turn "${t}"`)
   }
   const list = (name, says, l) => l.length ? `<section class="part issues" data-t="${esc([...new Set(l.flatMap(turnsOf))].join(' '))}"><h2>${name}</h2><p>${says}</p><ul class="card">${l.map(i => row(i, s, chosen)).join('')}</ul><p role="status"></p></section>` : ''
-  return `${list('Questions for you', 'Answer in the box, or skip what does not matter. A pull request waits until then.', s.issues.filter(i => i.asks))}${list('Issues found', 'A pull request waits until you have chosen for each, and the ones for the next turn are fixed.', s.issues.filter(i => !i.asks))}
+  return `${list('Questions for you', 'Answer in the box, or skip what does not matter. A pull request waits until then.', s.issues.filter(i => i.asks))}${list('Issues found', 'A pull request waits until you have chosen for each, and the ones to fix are fixed.', s.issues.filter(i => !i.asks))}
 <button type="button" class="tally"><span class="stand">${icon('', shape('nil'))}${icon('next', shape('ours', own.next))}${icon('explain', shape('ours', own.explain))}${icon('done', shape('yes'))}</span><b></b></button>`
 }
 export const css = `.issues ul{list-style:none;margin:16px 0 0;padding:4px 0}.issue{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:4px 14px;min-height:68px;padding:12px 14px 12px 18px;transition:box-shadow .15s}.issue+.issue{border-top:1px solid var(--line)}.issue b{font-weight:600}.issue p{color:var(--mute);font-size:15px}
