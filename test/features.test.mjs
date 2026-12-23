@@ -65,7 +65,7 @@ test('the page is shown as it was after a turn: older versions, what was removed
   const d = await story(t), p = await show(t, d), open = () => p.$$eval('.issue', l => l.filter(e => e.checkVisibility()).map(e => [e.querySelector('b').textContent, !!e.querySelector('.fixed')?.checkVisibility({ visibilityProperty: true })]))
   assert.deepEqual(await p.$$eval('.after option', l => l.map(o => o.textContent)), ['As it is now', 'Phone', 'Photo']); await p.select('.after', 'photo'); await becomes(() => titles(p), ['Bill in kronor', 'Map of bikes']); assert.deepEqual(await open(), [['Slow photo', false]]); assert.deepEqual(await turnsOf(p), ['photo'])
   // Nothing can be written there: it is not how it is.
-  assert.equal(await p.$$eval('.talk,.own,.choose', l => l.filter(e => e.checkVisibility()).length), 0); await p.keyboard.press('c'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), false)
+  assert.equal(await p.$$eval('.talk,.own,.choose,.thread', l => l.filter(e => e.checkVisibility()).length), 0); await p.keyboard.press('c'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), false)
   await p.select('.after', 'phone'); await becomes(() => titles(p), ['Bill with a photo']); assert.deepEqual(await open(), [['Slow photo', true], ['Old lock', false]]); await p.select('.only', 'The bill'); await becomes(() => issues(p), ['Slow photo']); await p.select('.after', ''); await becomes(() => titles(p), ['Bill with a tip']); assert.deepEqual(p.errors, [])
 })
 test('no suggested fix can be accepted in an earlier turn', async t => {
