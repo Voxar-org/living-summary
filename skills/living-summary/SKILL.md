@@ -12,7 +12,7 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 ## In a turn that changes something
 
 1. **Begin.** `living-summary start "<title>" --turn "<name>" --asked "<what was asked, in your words>"` for a new task, `living-summary turn "<name>"` in every later turn. The answer gives what the reader wrote on the page, then what they chose to have fixed first. Do that before anything else.
-2. **Before you change a screen,** photograph it as it is. Afterwards it is too late. Keep before and now in two folders outside the repository, and use the same address for both, so that the file names match.
+2. **Before you change a screen,** photograph it as it is. Afterwards it is too late. Keep before and now in two folders outside the repository, with the same file name for the same screen. How, for each platform, is under "Photographs".
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
 4. **Say what is left.** `living-summary issue "<title>" --text "<more>" --attach <file>` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. Attach what makes it clear at a glance: a screenshot of the place, the screen before and now, a live view, a drawing. The file is a picture, or JSON with one attachment or a list. `living-summary fixed <issue>` when one is fixed, and `--change <issue>` with new words or attachments for one. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
 5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
@@ -29,12 +29,23 @@ The page never replaces your answer in the chat.
 
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
-- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock.
+- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 An attachment is any extra data: a screenshot, a screen before and now, a live view, a drawing, a table. Parts and issues take the same ones. `living-summary attachments` says when to use which, and `living-summary attachments <name>` shows one's data. Look there instead of guessing.
+
+## Photographs
+
+The same device, the same light or dark, and the same made-up data both times, or the difference is marked as a change.
+
+| | |
+|---|---|
+| Web | `living-summary photograph <folder> <address>...` for pages that need no sign-in, also files (`file:///…`). Give the same pages both times, all in one go. For the rest, use the project's own way |
+| iOS | `xcrun simctl io <device> screenshot <file>`. Hold the clock still first: `xcrun simctl status_bar <device> override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4`, and `clear` it afterwards |
+| Android | `adb exec-out screencap -p > <file>`. Leave out the clock with `"skip"`: the lower edge of `statusBars` in `adb shell dumpsys window` |
+| macOS | Let the app draw its window into a file without showing it, so that nothing opens in front of the reader: a small program or test that puts the view in an `NSWindow` outside the screen and calls `cacheDisplay` on the window's frame view. See-through materials may look different |
 
 ## A live view
 
@@ -45,11 +56,11 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 ```
 
 - **The first of these that can be made:** the whole app (`app`), a page of it (`page`), a component (`component`), a component from the design system (`design`).
-- **Prefer a folder:** the project's own web build with made-up data, or its component gallery's build. It is copied and goes on working. An `address` on this computer works only while its server runs.
+- **Prefer a folder:** the project's own web build with made-up data, or its component gallery's build. A project that is plain HTML and has no build is its own folder: give the one with its `index.html`, and a worktree of the earlier commit as `before`. It is copied and goes on working. An `address` on this computer works only while its server runs.
 - **Before and now** when both can be built: `before` is given in the same way. Build it before you change anything.
 - **Only made-up data.** A copied build is kept and can be shared, so it never has secrets, keys or real people's data in it. Look in the build's settings before you add it.
 - It is photographed for you. `add` says so when it draws nothing: then the path is wrong, or it needs a server.
-- **None can be made?** Say so in the part's text, in a few words, and keep the pair.
+- **None can be made?** Say so in the part's text, in a few words, and keep the pair. An app without a web version has none: leave it out without a word.
 - In an artifact it is only a picture, unless `"artifact"` is the link of an artifact that is the same app.
 
 ## What makes it good
@@ -121,8 +132,6 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 ## Finding things
 
 `living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. Never delete or rebuild a summary's folder: what the reader chose and wrote is in it. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
-
-`living-summary photograph <folder> <address>...` photographs web pages that need no sign-in. For the rest, use the project's own way.
 
 ## As an artifact
 
