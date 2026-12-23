@@ -115,10 +115,10 @@ function pin(l, key) {
 const saves = e => e.key === 'Enter' && !e.shiftKey && !e.isComposing, sends = e => e.metaKey || e.ctrlKey
 const sendNow = async () => { try { await sendNotes?.() } catch (e) { console.error(e) } }
 
-// ---- The box that each issue has. It has the comment that was written in it and waits, so that one has no mark: { e, field, row, of, key, text, saved, place }: what is saved, and what the box has now. place: the part of an attachment of the issue that was pointed at.
+// ---- The box that each issue has. It has the comment that was written in it and waits, so that one has no mark: { e, field, row, of, thread, open, key, text, saved, place }: what is saved, and what the box has now. thread: what was said about the issue before. open: the reader unfolded it. place: the part of an attachment of the issue that was pointed at.
 // pointing: the box that the next mark on the page belongs to.
 let pointing = null
-const boxes = $$('.own').map(e => ({ e, field: $('textarea', e), row: e.closest('.issue'), of: e.closest('.view').id, point: $('[data-point]', e), key: undefined, text: '', saved: undefined, place: undefined })), samePlace = (a, b) => JSON.stringify(a) === JSON.stringify(b), changed = b => b.field.value.trim() !== b.text || !samePlace(b.place, b.saved)
+const boxes = $$('.own').map(e => ({ e, field: $('textarea', e), row: e.closest('.issue'), of: e.closest('.view').id, point: $('[data-point]', e), thread: $('.thread', e.closest('.issue')), open: false, key: undefined, text: '', saved: undefined, place: undefined })), samePlace = (a, b) => JSON.stringify(a) === JSON.stringify(b), changed = b => b.field.value.trim() !== b.text || !samePlace(b.place, b.saved)
 const inBox = key => boxes.find(b => b.key === key)
 function sayBox(b) {
   // What is written and not saved is there again when the page is.
@@ -127,14 +127,32 @@ function sayBox(b) {
   if (b.point) { const says = b.place ? `Marked: ${b.place.items?.map(x => x.detail).join(', ') || b.place.detail || b.place.picture || b.place.live?.label || 'a place'}. Press to remove the mark` : 'Mark what you mean in what is attached here'; b.point.disabled = !keepNote; b.point.setAttribute('aria-pressed', !!b.place); b.point.title = says; b.point.setAttribute('aria-label', says) }
   // What is marked on a question answers it as well.
   const asks = 'asks' in b.row.dataset, written = !!b.key || [...notes].some(([k, c]) => c.text !== null && k.startsWith(b.of + '.') && waits(k) && c.on.marked && c.on.issue === b.row.dataset.about); if (asks && 'written' in b.row.dataset !== written) { b.row.toggleAttribute('data-written', written); tally(b.row.closest('.view')) }
-  b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty' : asks ? 'Your answer' : `Comment on this ${'answered' in b.row.dataset ? 'question' : 'issue'}`
+  b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty'  : asks ? 'Your answer' : !b.thread.hidden ? 'Reply' : `Comment on this ${'answered' in b.row.dataset ? 'question' : 'issue'}`
 }
 function fillBoxes() {
   for (const b of boxes) {
     const [key, c] = [...notes].filter(([k, c]) => c.text !== null && k.startsWith(b.of + '.') && waits(k) && c.on.issue === b.row.dataset.about && (c.on.own || Object.keys(c.on).length === 1)).sort((x, y) => x[1].at < y[1].at ? -1 : 1).at(-1) || [], text = c?.text || '', { issue, own, ...on } = c?.on || {}, place = own && on
     // What is being written stays, also a space at its end.
-    if (!changed(b) || (b.field.value.trim() === text && samePlace(b.place, place))) { if (b.field.value.trim() !== text) b.field.value = text; b.place = place; b.text = text; b.saved = place } b.key = key; sayBox(b)
+    if (!changed(b) || (b.field.value.trim() === text && samePlace(b.place, place))) { if (b.field.value.trim() !== text) b.field.value = text; b.place = place; b.text = text; b.saved = place } b.key = key; sayThread(b); sayBox(b)
   }
+}
+// What was said about an issue and answered stands over its box, so the reader can go on with it. Nothing more is saved for this: it is every answered comment on the issue, the first one first.
+const talkOn = b => [...notes].filter(([k, c]) => c.text !== null && k.startsWith(b.of + '.') && c.on.issue === b.row.dataset.about && !waits(k)).sort((x, y) => x[1].at < y[1].at ? -1 : 1)
+// One that was made on nothing but the issue needs no mark of its own then.
+const inThread = key => { const { on } = notes.get(key); return !waits(key) && !!on.issue && Object.keys(on).length === 1 && boxes.some(b => b.of === view.id && b.row.dataset.about === on.issue) }
+// While the reader decides, the last question and its answer show, and how much there is before them. When they have chosen it is one line: what, and why. A press opens all of it.
+const settled = r => !('issue' in r.dataset) || !['', 'explain'].includes(r.dataset.choice)
+function sayThread(b) {
+  const l = talkOn(b), done = settled(b.row), fold = $('.fold', b.thread), list = $('ol', b.thread), last = l.length && replies[l.at(-1)[0]], is = JSON.stringify([l.map(([k, c]) => [k, c.text, replies[k]]), b.row.dataset.choice, b.open]); if (is === b.told) return
+  b.told = is; b.thread.hidden = !l.length; b.row.classList.toggle('folded', !!l.length && done && !b.open); if (!l.length) return
+  const line = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e }, item = (who, ...inside) => { const e = document.createElement('li'); e.className = who; e.append(...inside.filter(Boolean)); return e }
+  list.replaceChildren(...(b.open ? l : done ? [] : l.slice(-1)).flatMap(([k, { text, on }]) => { const a = replies[k], what = on.items?.map(x => x.detail).join(', ') || on.detail || on.picture || on.live?.label, items = [item('you', line('small', what ? `You, on “${what}”` : 'You'), line('p', text)), item('agent', line('small', 'The agent'), a.short && line('b', a.short), line('p', a.text))]; items[0].dataset.said = k; return items }))
+  fold.hidden = !done && l.length < 2; fold.setAttribute('aria-expanded', b.open); $('b', fold).textContent = done ? ($('.choose [aria-pressed=true]', b.row) || $('.fixed', b.row)).textContent : b.open ? 'All that was said' : `${counts((l.length - 1) * 2, 'earlier message')}`; $('span', fold).textContent = done ? last.short || last.text : ''
+}
+for (const b of boxes) {
+  $('.fold', b.thread).onclick = () => { b.open = !b.open; sayThread(b); trail() }
+  // Another choice folds it, or opens it again.
+  new MutationObserver(() => { b.open = false; sayThread(b); sayBox(b); trail() }).observe(b.row, { attributeFilter: ['data-choice'] })
 }
 // send: the agent gets it at once. Pressed while something is being saved, it waits for that, and for what was written since.
 async function saveBox(b, send) {
@@ -178,7 +196,7 @@ function placeNotes(l = onPage) {
   fitAim()
 }
 function drawNotes() {
-  fillBoxes(); const every = mine().filter(k => !inBox(k) || notes.get(k).on.own); spots.clear()
+  fillBoxes(); const every = mine().filter(k => inBox(k) ? notes.get(k).on.own : !inThread(k)); spots.clear()
   for (const [l, all] of pinned) {
     const keys = l === inFull && !full.open ? [] : every
     for (const [key, b] of all) if (!keys.includes(key)) { b.remove(); all.delete(key) }
@@ -353,7 +371,9 @@ let going = 0
 async function goTo(key) {
   if (away(isRow(key) ? { issue: key.dataset.about } : notes.get(key).on)) { lookAtAll(); spots.clear(); placeNotes() }
   const me = ++going; hush(); if (isRow(key)) return key.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
-  const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
+  const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return }
+  if (inThread(key)) { const t = boxes.find(b => b.of === view.id && b.row.dataset.about === notes.get(key).on.issue), at = () => $(`[data-said="${CSS.escape(key)}"]`, t.thread); if (!at()) { t.open = true; sayThread(t); trail() } return at().scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+  s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
   // It says what it says when the page stands still, so that it has a place on the screen.
   for (let last, same = 0, end = performance.now() + 1500; same < 4 && performance.now() < end;) { await new Promise(requestAnimationFrame); const y = rectOf(s.el).t + rectOf(s.el).l; same = y === last ? same + 1 : 0; last = y }
   if (me === going && notes.get(key)?.text) { placeNotes(); say(onPage, key, true) }
@@ -386,10 +406,17 @@ function hearNote(key, c) {
   notes.set(key, { text: c.text, on: c.on, at: c.at }); return true
 }
 const mayNote = yes => { for (const b of $$('[data-mark]')) { b.disabled = !yes; b.title = yes ? 'Or press C' : 'Comments cannot be saved here'; b.setAttribute('aria-keyshortcuts', 'c') } boxes.forEach(sayBox); if (yes && sendNotes) for (const b of [$('[type=submit]', writer), ...boxes.map(b => $('button', b.e))]) b.title = `Enter saves. ${/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'}+Enter also sends it to the agent at once`; if (yes) writeOn() }
+// An answer can be the explanation that the reader asked for. Then the choice is theirs again, as when the page is made anew.
+function hearExplained() {
+  for (const [k, a] of Object.entries(replies)) { const c = notes.get(k), r = a.explained && c && issues.find(r => r.dataset.issue === `${k.split('.')[0]}.${c.on.issue}`); if (!r || r.dataset.explained >= a.explained) continue
+    r.dataset.explained = a.explained; if (r.dataset.choice === 'explain' && a.explained > r.dataset.at) { put(r, { choice: null, at: r.dataset.at }); r.saved = r.known = said(r) } }
+}
 function hearAll({ comments, answers = replies, ...rest }) {
-  const news = Object.entries(comments).map(([k, c]) => hearNote(k, c)).some(Boolean), other = JSON.stringify(answers) !== JSON.stringify(replies); replies = answers; agent = { ...agent, ...rest }; news || other ? drawNotes() : tellNotes()
+  const news = Object.entries(comments).map(([k, c]) => hearNote(k, c)).some(Boolean), other = JSON.stringify(answers) !== JSON.stringify(replies); replies = answers; agent = { ...agent, ...rest }; if (other) hearExplained(); news || other ? drawNotes() : tellNotes()
 }
 for (const s of $$('.talk script')) { const { comments, answers } = JSON.parse(s.textContent); hearAll({ comments, answers: { ...replies, ...answers } }) }
+// What was said came to the page just now, over where the reader was.
+if (boxes.some(b => !b.thread.hidden) && !plain) goBack()
 if ($('.talk')) (async () => {
   if (inArtifact) {
     const all = (await database()).collection('comments')

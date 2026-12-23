@@ -36,7 +36,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page. What a turn changed gets one box in its colour, around the whole section or drawing, and one line, which stops at its border: inside it, the colours of the changes say what is different.
 - Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every attachment is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
-- Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
+- Nothing on the page moves or resizes when something is pressed, pointed at or chosen. Only what is folded opens under what was pressed, and what was said about an issue folds when it is decided. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, Alt divides it at the pointer, with before to the left, and Ctrl shows the difference. In the difference picture the first two show the old one. When the key is let go, all is as it was.
 - A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out.
 - A title and the line above a pair say what happened, never only how it is, which would leave the reader to work out the change: "Home depot removed from the user page", not "The user page has no home depot".
@@ -66,7 +66,9 @@ An agent reads the comments first in every turn. It can also listen in the backg
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
-Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. One that is made on the issue with "Comment" is a comment of its own. Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
+Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. One that is made on the issue with "Comment" is a comment of its own. When the agent has answered, the comment and the answer stand over the box, and the reader can reply there. While they decide, the last comment and its answer show, right under the buttons, and the earlier ones open with a press. When they have chosen, all of it is one line: the choice, and why, in the words that the agent gave with `--short`, or else the beginning of its last answer. It is there to come to a choice, not to chat: one comment waits at a time, and it can be changed until it is answered. The agent is given all that was said about the issue with each new comment, and with an issue to fix or explain. Nothing more is saved for it than the comments and answers, so those of older summaries show in the same way.
+
+Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
 
 ## What the page remembers
 
