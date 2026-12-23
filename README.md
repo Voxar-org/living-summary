@@ -80,6 +80,18 @@ Both are chosen at the top of the page, beside how to compare. What is chosen is
 
 **After a turn.** The page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens as it is now. Only the end of each turn is kept, not the steps in it. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
 
+## The project
+
+Every session has its own summary, in the order that things happened. The page of the project has what all of them did, by feature: `living-summary project` gives the outline, `page --project` makes the page, and `serve` has it at `/projects/<name>/`.
+
+**Nobody writes it.** It is made from the summaries each time. So there is nothing to keep in step, and two sessions can never overwrite each other's work in it. What a later session found to be different takes the place of what an earlier one said, when it names it (`"replaces": ["<session>/<part>"]`). The page as it was after an earlier session still shows the old one.
+
+**A feature comes first, and a place is only a label.** Features go through the app, the server and the library, so grouping by those would tear them apart. A part stands once, under the first feature that it was given, and names the others and its places. Choosing a feature or a place shows only what belongs to it, also what stands under another heading. A place is a tag with an @, such as `@Server`.
+
+**One repository or several.** A project is a repository, until several are given the same name with `project --name`. Each of them is then a place, by itself, called as `--place` says. Repositories are known by the name of their folder, so two that are not related and have the same name need a `--name` each. So a product in five repositories looks the same as one in a monorepo.
+
+**On different computers, or in chats on claude.ai,** the project is an artifact that has every session's summary in its `state.json`. `gather` takes them in, and also single sessions'. Of a session that is there twice, the one that was changed last counts. Comments are never in it: they stay with the session, which the page links to.
+
 ## A summary made afterwards
 
 When none was kept, or it was begun late, the agent can make it from the transcript that Claude Code keeps of each session. The command reads it and tells, in a few lines, what was asked in each turn and what was changed, committed, tested and photographed. The agent checks that against the code and git, and fills in the rest. Where something cannot be known, such as how a screen looked before a change, the command says so and does not guess.

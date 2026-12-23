@@ -43,7 +43,17 @@ When a summary is about more than one feature, tie every part, issue and questio
 
 - A feature is something that the reader would name: "Comments", "The bill". Not a kind of work, such as "Fixes" or "Tests", and not a part of the code. A handful in a long session, not one for each part.
 - In a part's JSON it is `"tags"`. For the rest: `--tag "<feature>"` on `issue` and `question`, or `living-summary tag "<feature>" <part or issue>...` for several at once, also for what is there already. `--off` takes it away.
+- When the work is in more than one place, such as an app and its server, name the place too, with an @: `"tags": ["Comments", "@App", "@Server"]`. One change that goes through several places is still one part, under the feature that it is about. The first feature is the one that it stands under in the project, so give the main one first.
 - `living-summary tag` lists the features, and what is tied to none. Use a name that is there before you make a new one.
+
+## The project
+
+What all sessions did on one project is also a page, by feature. It makes itself from their summaries: you never write in it, so nothing is lost when two sessions work at the same time. `living-summary project` gives its outline, and `living-summary page --project` makes the page. `serve` shows it too, at the top of its first page.
+
+- **Several repositories that make up one product** are one project: `living-summary project --name "<name>" --place "App"` in each of them, with the same name and its own place. Each repository is then a place by itself, without a tag. Do it when the reader says that they belong together, never as a guess. When one part of a session is about another project, give that part `"project": "<name>"`.
+- **Read the outline when you begin** on something that earlier sessions may have worked on, and use the names of the features that are there.
+- **What is not so any more is replaced.** When you add a part, the tool names what other sessions said about the same feature. If yours makes one of them untrue, name it: `"replaces": ["<session>/<part>"]`. An issue of theirs that you fixed goes there too. Leave the rest.
+- **For a project that has no summaries yet,** make one for each earlier session that mattered, as under "When a summary was not kept from the start".
 
 ## Photographs
 
@@ -157,6 +167,12 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
 2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, then `living-summary published <address>`.
+
+**The project** is an artifact of its own, one for all sessions. Make it when the reader asks for it, or when there is a second session on the project. If there is one already, keep it up to date:
+
+1. Find it among the reader's artifacts: its title is "<name> project". Those of the sessions have the project's name in their titles too.
+2. Download its `state.json`, and `living-summary gather <files>`. If there is no artifact yet, gather the `state.json` and the pictures of each session's artifact instead. It says which pictures it lacks. One that says there is no `state.json` was published by an older version, and cannot be gathered.
+3. After the work, `living-summary page --project`, publish what it names, and `living-summary published <address> --project`. It has no capabilities to declare. Gather again right before you publish if another session may have done so meanwhile.
 
 **The reader sends their comments by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments: take them in as above, answer each with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
 

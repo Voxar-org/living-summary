@@ -16,7 +16,7 @@ const download = (t, files) => { const dir = temp(t, 'ls-down-'); files.forEach(
 
 test('the first time all is published, then only what is new, and what is not used any more is removed', async t => {
   const d = await begin(t); await d.no(/First: page/, ['published', link]); const first = await d.ok(['page']), files = listed(first)
-  assert.deepEqual(files.map(f => f.as.replace(/\w{12}/, '*')), ['index.html', 'state.json', 'img/*.jpg']); assert.ok(files.every(f => fs.existsSync(f.path))); assert.match(first, /new artifact with the title "Rides end anywhere"/); assert.match(first, /"rules":\[\{"path":"choices","read":"view","write":"admin"\}/)
+  assert.deepEqual(files.map(f => f.as.replace(/\w{12}/, '*')), ['index.html', 'state.json', 'img/*.jpg']); assert.ok(files.every(f => fs.existsSync(f.path))); assert.match(first, /new artifact with the title "Rides end anywhere \(ls-repo-\w+\)"/); assert.match(first, /"rules":\[\{"path":"choices","read":"view","write":"admin"\}/)
   // Not there until that is said.
   assert.equal(listed(await d.ok(['page'])).length, 3); await d.no(/address/, ['published', 'x']); await d.ok(['published', link]); assert.equal(d.saved().artifact, link); assert.equal(listed(await d.ok(['page'])).length, 2)
   await d.ok(['add'], { id: 'bill', ...picture('Bill', 'green.png') }); const next = await d.ok(['page']); assert.match(next, new RegExp(`to ${link}`)); assert.doesNotMatch(next, /rules/); assert.equal(listed(next).length, 3); assert.equal(next.match(/^Remove: (.*)$/m)[1], JSON.stringify([files[2].as]))

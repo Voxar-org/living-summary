@@ -7,6 +7,7 @@ import { read, save, valid } from './issues.mjs'
 import * as comments from './comments.mjs'
 import { home, load, see, seenTo } from './store.mjs'
 import { page } from './page.mjs'
+import * as project from './project.mjs'
 import { esc } from './html.mjs'
 import { answer } from './live.mjs'
 import { typeOf } from './types.mjs'
@@ -17,6 +18,7 @@ const ours = q => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(q.headers.hos
 const most = { 'choices.json': 1000, 'comments.json': 16000, 'seen.json': 1000, 'sent.json': 1000 }
 // How long the reader has to be still before the agent gets what they wrote, and how long something half written may hold what is saved, in ms.
 const still = +(process.env.LIVING_SUMMARY_QUIET || 10000), longest = 120000
+const projectAt = name => `/projects/${path.basename(project.folderOf(name))}/`
 export function serve(folder) {
   const root = path.resolve(folder), end = (r, code, type, body) => { r.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); r.end(body) }, no = (r, code, why) => end(r, code, 'text/plain', why)
   // The agents that wait for comments, by folder. Each holds its connection open, so one that was stopped in any way is gone from here at once.
@@ -44,7 +46,7 @@ export function serve(folder) {
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
   }
-  const front = () => { const l = fs.readdirSync(root).filter(d => fs.existsSync(path.join(root, d, 'summary.json'))).map(d => summary(path.join(root, d))).sort((a, b) => a.at < b.at ? 1 : -1); return `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Summaries</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px}a{display:block;padding:12px 0;color:inherit}</style><h1>Summaries</h1>${l.map(s => `<a href="/${esc(s.id)}/">${esc(s.title)}</a>`).join('') || '<p>None yet.</p>'}</html>` }
+  const front = () => { const l = fs.readdirSync(root).filter(d => fs.existsSync(path.join(root, d, 'summary.json'))).map(d => summary(path.join(root, d))).sort((a, b) => a.at < b.at ? 1 : -1); return `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Summaries</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px}a{display:block;padding:12px 0;color:inherit}</style><h1>Summaries</h1>${[...new Set(l.map(project.projectOf))].map(n => [n, project.sessions(n).length]).filter(([, n]) => n > 1).map(([n, k]) => `<a href="${projectAt(n)}"><b>${esc(n)}</b>, ${k} sessions</a>`).join('')}${l.map(s => `<a href="/${esc(s.id)}/">${esc(s.title)}</a>`).join('') || '<p>None yet.</p>'}</html>` }
   return http.createServer((q, r) => {
     if (answer(q, r, root)) return
     let at; try { at = path.posix.normalize('/' + decodeURIComponent(q.url.split('?')[0])) } catch { return no(r, 400, 'Not an address') }
@@ -53,6 +55,8 @@ export function serve(folder) {
     if (!f.startsWith(root) || /^\/([^/]+\/live|past)(\/|$)/i.test(at)) return no(r, 404, 'Not found')
     try {
       if (at === '/living-summary') return no(r, 200, root)
+      const p = root === path.resolve(home()) && at.match(/^\/projects\/([a-z0-9-]+)\/$/)?.[1], called = p && fs.readdirSync(root).map(d => summary(path.join(root, d))).filter(Boolean).map(project.projectOf).find(n => projectAt(n) === at)
+      if (p) { if (!called) return no(r, 404, 'Not found'); const all = project.collect(called); project.gatherPictures(all, called); return end(r, 200, html, page({ project: { ...all, turns: all.turns.map(t => ({ ...t, href: fs.existsSync(path.join(root, t.id, 'summary.json')) ? `/${t.id}/` : t.artifact })) } })) }
       if (at === '/attachments/') return end(r, 200, html, page({ summaries: [], gallery: true, title: 'Which attachment to use when' }))
       if ((Object.hasOwn(most, name) || name === 'listen') && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) {
         if (name === 'listen') return ours(q) ? listen(q, r, dir) : no(r, 403, 'Not from the command')
@@ -60,7 +64,7 @@ export function serve(folder) {
         if (name === 'comments.json' && q.url.endsWith('?writing')) busy.set(dir, Date.now())
         return end(r, 200, json, JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
       }
-      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s, f) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
+      if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s, f), ...(s.repo && { within: { name: project.projectOf(s), href: projectAt(project.projectOf(s)) } }) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }
     } catch (e) { console.error(e); return no(r, 500, e.message) }
     const file = at.endsWith('/') ? path.join(f, 'index.html') : f; fs.readFile(file, (e, d) => e ? no(r, 404, 'Not found') : end(r, 200, typeOf(file), d))
   })

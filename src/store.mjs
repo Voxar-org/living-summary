@@ -34,7 +34,7 @@ export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).m
 // Where the reader's choices and comments of a summary are.
 export const choices = dir => path.join(dir, 'choices.json'), comments = dir => path.join(dir, 'comments.json')
 // The folders beside the summaries. No summary has one of these names.
-export const kept = ['data', 'past', 'removed']
+export const kept = ['data', 'past', 'projects', 'removed']
 // Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
 export function moveAway(s) { const to = path.join(home(), 'removed'); fs.mkdirSync(to, { recursive: true }); const dir = path.join(to, slug(s.id, fs.readdirSync(to))); fs.renameSync(dirOf(s), dir); return dir }
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.

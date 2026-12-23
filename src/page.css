@@ -48,3 +48,8 @@ h2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:21px;li
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* The picture for the chat. */
 .still main{padding:18px 0 22px}.still .circle{opacity:1}.still .part{padding:18px 0 20px}.rest ul{list-style:none;margin:0;padding:14px 0 0;border-top:1px solid var(--line)}.rest li:not([hidden]){display:flex;align-items:center;gap:10px;min-height:38px;font-weight:600}.rest .more{color:var(--mute);font-weight:400}
+/* A project: each feature has a heading of its own, and with one chosen it is said at the top. */
+.feature>h2{font-size:26px;padding:34px 0 2px}.feature:first-child>h2{padding-top:22px}.feature .part{border:0;padding:16px 0 22px}.feature .part>h2{font-size:19px}.feature+.feature,.feature+.left{border-top:1px solid var(--line)}.single .feature>h2{display:none}.single .feature{border:0}
+.origin{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--mute);font-size:15px}.part>.origin{max-width:none}.origin b{font-weight:600}.origin a,.task dd a{color:inherit;text-underline-offset:3px}.chosen{color:var(--mute);font-size:14px;font-weight:600}
+.chosen{white-space:nowrap}@media(max-width:560px){.left .chosen{grid-column:2}}
+.look [hidden]{display:none}
