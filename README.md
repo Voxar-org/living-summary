@@ -2,7 +2,7 @@
 
 One page for each task that shows what a coding agent changed: screens before and now, and drawings of the logic. It grows with every turn, and marks what each turn changed.
 
-**[See one](https://voxar-org.github.io/living-summary/)**: the summary of the work on this tool itself. It is a copy on a plain website, so nothing can be commented or chosen there.
+**[See one](https://voxar-org.github.io/living-summary/)**: the summary of the work on this tool itself. It is a copy on a plain website, so comments and choices can be tried there, and are not saved.
 
 ## Install
 
@@ -68,7 +68,7 @@ The turns that are new to the reader are picked when the page opens. What they p
 
 The browser keeps for each summary how the reader compares, what they picked, where they were, what they had begun to write, and their last choice for each issue. A reload puts it all back. When a turn has come the page opens at its top.
 
-What the agent must know is saved with the summary, never only in the browser. A choice that cannot reach the server is shown as not saved yet and sent again until it is. If the file with the choices is gone, the page gives the reader's own choices back to it.
+What the agent must know is saved with the summary, never only in the browser. A choice that cannot reach the server is shown as not saved yet and sent again until it is. If the file with the choices is gone, the page gives the reader's own choices back to it. A page that has no place to save (opened as a file, on a plain website, or in an artifact without a database) is a copy to look at: choices and comments can be tried there, stay until it is closed, and the page says so when they are.
 
 ## A summary made afterwards
 
