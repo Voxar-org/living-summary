@@ -3,9 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { bin, desk, git, temp } from './desk.mjs'
+import { desk, git, start, temp } from './desk.mjs'
 import { magick } from '../src/magick.mjs'
+import { slashed } from '../src/store.mjs'
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8')), link = 'https://claude.ai/artifact/x'
 const png = (file, colour) => magick(['-size', '60x90', 'xc:' + colour, file])
 const picture = (title, img, more) => ({ kind: 'changed', title, attachments: [{ type: 'picture', what: title, img, ...more }] })
@@ -35,7 +35,7 @@ test('a summary comes back from its artifact on another computer, with what the 
   await d.ok(['add'], { kind: 'now', title: 'Data', attachments: [{ type: 'relations', types: [{ id: 'Ride', fields: [{ name: 'photo', type: 'Url' }] }] }] })
   await d.ok(['page']); await d.ok(['published', link]); const files = listed(await d.ok(['page', '--all'])), was = d.saved(), e = desk(t); git(e.cwd, 'checkout', '-q', '-b', 'later')
   const out = await e.ok(['restore', download(t, files)]); assert.match(out, /Restored rides-end-anywhere/); assert.doesNotMatch(out, /Not on this computer/); const now = e.saved()
-  for (const k of ['id', 'title', 'turns', 'parts', 'issues', 'artifact', 'told']) assert.deepEqual(now[k], was[k], k); assert.equal(now.repo, path.join(e.cwd, '.git')); assert.deepEqual(now.branches, ['ride', 'later'])
+  for (const k of ['id', 'title', 'turns', 'parts', 'issues', 'artifact', 'told']) assert.deepEqual(now[k], was[k], k); assert.equal(now.repo, slashed(path.join(e.cwd, '.git'))); assert.deepEqual(now.branches, ['ride', 'later'])
   assert.match(await e.ok(['comments']), /Larger/); assert.match(await e.ok(['show']), /Fix later/); assert.match(await e.ok(['data']), /Ride: photo/); await e.ok(['turn', 'Photo']); assert.equal(listed(await e.ok(['page'])).length, 2)
   await e.no(/no state\.json/, ['restore', temp(t, 'ls-none-')]); await e.no(/no file or folder/, ['restore', 'nope']); await e.no(/needs the files/, ['restore'])
 })
@@ -60,7 +60,7 @@ test('outside every repository a summary follows the chat, and in one it does no
 })
 test('in a container that the reader does not reach, the server says to show the artifact, and nobody is told to listen', async t => {
   const d = desk(t, { CLAUDE_CODE_REMOTE: 'true' }); await d.ok(['start', 'Rides', '--turn', 'Return']); assert.doesNotMatch(await d.ok(['no-issues']), /listen/); await d.no(/claude\.ai keeps no transcript/, ['past', 'this'])
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home, CLAUDE_CODE_REMOTE: 'true' } }); t.after(() => p.kill()); let out = ''; for await (const x of p.stdout) { out += x; if (/\n.*\n/.test(out)) break } assert.match(out, /another computer.*artifact: page/); assert.doesNotMatch(out, /browser pane/)
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home, CLAUDE_CODE_REMOTE: 'true' } }); let out = ''; for await (const x of p.stdout) { out += x; if (/\n.*\n/.test(out)) break } assert.match(out, /another computer.*artifact: page/); assert.doesNotMatch(out, /browser pane/)
 })
 test('what the reader has seen in the artifact is taken in too', async t => {
   const d = await begin(t); await d.ok(['turn', 'Photo']); const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id: 'rides-end-anywhere', data: { turn: 'photo', before: null, at: '2026-01-01T10:00:00.000Z' } })); const more = path.join(d.cwd, 'more.txt'); fs.writeFileSync(more, ''); assert.match(await d.ok(['take', 'more.txt', 'got.txt']), /has seen/); await d.ok(['turn', 'Phone']); assert.match(await d.ok(['show']), /New to the reader: Phone/)

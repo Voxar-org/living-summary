@@ -3,7 +3,8 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { serve } from '../src/serve.mjs'
+import { hidden, serve } from '../src/serve.mjs'
+import { replace } from '../src/store.mjs'
 import { temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
@@ -20,6 +21,14 @@ const begin = async (t, { width = 1280, height = 800, seen = 'photo', first } = 
   const again = async p => { await p.reload(); await usable(p) }, turn = () => { const s = json(path.join(dir, 'summary.json')); s.turns.push({ id: 'pay', name: 'Pay' }); s.parts[0].turns.push('pay'); write(s) }
   return { dir, show, again, turn, p: await show() }
 }
+test('no other name that Windows has for a file gets to what is not served', () => {
+  for (const at of ['/rides/live/x/index.html', '/past/a/1.png', '/rides\\live\\x\\index.html', '/past\\a', '/past./a', '/past /a', '/past::$INDEX_ALLOCATION/a']) assert.ok(hidden(at), at)
+  for (const at of ['/', '/rides/', '/rides/img/0123abcd.jpg', '/rides/comments.json', '/attachments/']) assert.ok(!hidden(at), at)
+})
+test('a file that somebody has open for a moment is replaced when they are done, and what goes wrong otherwise is told at once', () => {
+  const fails = (times, code) => { let n = 0; return { f: () => { if (n++ < times) throw Object.assign(new Error(code), { code }) }, n: () => n } }, short = fails(2, 'EPERM'), other = fails(9, 'ENOSPC')
+  replace('ls-none', 'x', short.f); assert.equal(short.n(), 3); assert.throws(() => replace('ls-none', 'x', other.f), /ENOSPC/); assert.equal(other.n(), 1)
+})
 const usable = p => p.waitForSelector('.talk [data-mark]:not([disabled])')
 const picked = p => p.$$eval('[data-turn][aria-pressed=true]', l => l.map(b => b.dataset.turn).sort()), press = (p, turn) => p.$eval(`[data-turn="${turn}"]`, b => b.click())
 const row = '.issue[data-about="old-locks"]', chosen = p => p.$eval(row, e => e.dataset.choice), choose = (p, c) => p.$eval(`${row} [data-choose=${c}]`, b => b.click())

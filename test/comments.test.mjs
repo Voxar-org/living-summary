@@ -4,11 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
-import { bin, desk, temp } from './desk.mjs'
+import { desk, start, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 import { openBrowser, website } from './open.mjs'
 import { magick } from '../src/magick.mjs'
@@ -34,7 +33,7 @@ const photo = (img, box = [5, 46, 52, 8]) => ({ part: 'bill', draw: 0, picture: 
 test('an agent gets each open comment with its id, its words, where it is, and a picture with the mark', async t => {
   const d = await bill(t); assert.match(await d.ok(['comments']), /no comment/i)
   d.said('k3f9', 'Make the photo larger', photo(d.img)); d.said('p2x8', 'Why not?\nIt works for me', { part: 'where', draw: 0, detail: 'Lock, Web' }); d.said('took', null, {}); d.said('q7q7', 'Say more', { part: 'lost', detail: 'X' })
-  const out = await d.ok(['comments']), png = out.match(/\/\S+\.png/)[0]
+  const out = await d.ok(['comments']), png = out.match(/(\/|[A-Z]:\\)\S+\.png/)[0]
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
   const [w, h] = String(magick(['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
@@ -66,13 +65,13 @@ test('comments from an artifact are taken in as choices are, and what is neither
 // ---- The local server
 // quiet: how long the reader has to be still, in ms, before the agent gets what they wrote.
 const served = async (t, d, quiet = 60000) => {
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } }); t.after(() => p.kill())
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home, LIVING_SUMMARY_QUIET: quiet } })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), { port } = new URL(url)
   const put = (file, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/rides-end-anywhere/' + file, method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
   return { url, port, put, stop: () => p.kill(), state: async () => (await fetch(url + 'comments.json')).json() }
 }
 // "listen", in the background as an agent runs it.
-const listens = (t, d, port) => { let out = ''; const p = spawn(bin, ['listen', '--port', port], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); t.after(() => p.kill()); return { p, over } }
+const listens = (t, d, port) => { let out = ''; const p = start(t, ['listen', '--port', port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => p.once('close', code => r({ code, out }))); for (const s of [p.stdout, p.stderr]) s.on('data', x => { out += x }); return { p, over } }
 test('the server saves a comment, the latest counts, and refuses what is not one', async t => {
   const d = await bill(t), s = await served(t, d), id = 'rides-end-anywhere.k3f9', one = { id, text: 'Larger', on: { ...photo(d.img), live: { width: 390 } }, at: late }, saved = () => json(d.file)
   assert.equal(await s.put('comments.json', one), 200); assert.deepEqual(saved(), { [id]: { text: 'Larger', on: one.on, at: late } }); assert.equal(await s.put('comments.json', { ...one, text: 'Older', at: early }), 200); assert.equal(saved()[id].text, 'Larger')
@@ -146,7 +145,8 @@ const show = async (url, width = 1280, first, ...told) => {
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
 const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
-const marking = async p => { await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
+// On a phone the bar fades in again when a box is left, and takes no press until then.
+const marking = async p => { await becomes(() => p.$eval('.talk [data-mark]', e => e.checkVisibility({ visibilityProperty: true })), true); await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
 // The middle of something, or a place in it in %, after it has come into view.
 const at = async (p, sel, x = 50, y = 50) => { await p.$eval(sel, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); return p.$eval(sel, (e, x, y) => { const r = e.getBoundingClientRect(); return [r.left + r.width * x / 100, r.top + r.height * y / 100] }, x, y) }
 const rect = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })
@@ -344,6 +344,10 @@ test('each issue has a comment box in its row, and what is written there is a co
   await p.click('.talk .count'); await becomes(() => p.evaluate(s => document.activeElement === document.querySelector(s), own('slow-photo')), true)
   await p.$eval(own('slow-photo'), e => e.select()); await p.keyboard.press('Backspace'); await p.keyboard.press('Enter'); await becomes(() => all(), [{ ...one, text: null }]); assert.deepEqual(p.errors, [])
 })
+test('what is changed in the box while it is being saved is saved after it, also when Enter was pressed meanwhile', async t => {
+  const { p, all } = await listed(t); await p.evaluate(() => { const f = fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === 'PUT') await new Promise(r => setTimeout(r, 600)); return r } })
+  await p.click(own('slow-photo')); await p.keyboard.type('Is it'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await p.keyboard.type(' the phone?'); await p.keyboard.press('Enter'); await becomes(() => all().map(c => c.text), ['Is it the phone?']); assert.deepEqual(p.errors, [])
+})
 test('an answer empties the box of an issue, and stands where the comment was made', async t => {
   const { d, p, all } = await listed(t); await p.click(own('paid-twice')); await p.keyboard.type('Really?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); await d.ok(['answer', all()[0].key.split('.')[1], 'Yes, tried five times.'])
   await becomes(() => value(p, 'paid-twice'), ''); assert.deepEqual((await pins(p)).map(x => x.done), [true]); await p.click(own('paid-twice')); await p.keyboard.type('And on a phone?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 2); assert.equal((await pins(p)).length, 1); assert.deepEqual(p.errors, [])
@@ -358,7 +362,8 @@ test('where comments cannot be saved, the box of an issue cannot be written in, 
 for (const w of [1280, 390]) test('in a copy to look at, comments can be tried, and each place says then that nothing is saved, at ' + w, async t => {
   const copy = 'This is a copy. Nothing is saved here.', d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(await website(t, d.dir(), 404), w); await usable(p); const line = () => p.$eval('.issues [role=status]', e => e.textContent), size = () => p.$eval('.issues', e => e.offsetHeight), was = await size(); assert.equal(await line(), '')
   await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await enter(p); await becomes(line, copy); assert.equal(await size(), was); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await p.$eval('[data-about="slow-photo"] .own small', e => e.textContent), '')
-  await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
+  // On a phone the bar is away while a box has the keyboard, so the reader leaves the box first.
+  await p.$eval(own('slow-photo'), e => e.blur()); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
   const r = await rect(p, '.wait'); assert.ok(r.l >= 0 && r.r <= w, JSON.stringify(r)); assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), [])
   await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), ''); assert.deepEqual(await pins(p), []); assert.equal(await line(), ''); assert.deepEqual(p.errors, [])
 })

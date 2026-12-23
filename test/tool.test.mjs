@@ -3,11 +3,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { openBrowser } from './open.mjs'
 import { findBrowser } from '../src/browser.mjs'
 import { page } from '../src/page.mjs'
-import { bin, desk, git, temp } from './desk.mjs'
+import { desk, git, start, temp } from './desk.mjs'
 import { magick } from '../src/magick.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
@@ -114,7 +114,7 @@ test('the page for the chat is a picture of what is new, and a page can be photo
 })
 test('a picture for the chat is seen without scrolling: the first change whole, a line for each of the others, and how many issues are left', async t => {
   const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, attachments: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
-  const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number) }
+  const look = async () => { const f = (await d.ok(['picture'])).match(/(\/|[A-Z]:\\)\S+\.png/)[0]; return String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number) }
   await d.ok(['add'], [1, 2, 3, 4, 5, 6].map(tall)); for (const n of ['One', 'Two', 'Three', 'Four']) await d.ok(['issue', n + ' is slow']); const [w, h] = await look(); assert.equal(w, 1520); assert.ok(h > 1200 && h <= 2000, String(h))
   await d.ok(['add'], Array.from({ length: 30 }, (_, i) => tall(i + 10))); assert.ok((await look())[1] <= 2000)
   const s = d.saved(), b = await openBrowser(); t.after(() => b.close()); const p = await b.newPage(); await p.setViewport({ width: 760, height: 844 }); await p.setContent(page({ summaries: [{ ...s, parts: s.parts.slice(0, 6) }], picture: true })); await p.evaluate(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 100))))
@@ -129,7 +129,7 @@ test('an issue is changed by its id or its title, never doubled, and one written
 })
 test('the page is served from the data, saves what is chosen, and remembers what was new until something newer comes', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere' }); await d.ok(['issue', 'Slow photo'])
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill())
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } })
   let said = ''; const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; said = o; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }); assert.match(url, /\/rides-end-anywhere\/$/); assert.match(said, /a tab of its own, or in the tab that has it already.*everything else in other tabs/, 'the agent is told not to put another page over the summary')
   const get = async u => (await fetch(new URL(u, url))).text(), put = (u, b) => fetch(new URL(u, url), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), fresh = async () => (await get('')).match(/data-list="new">(.*?)<\/ul>/s)[1].match(/data-turn="[^"]+/g)?.map(x => x.slice(11)) ?? []
   assert.match(await get(''), /A ride ends anywhere/); assert.equal(await put('choices.json', { id: 'rides-end-anywhere.slow-photo', choice: 'later', at: '2026-01-01T10:00:00.000Z' }), 200); assert.match(await get(''), /data-choice="later"/); await d.ok(['check'])
@@ -139,10 +139,10 @@ test('the page is served from the data, saves what is chosen, and remembers what
   assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/attachments/'), /Which attachment to use when/)
 })
 test('the server goes on with the new version when the tool is changed, at the same address, and is gone when it is stopped', async t => {
-  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = new URL('..', import.meta.url).pathname; for (const n of ['src', 'bin', 'package.json']) fs.cpSync(path.join(root, n), path.join(own, n), { recursive: true })
-  let said = ''; const p = spawn(path.join(own, 'bin/living-summary'), ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill()); p.stderr.on('data', x => { said += x })
+  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = fileURLToPath(new URL('..', import.meta.url)); for (const n of ['src', 'bin', 'package.json']) fs.cpSync(path.join(root, n), path.join(own, n), { recursive: true })
+  let said = ''; const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home }, tool: own }); p.stderr.on('data', x => { said += x })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), get = () => fetch(url).then(r => r.text(), () => ''), soon = async (re, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (re.test(await get())) return; await new Promise(r => setTimeout(r, 100)) } assert.fail(`no ${re} in time. ${said}`) }
-  await soon(/Issues found/); const l = spawn(bin, ['listen', '--port', new URL(url).port], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => l.once('close', r)); t.after(() => l.kill()); let ended = false; over.then(() => { ended = true })
+  await soon(/Issues found/); const l = start(t, ['listen', '--port', new URL(url).port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => l.once('close', r)); let ended = false; over.then(() => { ended = true })
   const file = path.join(own, 'src/issues.mjs'), was = fs.readFileSync(file, 'utf8'); fs.writeFileSync(file, was.replace('Issues found', 'What is left')); await soon(/What is left/); assert.equal(ended, false, 'who listens goes on listening')
   // Half a change is not served, and the next one is.
   fs.writeFileSync(file, was + '\n}'); await new Promise(r => setTimeout(r, 1500)); fs.writeFileSync(file, was.replace('Issues found', 'Still left')); await soon(/Still left/)
@@ -184,7 +184,10 @@ test('a pull request waits for a question until it is answered, in the chat too,
 })
 test('pictures are made with either version of ImageMagick, and without any the message says what is missing', async t => {
   // Folders with only the commands that are named, as a computer with that version has them.
-  const real = Object.fromEntries(['magick', 'convert', 'identify', 'node', 'git', 'readlink', 'dirname', 'sh'].map(n => [n, (process.env.PATH || '').split(path.delimiter).map(p => path.join(p, n)).find(f => fs.existsSync(f))])), only = names => { const dir = temp(t, 'ls-path-'); for (const n of names) if (real[n]) fs.symlinkSync(real[n], path.join(dir, n)); return dir }
+  const real = Object.fromEntries(['magick', 'convert', 'identify', 'node', 'git', 'readlink', 'dirname', 'sh'].map(n => [n, (process.env.PATH || '').split(path.delimiter).flatMap(p => [path.join(p, n), path.join(p, n + '.exe')]).find(f => fs.existsSync(f))]))
+  // Windows takes no links without more rights, so there it is the folders that these are in, and "convert" is another program.
+  if (process.platform === 'win32') delete real.convert
+  const only = names => { if (process.platform === 'win32') return [...new Set(names.filter(n => real[n] && !['sh', 'readlink', 'dirname'].includes(n)).map(n => path.dirname(real[n])))].join(path.delimiter); const dir = temp(t, 'ls-path-'); for (const n of names) if (real[n]) fs.symlinkSync(real[n], path.join(dir, n)); return dir }
   const needed = ['node', 'git', 'readlink', 'dirname', 'sh'], pair = { kind: 'changed', title: 'Bill', attachments: [{ type: 'pair', what: 'Photo added', page: 'to the bill', before: 'a.png', now: 'b.png' }] }
   const begun = async names => { const d = desk(t, { PATH: only([...needed, ...names]) }); await begin(d); for (const [n, ...more] of [['a'], ['b', '-draw', 'rectangle 20,300 200,340']]) png(path.join(d.cwd, n + '.png'), '-draw', 'rectangle 20,20 200,60', ...more); return d }
   const tried = [['magick'], ['convert', 'identify']].filter(l => l.every(n => real[n])); assert.ok(tried.length)

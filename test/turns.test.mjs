@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { desk } from './desk.mjs'
 import { openBrowser } from './open.mjs'
@@ -65,7 +66,7 @@ test('the page shows a turn’s date when it is pointed at, keeps the order, and
   const titles = await p.evaluate(() => [...document.querySelectorAll('[data-turn]')].map(b => b.title)); assert.match(titles[0], /2 Jan 2026/); assert.equal(titles[1], '')
   // In an artifact the page itself finds out what is new.
   await p.evaluateOnNewDocument(() => { window.got = { s: { turn: 'b', before: null } }; window.claude = { use: async () => ({ collection: c => ({ onSnapshot: f => setTimeout(() => f({ docs: [], metadata: { fromCache: false } }), 20), doc: id => ({ get: async () => ({ exists: c === 'seen', data: () => window.got[id] }), set: async v => { if (c === 'seen') window.got[id] = v } }) }) }) } })
-  const file = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'ls-page-')), 'p.html'); t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true })); fs.writeFileSync(file, page({ summaries: [s] })); await p.goto('file://' + file)
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ls-page-')), 'p.html'); t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true })); fs.writeFileSync(file, page({ summaries: [s] })); await p.goto('file://' + file)
   const until = async f => { const end = Date.now() + 15000; while (!await f() && Date.now() < end) await new Promise(r => setTimeout(r, 100)); return f() }
   assert.ok(await until(async () => JSON.stringify(await lists()) === '[["early"],["b","a"]]'), JSON.stringify(await lists())); await p.mouse.move(200, 300); await p.mouse.move(220, 320); assert.ok(await until(() => p.evaluate(() => window.got.s.turn === 'early'))); assert.equal(await p.evaluate(() => window.got.s.before), 'b')
 })

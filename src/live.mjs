@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { holders, home } from './store.mjs'
+import { holders, home, replace, slashed } from './store.mjs'
 import { keepPicture, oneColour, sizeOf } from './pictures.mjs'
 import { photograph } from './browser.mjs'
 import { fits, sides } from './attachments/live.mjs'
@@ -21,7 +21,7 @@ const known = real => String(execFileSync('git', ['ls-files', '-z', '--cached', 
 function filesOf(root) {
   const real = fs.realpathSync(root), out = []; let bytes = 0
   const walk = (dir, names = fs.readdirSync(dir).sort()) => { for (const n of names) {
-    const f = path.join(dir, n), at = path.relative(real, f)
+    const f = path.join(dir, n), at = slashed(path.relative(real, f))
     if (/^\.(git|env.*)$/.test(n)) stop(`${root} has "${at}", so it is a project and not only its web build. Give the folder that the build makes`)
     const to = fs.realpathSync(f); if (to !== f && !to.startsWith(real + path.sep)) stop(`${root}: "${at}" is a link to something outside the folder`)
     const s = fs.statSync(f); if (s.isDirectory()) { walk(f); continue } if (!s.isFile()) continue
@@ -36,7 +36,7 @@ function copy(folder, dir, cwd) {
   for (const f of files) hash.update(f + '\0').update(createHash('sha256').update(fs.readFileSync(path.join(real, f))).digest())
   const id = hash.digest('hex').slice(0, 16), to = path.join(foldersIn(dir), id); if (fs.existsSync(to)) return id
   // Copied beside and moved, so that half a copy is never served.
-  const part = `${to}.${process.pid}`; try { for (const f of files) { fs.mkdirSync(path.dirname(path.join(part, f)), { recursive: true }); fs.copyFileSync(path.join(real, f), path.join(part, f)) } fs.renameSync(part, to) } finally { fs.rmSync(part, { recursive: true, force: true }) }
+  const part = `${to}.${process.pid}`; try { for (const f of files) { fs.mkdirSync(path.dirname(path.join(part, f)), { recursive: true }); fs.copyFileSync(path.join(real, f), path.join(part, f)) } replace(part, to) } finally { fs.rmSync(part, { recursive: true, force: true }) }
   return id
 }
 // Every side of every live view that is attached to some parts and issues.

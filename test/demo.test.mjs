@@ -2,7 +2,9 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { serve } from '../src/serve.mjs'
 import { sizeOf } from '../src/pictures.mjs'
@@ -10,8 +12,8 @@ import { compare } from '../src/compare.mjs'
 import { temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 
-const demo = new URL('../demo/', import.meta.url).pathname, run = (...a) => new Promise(r => execFile(process.execPath, a, (e, out, err) => r({ code: e?.code ?? 0, out, err })))
-let browser, home, made; before(async () => { browser = await openBrowser(); home = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'ls-demo-')); made = await run(demo + 'make.mjs', home) }); after(async () => { await browser?.close(); fs.rmSync(home, { recursive: true, force: true }) })
+const demo = fileURLToPath(new URL('../demo/', import.meta.url)), run = (...a) => new Promise(r => execFile(process.execPath, a, (e, out, err) => r({ code: e?.code ?? 0, out, err })))
+let browser, home, made; before(async () => { browser = await openBrowser(); home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'ls-demo-')); made = await run(demo + 'make.mjs', home) }); after(async () => { await browser?.close(); fs.rmSync(home, { recursive: true, force: true }) })
 const open = async (t, folder) => { const h = serve(folder); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const p = await browser.newPage(); t.after(() => p.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); return { p, url: `http://127.0.0.1:${h.address().port}/` } }
 const says = p => p.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' ')), press = async (p, name) => { await p.evaluate(n => { const b = [...document.querySelectorAll('button,a')].find(b => b.checkVisibility() && b.textContent.trim() === n); if (!b) throw new Error(`No "${n}" in ${document.querySelector('main').innerText}`); b.click() }, name) }
 
