@@ -326,11 +326,20 @@ function link(box) {
     const edge = q => Math.min(ux ? (q.r - q.l) / 2 / Math.abs(ux) : 1e9, uy ? (q.b - q.t) / 2 / Math.abs(uy) : 1e9) + 3
     const ox = -uy * side, oy = ux * side, x1 = a.x + ux * edge(a) + ox, y1 = a.y + uy * edge(a) + oy, x2 = b.x - ux * edge(b) + ox, y2 = b.y - uy * edge(b) + oy
     line(`M${x1} ${y1}L${x2} ${y2}`)
-    // Words go above or below a level line, and on the outer side of any other, so that no line crosses them.
-    const level = Math.abs(uy) < .3, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, out = mx < o.width / 2 - 1 ? -1 : 1, x = level ? mx : mx + 28 * out
-    const says = [{ new: 'New', gone: 'Removed', changed: 'Changed' }[k.change], k.text].filter(Boolean), rows = level ? [says.join(': ')] : says
-    const t = make('text', { x, y: my + (level ? (ux > 0 ? 20 : -10) : 5 - (rows.length - 1) * 9), 'text-anchor': level ? 'middle' : out < 0 ? 'end' : 'start', class: k.change || '', ...(k.change && { 'data-change': k.change }) })
-    rows.forEach((words, n) => { const r = make('tspan', { x, dy: n * 18 }); r.textContent = words; t.append(r) }); svg.append(t)
+    // Words go above or below a level line, and on the outer side of any other, so that no line crosses them. Those that have no room between the boxes, or beside them, go on more lines.
+    const level = Math.abs(uy) < .3, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, outer = mx < o.width / 2 - 1 ? -1 : 1
+    const says = [{ new: 'New', gone: 'Removed', changed: 'Changed' }[k.change], k.text].filter(Boolean)
+    const t = make('text', { class: k.change || '', 'data-says': says.at(-1) || '', ...(k.change && { 'data-change': k.change }) }); svg.append(t)
+    const wide = words => { t.textContent = words; return t.getComputedTextLength() }
+    const fill = room => (level ? [says.join(': ')] : says).flatMap(words => words.split(' ').reduce((l, w) => { const more = l.length ? `${l.at(-1)} ${w}` : w; return !l.length || wide(more) > room ? [...l, w] : [...l.slice(0, -1), more] }, []))
+    // near: how close to the line the words may come, which its slope says. edge: how far it is from there to the edge of the card.
+    const card = box.closest('.card').getBoundingClientRect(), middle = Math.abs(mx - o.width / 2), near = Math.min(28, 10 + 14 * Math.abs(ux / uy)), edgeOn = side => (side < 0 ? mx - card.left + o.left : card.right - o.left - mx) - 6
+    // A single word can be too long for the outer side, and then all go on the inner one, as far as the middle.
+    let out = outer, rows = fill(level ? Math.abs(x2 - x1) : edgeOn(out) - near), most = Math.max(...rows.map(wide))
+    if (!level && most > edgeOn(out) - near) { out = -out; rows = fill(middle - near); most = Math.max(...rows.map(wide)) }
+    const x = level ? mx : mx + Math.max(near, Math.min(28, edgeOn(out) - most)) * out
+    t.setAttribute('text-anchor', level ? 'middle' : out < 0 ? 'end' : 'start'); t.setAttribute('y', my + (level ? (ux > 0 ? 20 : -10 - (rows.length - 1) * 18) : 5 - (rows.length - 1) * 9)); t.textContent = ''
+    rows.forEach((words, n) => { const r = make('tspan', { x, dy: n && 18 }); r.textContent = words; t.append(r) })
   }
 }
 const sized = new ResizeObserver(es => es.forEach(e => link(e.target))); linked.forEach(b => sized.observe(b))
