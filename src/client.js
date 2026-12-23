@@ -117,7 +117,8 @@ if (!plain) { history.scrollRestoration = 'manual'; let timer; addEventListener(
 // ---- Issues: one click chooses, and is saved where the page is: by the local server, or in the artifact's database
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
 const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
-let keep, tell
+// chosen: said when a choice is saved, or comes from where they are saved. comments.js listens.
+let keep, tell, chosen = () => {}
 // A page with no place to save (a file, a plain website, an artifact without a database) is a copy to look at. All of it can be tried there, stays until the page is closed, and this is said when somebody does. Empty where things are saved.
 let copy = ''
 const lookOnly = () => { copy = 'This is a copy. Nothing is saved here.' }
@@ -142,7 +143,7 @@ const unasked = (r, c) => c?.choice === 'explain' && r.dataset.explained > c.at 
 function hear(id, c) {
   const r = issues.find(r => r.dataset.issue === id); if (r) c = unasked(r, c)
   const b = r && c && (c.choice === null || $$('[data-choose]', r).some(b => b.dataset.choose === c.choice))
-  if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at }; put(r, r.saved) }
+  if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at }; put(r, r.saved); chosen() }
 }
 const note = (r, text) => { $('[role=status]', r.closest('.issues')).textContent = text }
 // One at a time for each issue: the last click is what ends up saved.
@@ -151,7 +152,7 @@ async function send(r) {
   r.busy = true; let away = false
   for (let sent; sent?.at !== r.dataset.at;) {
     sent = said(r)
-    try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, copy) } catch (e) {
+    try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, copy); chosen() } catch (e) {
       // A server that is away comes back, and gets it then. One that says no, gets it no more.
       if (e.away) { if (!away) console.warn(e); away = true; note(r, 'Not saved yet. Trying again.'); sent = null; await new Promise(f => setTimeout(f, 2000)); continue }
       console.error(e); if (sent.at === r.dataset.at) { put(r, r.saved); chosenLast(r); note(r, 'Not saved. Try again.'); break }
@@ -163,7 +164,8 @@ async function send(r) {
 const chosenLast = r => copy || rememberOne(r.closest('.view').id, 'choices', r.dataset.issue, r.dataset.at ? said(r) : undefined)
 const sendRest = () => { for (const r of issues) if (r.dataset.at > r.saved.at) send(r) }
 for (const r of issues) {
-  r.saved = said(r); const c = unasked(r, recall(r.closest('.view').id).choices?.[r.dataset.issue])
+  // known: the choice that the agent has, first the one it made the page with (made).
+  r.made = r.known = r.saved = said(r); const c = unasked(r, recall(r.closest('.view').id).choices?.[r.dataset.issue])
   if (c?.at > r.dataset.at) put(r, c)
   for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); chosenLast(r); send(r) }
 }

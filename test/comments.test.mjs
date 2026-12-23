@@ -280,14 +280,18 @@ test('in an artifact a comment is saved in its database, and what else is there 
   await p.evaluate(() => { window.elsewhere('comments', 'rides-end-anywhere.zzzz', { text: 'Another reader', on: { part: 'bill' }, at: '2026-01-01T10:00:00.000Z' }); window.elsewhere('comments', 'rides-end-anywhere.yyyy', { text: 7, on: null, at: 'x' }); window.elsewhere('comments', 'rides-end-anywhere.xxxx', { text: 'No box', on: { part: 'bill', picture: 'Now', box: 'x' }, at: '2026-01-01T10:00:00.000Z' }) }); assert.equal((await pins(p)).length, 3); assert.equal(await p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), '2 comments wait | Saved. Read in the next turn.')
   const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id, data: x })); await d.ok(['take', 'got.txt']); assert.match(await d.ok(['comments']), /From afar/); assert.deepEqual(p.errors, [])
 })
-test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
-  const d = await bill(t); await d.ok(['page']); const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
-    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []
-    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => { (all[c] ||= {})[id] = x; tell(c) } }) }) }
+// The page of a summary as an artifact, on a platform that can bring the agent back to the chat, or not (can).
+const byHand = d => {
+  const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
+    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []; window.elsewhere = (c, id, x) => { (all[c] ||= {})[id] = x; tell(c) }
+    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => window.elsewhere(c, id, x) }) }) }
     const comments = { canSendToClaude: async () => window.can, anchorFor: async e => ({ path: e.className, x: 0, y: 0 }), sendToClaude: async o => { if (window.refuse) throw { code: window.refuse }; window.calls.push(o); return { threadId: 't1' } } }
     window.claude = { use: async n => n === 'db' ? db : n === 'comments' ? comments : null }
   }, can), says = p => p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), note = async (p, text) => { await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, text); await p.keyboard.press('Escape') }
-  const p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
+  return { shown, says, note }
+}
+test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
+  const d = await bill(t); await d.ok(['page']); const { shown, says, note } = byHand(d), p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
   await p.click('[data-send]'); await becomes(() => says(p), '1 comment waits | Sent to the agent'); const [one] = await p.evaluate(() => window.calls), id = await p.evaluate(() => Object.keys(window.saved.comments)[0].split('.')[1]); assert.match(one.text, new RegExp(`1 comment waits.*rides-end-anywhere.*${id}`)); assert.doesNotMatch(one.text, /Larger/); assert.equal(one.anchor.path, 'talk')
   assert.match(await p.evaluate(() => window.saved.sent['rides-end-anywhere'].at), /^\d{4}-/)
   // One more: there is something to send again, in the same thread.
@@ -295,6 +299,25 @@ test('in an artifact the reader can send what waits, one thread for each visit, 
   await p.evaluate(() => { window.refuse = null }); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Sent to the agent'); await note(p, 'Third'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), 3); assert.equal((await p.evaluate(() => window.calls[2])).threadId, 't1'); assert.deepEqual(p.errors, [])
   // Where it cannot be sent, nothing says that it can.
   for (const can of ['no_session', 'writers_only', 'off']) { const q = await shown(can); await usable(q); await note(q, 'Larger'); await becomes(() => says(q), '1 comment waits | Saved. Read in the next turn.') }
+})
+test('in an artifact the reader can send what they chose that the agent has to know, also without a comment', async t => {
+  const d = await bill(t); for (const i of ['Slow photo', 'Old lock', 'Paid twice']) await d.ok(['issue', i]); await d.ok(['question', 'Which colour?', '--text', 'The lock is grey or green.']); await d.ok(['choose', 'old-lock', 'next', '--said', 'Fix it']); await d.ok(['page'])
+  const { shown, says, note } = byHand(d), p = await shown('available'), choose = (p, id, c) => p.$eval(`[data-about="${id}"] [data-choose="${c}"]`, b => b.click()), texts = () => p.evaluate(() => window.calls.map(c => c.text)), quiet = p => p.$eval('.wait', e => e.hidden)
+  // What the agent knew when it made the page, and what it need not know, is not sent.
+  await usable(p); await becomes(() => p.$eval('[data-choose]', b => b.disabled), false); assert.equal(await quiet(p), true); await choose(p, 'paid-twice', 'later'); await wait(200); assert.equal(await quiet(p), true)
+  await choose(p, 'slow-photo', 'next'); await becomes(() => says(p), '1 choice waits | Saved. Read in the next turn. | Send now'); await p.click('.count'); await wait(700); const r = await rect(p, '[data-about="slow-photo"]'); assert.ok(r.t >= 0 && r.b <= 800, JSON.stringify(r))
+  await choose(p, 'old-lock', 'next'); await choose(p, 'which-colour', 'skip'); await becomes(() => says(p), '3 choices wait | Saved. Read in the next turn. | Send now'); assert.deepEqual(await texts(), [])
+  await p.click('[data-send]'); await becomes(() => says(p), '3 choices wait | Sent to the agent'); const [one] = await texts(); assert.match(one, /^3 choices wait in the living summary “rides-end-anywhere”/); assert.match(one, /To fix: slow-photo\. Skipped: which-colour\. Taken back: old-lock\.$/); assert.doesNotMatch(one, /paid-twice|omment waits/)
+  // Chosen again as it was is nothing new. Sent once, it is not sent again with a comment.
+  await choose(p, 'slow-photo', 'next'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await choose(p, 'slow-photo', 'next'); await becomes(() => says(p), '3 choices wait | Sent to the agent')
+  await note(p, 'Larger'); await becomes(() => says(p), '1 comment, 3 choices | Saved. Read in the next turn. | Send now'); 
+  // There is room for the words, on a narrow phone too.
+  for (const width of [360, 1280]) { await p.setViewport({ width, height: 800 }); await wait(200); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/hand-${width}.png` }); const c = await rect(p, '[data-send]'); assert.ok(c.r <= width, JSON.stringify([width, c])); for (const says of [null, '12 comments, 10 choices']) assert.deepEqual(await p.$eval('.wait', (w, says) => { const b = w.querySelector('b'), was = b.textContent; if (says) b.textContent = says; const r = document.createRange(); r.selectNodeContents(b); const over = r.getBoundingClientRect().right > w.querySelector('[data-send]').getBoundingClientRect().left; b.textContent = was; return over }, says), false, says) }
+  await p.click('[data-send]'); await becomes(() => says(p), '1 comment, 3 choices | Sent to the agent'); const two = (await texts())[1]; assert.match(two, /^1 comment waits in .*Comments: [a-z0-9]{4}\.$/)
+  await choose(p, 'slow-photo', 'explain'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(async () => (await texts()).length, 3); assert.match((await texts())[2], /To explain: slow-photo\.$/); assert.deepEqual(p.errors, [])
+  // In a later visit the page knows what was sent.
+  const got = await p.evaluate(() => window.saved), q = await shown('available'); await usable(q); await q.evaluate(got => { for (const c of ['choices', 'sent']) for (const [id, x] of Object.entries(got[c])) window.elsewhere(c, id, x) }, got); await becomes(() => says(q), '3 choices wait | Sent to the agent')
+  const off = await shown('off'); await usable(off); await choose(off, 'slow-photo', 'next'); await wait(300); assert.equal(await quiet(off), true)
 })
 test('a mark at the edge of a phone stays on the page, does not widen it, and covers no word beside a title', async t => {
   const d = await bill(t); d.said('aaaa', 'At the edge', photo(d.img, [90, 10, 10, 10])); d.said('bbbb', 'All of it', { part: 'where', draw: 0 }); d.said('cccc', 'The title', { part: 'where' }); const { url } = await served(t, d), p = await show(url, 390); await usable(p); await wait(300)
