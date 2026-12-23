@@ -2,7 +2,7 @@
 
 One page for each task that shows what a coding agent changed: screens before and now, and drawings of the logic. It grows with every turn, and marks what each turn changed.
 
-**[See one](https://voxar-org.github.io/living-summary/)**: the summary of the work on this tool itself. It is a copy on a plain website, so comments and choices can be tried there, and are not saved.
+**[Learn it by using it](https://voxar-org.github.io/living-summary/)**: a manual that is itself a summary. Each section is a feature, says how to use it, and can be tried there. It is a copy on a plain website, so comments and choices are not saved.
 
 ## Install
 
@@ -149,10 +149,11 @@ Commands are one list in `src/cli.mjs`. Each has a line on how to use it. A new 
 
 ```bash
 node demo/make.mjs <home>
+node demo/manual.mjs <home>
 node demo/shoot.mjs <place.mjs> <folder> --before <commit>
 ```
 
-The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> living-summary serve --port 8199`. The second photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
+The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> living-summary serve --port 8199`. The second makes the manual in the same way: a made-up story of how the tool was made, whose later turns go back into earlier sections. A feature that the reader uses gets its steps there, and a test carries them out. The third photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
 
 ```js
 export const size = [900, 620]
