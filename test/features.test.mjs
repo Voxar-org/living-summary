@@ -45,7 +45,7 @@ const story = async t => {
   await d.ok(['turn', 'Phone']); await d.ok(['add'], { id: 'bill', title: 'Bill with a photo' }); await d.ok(['remove', 'map']); await d.ok(['issue', 'Old lock']); await d.ok(['fixed', 'slow-photo']); await d.ok(['turn', 'Pay']); await d.ok(['add'], [{ id: 'pay', kind: 'new', title: 'Pay by card', tags: ['Paying'] }, { id: 'bill', title: 'Bill with a tip' }]); return d
 }
 test('one feature is shown alone: its sections, issues and turns, also after a reload, and what waits elsewhere is still counted', async t => {
-  const d = await story(t), p = await show(t, d); assert.deepEqual(await titles(p), ['Bill with a tip', 'Pay by card']); assert.deepEqual(await p.$$eval('.only option', l => l.map(o => o.textContent)), ['All features', 'The bill (2)', 'Paying (1)'])
+  const d = await story(t), p = await show(t, d); assert.deepEqual(await titles(p), ['Bill with a tip', 'Pay by card']); assert.deepEqual(await p.$$eval('.only option', l => l.map(o => o.textContent)), ['All features', 'The bill', 'Paying'])
   await p.select('.only', 'Paying'); await becomes(() => titles(p), ['Pay by card']); await glided(p); assert.deepEqual(await issues(p), []); assert.deepEqual(await turnsOf(p), ['pay']); assert.match(await p.$eval('.tally', e => e.textContent), /1 issue to decide/); assert.ok(await p.$eval('.only', e => e.matches('.on')))
   await p.reload(); await wait(300); assert.deepEqual(await titles(p), ['Pay by card']); assert.equal(await p.$eval('.only', e => e.value), 'Paying')
   // Whoever goes to what waits, gets there.

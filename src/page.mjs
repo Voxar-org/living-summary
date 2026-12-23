@@ -21,7 +21,7 @@ const compare = '<select class="compare" aria-label="How to compare before and n
 // What is chosen for a whole summary: one feature, the turn after which it is shown, and how before and now are compared. The first two only where there is something to choose from.
 const look = s => {
   const all = s ? features(s) : [], turns = s?.turns || [], list = (kind, says, first, under, l) => l.length ? `<select class="${kind}" aria-label="${says}" title="${says}"><option value="">${first}</option><optgroup label="${under}">${l.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</optgroup></select>` : ''
-  return `<div class="look">${list('only', 'Which feature to show', 'All features', 'Only', all.map(([n, l]) => [n, `${n} (${l.length})`]))}${list('after', 'The page as it was after a turn', 'As it is now', 'As it was after', turns.slice(0, -1).reverse().map(t => [t.id, t.name]))}${compare}</div>`
+  return `<div class="look">${list('only', 'Which feature to show', 'All features', 'Only', all.map(([n]) => [n, n]))}${list('after', 'The page as it was after a turn', 'As it is now', 'As it was after', turns.slice(0, -1).reverse().map(t => [t.id, t.name]))}${compare}</div>`
 }
 // What the page has to know to show one feature, or an earlier turn. Turns are their numbers in the order they happened.
 const tied = x => x.tags ? ` data-tags="${esc(JSON.stringify(x.tags))}"` : ''
