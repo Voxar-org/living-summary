@@ -348,6 +348,16 @@ test('the dot of a turn is where its line leaves the list, and picking the turn 
     const far = await p.evaluate(() => { const r = document.querySelector('.view:not([hidden]) .rail [data-turn="photo"] i').getBoundingClientRect(); return [...document.querySelectorAll('#lines path')].map(l => Math.abs(l.getPointAtLength(0).y - (r.top + r.height / 2))) }); assert.ok(far.length); assert.ok(far.every(x => x < 1), `${width}: ${far}`)
   }
 })
+test('the dot on what a turn changed stays level with the turn’s own dot while that is beside it, so the line is there as long as it can be seen', async () => {
+  const p = await open(); await p.evaluate(() => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); d.style.minHeight = '1500px'; document.querySelectorAll('.rail [aria-pressed=true]').forEach(b => b.click()) })
+  const turn = await p.evaluate(() => document.querySelector('.view:not([hidden]) .draw.pair').closest('.part').dataset.t.split(' ')[0]); await p.click(`.view:not([hidden]) .rail [data-turn="${turn}"]`); await wait(500)
+  // Where the pair begins and ends on the screen, and the dots that are on its edge.
+  const look = top => p.evaluate(async top => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); scrollBy({ top: d.getBoundingClientRect().top - top, behavior: 'instant' }); await new Promise(r => setTimeout(r, 120)); const r = d.getBoundingClientRect(), m = v.querySelector('.rail [aria-pressed=true] i').getBoundingClientRect(); return { mother: m.top + m.height / 2, top: r.top, bottom: r.bottom, dots: [...document.querySelectorAll('#lines circle')].map(c => +c.getAttribute('cy')).filter(y => y > r.top && y < r.bottom) } }, top)
+  const same = (is, want, why) => assert.ok(is.length === 1 && Math.abs(is[0] - want) < 1, `${why}: ${is} is not ${want}`)
+  let s = await look(400); assert.ok(s.mother < 400); same(s.dots, s.top + 34, 'below its mother it is near the top of the pair')
+  s = await look(-300); same(s.dots, s.mother, 'beside its mother'); s = await look(-900); same(s.dots, s.mother, 'still beside its mother')
+  s = await look(-1400); assert.ok(s.bottom < s.mother); same(s.dots, s.bottom - 34, 'it leaves with the end of the pair')
+})
 test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); const names = async want => { for (const end = Date.now() + 4000; (await list(p)).names !== want && Date.now() < end;) await wait(50); assert.equal((await list(p)).names, want) }; await names(true)
   await p.evaluate(() => document.querySelector('.compare').focus()); await names(false)
