@@ -126,3 +126,6 @@ test('a mistake in the data is an error that names it', () => {
   assert.throws(() => page({ summaries: [bad] }), /"X".*no turn "nope"/)
   assert.throws(() => page({ summaries: [{ ...task, parts: [{ kind: 'odd', title: 'X', turns: ['photo'] }] }] }), /"X".*kind "odd"/)
 })
+test('a cell that an earlier version saved letter by letter is drawn as what it was', () => {
+  const html = draw({ type: 'table', cols: ['A', 'B'], rows: [{ name: 'X', cells: [{ 0: '-', turns: ['one'] }, { 0: 'n', 1: 'o', turns: ['one'] }] }] }); assert.deepEqual([...html.matchAll(/<td class="([^"]+)"/g)].map(m => m[1]), ['nil', 'no'])
+})

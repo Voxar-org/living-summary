@@ -155,3 +155,7 @@ test('a table is not saved until each place that was not tried says why, and one
   await d.no(/"Pay, Phone"[\s\S]*why[\s\S]*skipped[\s\S]*blocked[\s\S]*tests[\s\S]*unknown/, ['add'], table('-')); assert.equal(d.saved().parts.length, 0)
   await d.ok(['add'], table({ v: '-', why: 'blocked', text: 'No phone here' })); const s = d.saved(); s.parts[0].attachments[0].rows[0].cells[1] = '-'; fs.writeFileSync(d.file(), JSON.stringify(s)); await d.ok(['add'], { id: 'tested', title: 'Where it was seen to work' })
 })
+test('a cell that changed in one turn, and is given again as it is in the next, stays as it is', async t => {
+  const d = desk(t); await begin(d); const give = v => d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where', attachments: [{ type: 'table', cols: ['Web'], rows: [{ name: 'Pay', cells: [v] }] }] }), cell = () => d.saved().parts[0].attachments[0].rows[0].cells[0]
+  await give('yes'); await d.ok(['turn', 'Photo']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] }); await d.ok(['turn', 'Third']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] })
+})

@@ -16,7 +16,7 @@ function one(was, now, turn, later, cell) {
   const turns = [turn, ...(was?.turns || []).filter(t => later.includes(t))]
   // Turns the agent wrote itself stand. Those it only gave back, with the detail as it was, do not.
   if (now?.turns && JSON.stringify(now.turns) !== JSON.stringify(was?.turns)) return now
-  if (was !== undefined && plain(typeof was === 'object' ? was : { v: was }) === plain(typeof now === 'object' ? now : { v: now })) return was.turns ? { ...now, turns: was.turns } : now
+  if (was !== undefined && plain(typeof was === 'object' ? was : { v: was }) === plain(typeof now === 'object' ? now : { v: now })) return was.turns ? { ...(typeof now === 'object' ? now : { v: now }), turns: was.turns } : now
   if (typeof now !== 'object') return cell ? { v: now, turns } : now
   if (was === undefined || typeof was !== 'object' || own(was) !== own(now)) return { ...now, turns }
   return { ...inside(was, now, turn, later), ...(was.turns && { turns: was.turns }) }

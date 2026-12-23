@@ -2,7 +2,8 @@ import { esc, by, turned, mark, marks, changed } from '../html.mjs'
 const kind = v => v === '-' ? 'nil' : ['yes', 'no', 'partly', 'na'].includes(v) ? v : 'text'
 // The kinds of reason that something was not tried. More are added here, with a name and an icon in html.mjs.
 const reasons = ['skipped', 'blocked', 'tests', 'unknown']
-const full = c => typeof c === 'object' ? c : { v: c }
+// An earlier version saved some cells letter by letter: { 0: 'n', 1: 'o' }.
+const full = c => typeof c !== 'object' ? { v: c } : '0' in c ? { ...c, v: Object.keys(c).filter(k => /^\d+$/.test(k)).map(k => c[k]).join('') } : c
 const cell = c => { const o = full(c), k = kind(o.v), why = k === 'nil' ? o.why : undefined; if (why && !reasons.includes(why)) throw new Error(`"${why}" is not why something was not tried: ${reasons.join(', ')}`)
   const more = o.text || (why && marks[why])
   const was = o.was == null ? '' : kind(o.was) === 'text' ? turned({ was: o.was }) : `<span class="old">${mark(kind(o.was), true)}<i></i></span>`
