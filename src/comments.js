@@ -121,7 +121,7 @@ const inBox = key => boxes.find(b => b.key === key)
 function sayBox(b) {
   // What is written and not saved is there again when the page is.
   const kept = changed(b); if (kept || b.kept) rememberOne(b.of, 'boxes', b.row.dataset.about, kept ? { text: b.field.value, place: b.place } : undefined); b.kept = kept
-  b.e.classList.toggle('waits', !!b.key); b.e.classList.toggle('dirty', changed(b)); if (!changed(b)) b.failed = false; b.e.classList.toggle('failed', !!b.failed); $('button', b.e).textContent = b.failed ? 'Not saved. Try again' : 'Save'; $('small', b.e).textContent = b.key ? 'Saved' : ''
+  b.e.classList.toggle('waits', !!b.key); b.e.classList.toggle('dirty', changed(b)); if (!changed(b)) b.failed = false; b.e.classList.toggle('failed', !!b.failed); $('button', b.e).textContent = b.failed ? 'Not saved. Try again' : 'Save'; $('small', b.e).textContent = b.key && !copy ? 'Saved' : ''; if (b.key && copy) note(b.row, copy)
   if (b.point) { const says = b.place ? `Marked: ${b.place.items?.map(x => x.detail).join(', ') || b.place.detail || b.place.picture || b.place.live?.label || 'a place'}. Press to remove the mark` : 'Mark what you mean in what is attached here'; b.point.disabled = !keepNote; b.point.setAttribute('aria-pressed', !!b.place); b.point.title = says; b.point.setAttribute('aria-label', says) }
   const asks = 'asks' in b.row.dataset; if (asks && 'written' in b.row.dataset !== !!b.key) { b.row.toggleAttribute('data-written', !!b.key); tally(b.row.closest('.view')) }
   b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty' : asks ? 'Your answer' : `Comment on this ${'answered' in b.row.dataset ? 'question' : 'issue'}`
@@ -325,7 +325,7 @@ function tellNotes() {
   const t = $('.talk', view); if (!t) return
   const list = listed(), open = list.length > 0 && waits(list[0]), before = time => list.every(k => notes.get(k).at <= time), w = $('.wait', t), hint = $('.hint', t)
   t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = counts(list.length, 'comment', open ? (list.length === 1 ? 'waits' : 'wait') : 'answered')
-  $('small', w).textContent = !open ? 'See the answers' : before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.'
+  $('small', w).textContent = !open ? 'See the answers' : copy || (before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.')
   $('[data-send]', w).hidden = !open || !agent.listening || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
 }
 let going = 0
@@ -359,4 +359,4 @@ if ($('.talk')) (async () => {
   keepNote = (key, c) => store('comments.json', { id: key, ...c }); sendNotes = async () => { await store('sent.json', {}); await ask() }; mayNote(true)
   // Asked while the page is looked at: an agent may begin or stop listening, and answer.
   let lost = false; setInterval(() => { if (document.visibilityState === 'visible') ask().then(() => { lost = false }, e => { if (!lost) console.warn(e); lost = true; agent.listening = false; tellNotes() }) }, 2000)
-})().catch(e => { console.warn(e); mayNote(false) })
+})().catch(e => { console.warn(e); if (e.copy) { lookOnly(); keepNote = async () => {}; drawNotes() } mayNote(!!e.copy) })

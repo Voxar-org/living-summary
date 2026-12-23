@@ -117,6 +117,9 @@ if (!plain) { history.scrollRestoration = 'manual'; let timer; addEventListener(
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
 const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
 let keep, tell
+// A page with no place to save (a file, a plain website, an artifact without a database) is a copy to look at. All of it can be tried there, stays until the page is closed, and this is said when somebody does. Empty where things are saved.
+let copy = ''
+const lookOnly = () => { copy = 'This is a copy. Nothing is saved here.' }
 // The time of a choice or a comment that comes after another one.
 const later = was => new Date(Math.max(Date.now(), (Date.parse(was) || 0) + 1)).toISOString()
 function put(r, { choice, at }) {
@@ -147,7 +150,7 @@ async function send(r) {
   r.busy = true; let away = false
   for (let sent; sent?.at !== r.dataset.at;) {
     sent = said(r)
-    try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, '') } catch (e) {
+    try { await keep(r.dataset.issue, sent); r.saved = sent; note(r, copy) } catch (e) {
       // A server that is away comes back, and gets it then. One that says no, gets it no more.
       if (e.away) { if (!away) console.warn(e); away = true; note(r, 'Not saved yet. Trying again.'); sent = null; await new Promise(f => setTimeout(f, 2000)); continue }
       console.error(e); if (sent.at === r.dataset.at) { put(r, r.saved); chosenLast(r); note(r, 'Not saved. Try again.'); break }
@@ -156,19 +159,20 @@ async function send(r) {
   r.busy = false
 }
 // The reader's last choice is kept here too, so that it is not lost with the page, or when the file with the choices is gone. A later one from where they are saved counts more.
-const chosenLast = r => rememberOne(r.closest('.view').id, 'choices', r.dataset.issue, r.dataset.at ? said(r) : undefined)
+const chosenLast = r => copy || rememberOne(r.closest('.view').id, 'choices', r.dataset.issue, r.dataset.at ? said(r) : undefined)
 const sendRest = () => { for (const r of issues) if (r.dataset.at > r.saved.at) send(r) }
 for (const r of issues) {
   r.saved = said(r); const c = unasked(r, recall(r.closest('.view').id).choices?.[r.dataset.issue])
   if (c?.at > r.dataset.at) put(r, c)
   for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); chosenLast(r); send(r) }
 }
-const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) s.textContent = yes ? '' : 'Your choices cannot be saved here.' }
+const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) { s.classList.toggle('calm', !!copy); s.textContent = yes ? '' : 'Your choices cannot be saved here.' } }
 const good = a => { if (!a.ok) throw new Error(`${a.url}: ${a.status}`); return a }
 // Where things are saved: in files by the local server, or in an artifact's database.
+const onlyCopy = why => Object.assign(new Error(why), { copy: true })
 const reach = (...a) => fetch(...a).catch(e => { throw Object.assign(e, { away: true }) })
-const inArtifact = !!window.claude?.use, load = async file => good(await fetch(file)).json(), store = async (file, what) => good(await reach(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
-let opened; const database = () => opened ||= claude.use('db').then(db => { if (!db) throw new Error('This artifact has no database'); return db })
+const inArtifact = !!window.claude?.use, load = async file => { if (location.protocol === 'file:') throw onlyCopy('Opened as a file'); const a = await fetch(file); if (a.status === 404) throw onlyCopy(`${a.url}: 404`); return good(a).json() }, store = async (file, what) => good(await reach(file, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) }))
+let opened; const database = () => opened ||= claude.use('db').then(db => { if (!db) throw onlyCopy('This artifact has no database'); return db })
 async function local() {
   for (const [id, c] of Object.entries(await load('choices.json'))) hear(id, c)
   keep = (id, c) => store('choices.json', { id, ...c }); tell = (id, turn) => store('seen.json', { id, turn }); can(true); sendRest()
@@ -186,7 +190,7 @@ async function shared() {
   tell = async (id, turn) => { const v = document.getElementById(id); if (v.before !== turn) await seen.doc(id).set({ turn, before: v.before ?? null, at: new Date().toISOString() }) }
 }
 $$('.view').forEach(tally)
-if (issues.length || !$('[data-replay]')) (inArtifact ? shared() : local()).catch(e => { console.warn(e); can(false) })
+if (issues.length || !$('[data-replay]')) (inArtifact ? shared() : local()).catch(e => { console.warn(e); if (e.copy) { lookOnly(); keep = async () => {} } can(!!e.copy) })
 // Seen is what has been on the screen for a few seconds, for someone who moved, scrolled or pressed something: an agent that only looks at the page has not seen it for the reader.
 if (!$('[data-replay]')) {
   let someone = false; const looked = new Map(), done = new Set()

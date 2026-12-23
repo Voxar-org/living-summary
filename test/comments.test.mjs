@@ -10,7 +10,7 @@ import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
 import { bin, desk, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
-import { openBrowser } from './open.mjs'
+import { openBrowser, website } from './open.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -243,7 +243,7 @@ test('what could not be saved keeps its words and says so, and where nothing can
   const { d, p } = await begin(t); await marking(p); await p.mouse.click(...await at(p, cell)); await p.evaluate(() => { const f = fetch; window.fetch = (u, o) => o?.method === 'PUT' ? Promise.resolve(new Response('', { status: 500 })) : f(u, o) }); await p.keyboard.type('Keep me'); await p.keyboard.press('Enter'); await becomes(() => p.$eval('.write [role=alert]', e => e.textContent), 'Not saved. Try again.'); assert.equal(await p.$eval('.write textarea', e => e.value), 'Keep me'); assert.deepEqual(json(d.file), {})
   // A click beside it loses nothing that was written.
   await p.mouse.click(...await at(p, now)); assert.equal(await p.$eval('.write textarea', e => e.value), 'Keep me'); await p.keyboard.press('Escape'); assert.equal(await p.$('.write:not([hidden])'), null)
-  d.said('k3f9', 'Larger', { part: 'bill' }); await d.ok(['page']); const f = await show(pathToFileURL(path.join(d.dir(), 'index.html')).href); await wait(400); assert.equal(await f.$eval('.talk [data-mark]', b => b.disabled), true); assert.equal((await pins(f)).length, 1); await f.hover('.pin'); await becomes(() => f.$eval('.said', e => e.checkVisibility()), true); assert.equal(await f.$$eval('.said button', b => b.filter(e => e.checkVisibility()).length), 0)
+  d.said('k3f9', 'Larger', { part: 'bill' }); await d.ok(['page']); const f = await show(await website(t, d.dir(), 500)); await wait(400); assert.equal(await f.$eval('.talk [data-mark]', b => b.disabled), true); assert.equal((await pins(f)).length, 1); await f.hover('.pin'); await becomes(() => f.$eval('.said', e => e.checkVisibility()), true); assert.equal(await f.$$eval('.said button', b => b.filter(e => e.checkVisibility()).length), 0)
 })
 test('in an artifact a comment is saved in its database, and what else is there is left alone', async t => {
   const d = await bill(t); d.said('done', 'Why?', { part: 'where' }); await d.ok(['answer', 'done', 'So.']); await d.ok(['page']); const p = await show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, () => {
@@ -287,7 +287,14 @@ test('what could not be saved from the box stays in it, and it says so', async t
   await becomes(() => p.$eval('[data-about="old-lock"] .own', e => /Not saved/.test(e.innerText)), true); assert.equal(await value(p, 'old-lock'), 'Why?'); await wait(2300); assert.equal(await value(p, 'old-lock'), 'Why?'); assert.equal(all().length, 0)
 })
 test('where comments cannot be saved, the box of an issue cannot be written in, and says so', async t => {
-  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(pathToFileURL(path.join(d.dir(), 'index.html')).href); await wait(300); assert.deepEqual(await p.$eval(own('slow-photo'), e => [e.disabled, e.placeholder]), [true, 'Comments cannot be saved here'])
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(await website(t, d.dir(), 500)); await wait(300); assert.deepEqual(await p.$eval(own('slow-photo'), e => [e.disabled, e.placeholder]), [true, 'Comments cannot be saved here'])
+})
+for (const w of [1280, 390]) test('in a copy to look at, comments can be tried, and each place says then that nothing is saved, at ' + w, async t => {
+  const copy = 'This is a copy. Nothing is saved here.', d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(await website(t, d.dir(), 404), w); await usable(p); const line = () => p.$eval('.issues [role=status]', e => e.textContent), size = () => p.$eval('.issues', e => e.offsetHeight), was = await size(); assert.equal(await line(), '')
+  await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await enter(p); await becomes(line, copy); assert.equal(await size(), was); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await p.$eval('[data-about="slow-photo"] .own small', e => e.textContent), '')
+  await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
+  const r = await rect(p, '.wait'); assert.ok(r.l >= 0 && r.r <= w, JSON.stringify(r)); assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), [])
+  await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), ''); assert.deepEqual(await pins(p), []); assert.equal(await line(), ''); assert.deepEqual(p.errors, [])
 })
 for (const w of [1280, 765, 390]) test('writing in the box of an issue moves nothing, and all that is written shows, at ' + w, async t => {
   const { p } = await listed(t, w), places = () => p.$$eval('main *:not(.talk *,.own *)', x => x.filter(e => !e.closest('svg')).map(e => { const r = e.getBoundingClientRect(); return [e.tagName, ...[r.left, r.top + scrollY, r.width, r.height].map(Math.round)].join() }).concat(document.documentElement.scrollHeight, document.documentElement.scrollWidth))

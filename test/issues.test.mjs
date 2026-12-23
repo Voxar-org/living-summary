@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
-import { glided, openBrowser } from './open.mjs'
+import { glided, openBrowser, website } from './open.mjs'
 import { task } from './fixture.mjs'
 
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -103,9 +103,16 @@ test('a choice that could not be saved goes back and says so', async t => {
   await p.evaluate(() => { const f = fetch; window.fetch = (u, o) => o?.method === 'PUT' ? Promise.resolve(new Response('', { status: 500 })) : f(u, o) })
   await press(p, 'no'); await becomes(async () => [(await state(p)).row, /Not saved/.test(await note(p))], ['later', true])
 })
-test('where nothing can be saved, nothing can be chosen, and the page says so', async t => {
-  const p = await open(pathToFileURL(path.join(folder(t, { choices: both('later') }), 'index.html')).href)
-  await becomes(async () => /cannot be saved here/.test(await note(p)), true); assert.ok(await p.$$eval('[data-choose]', x => x.every(b => b.disabled))); assert.equal((await state(p)).row, 'later')
+const line = p => p.$eval('.issues [role=status]', e => { const like = c => { const x = document.body.appendChild(document.createElement('i')); x.style.color = `var(${c})`; const is = getComputedStyle(x).color; x.remove(); return is }, is = getComputedStyle(e).color; return [e.textContent, is === like('--mute') ? 'grey' : is === like('--gone') ? 'red' : is] })
+const places = { 'a file': async (t, dir) => [pathToFileURL(path.join(dir, 'index.html')).href], 'a plain website': async (t, dir) => [await website(t, dir, 404)], 'an artifact without a database': async (t, dir) => [pathToFileURL(path.join(dir, 'index.html')).href, 1280, () => { window.claude = { use: async () => null } }] }
+for (const [name, at] of Object.entries(places)) test(`in a copy to look at (${name}) the buttons can be tried, and a calm line says then that nothing is saved`, async t => {
+  const p = await open(...await at(t, folder(t, { choices: both('later') }))); await usable(p); assert.equal(await note(p), ''); const size = () => p.$eval('.issues', e => e.offsetHeight), was = await size()
+  await press(p, 'no'); await becomes(() => line(p), ['This is a copy. Nothing is saved here.', 'grey']); assert.deepEqual(await state(p), { row: 'no', pressed: ['no'], tally: '1 issue to decide' }); assert.equal(await size(), was)
+  await p.reload(); await usable(p); assert.equal((await state(p)).row, 'later'); assert.equal(await note(p), ''); assert.deepEqual(p.errors, [])
+})
+test('where saving should work and does not, nothing can be chosen or written, and a red line says so', async t => {
+  const p = await open(await website(t, folder(t, { choices: both('later') }), 500))
+  await becomes(() => line(p), ['Your choices cannot be saved here.', 'red']); assert.ok(await p.$$eval('[data-choose]', x => x.every(b => b.disabled))); assert.equal((await state(p)).row, 'later')
 })
 test('in an artifact a choice is saved in its database, and one made elsewhere shows at once', async t => {
   const p = await open(pathToFileURL(path.join(folder(t), 'index.html')).href, 1280, () => {
