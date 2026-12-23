@@ -12,6 +12,9 @@ const fail = m => { throw new Error(m) }
 // The most files that one publish takes.
 export const MOST = 256
 
+// What a new artifact is called: a session's after the session, the project's after the project. The tool cannot know what the session is called, so it says the task's title, and the agent puts the session's name there when it knows it.
+export const titled = name => `Living Summary: ${name}`
+
 // What a search among artifacts finds a summary by, beside its title. Tried on claude.ai, 23 Dec 2026: it finds the label of the version that is live, and neither the page's words nor its hidden description. What is searched for must stand there word for word. A label of 184 characters was found by its first 59, and not by its first 63, so it is cut at 59.
 const LABEL = 59, cut = t => [...t].slice(0, LABEL).join('').trim()
 export const label = (repo, branch) => cut(`Living summary of ${projectName(repo)}${branch ? ` · ${branch}` : ''}`)
