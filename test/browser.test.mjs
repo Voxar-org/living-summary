@@ -423,7 +423,7 @@ test('while Shift is held, the picture that is pointed at is looked through to t
   const p = await open(); let { at, box } = await placeOf(p, 'Now'); const was = await places(p); await p.mouse.move(...at); assert.equal(await lens(p), null)
   await p.keyboard.down('Shift'); await becomes(() => lens(p), { how: 'glass', on: 'Now', shows: ['Before'], at: box }); assert.deepEqual(await places(p), was)
   // The hole is where the pointer is, and goes with it.
-  const hole = () => p.$eval(views + ' .lens', l => { const r = l.querySelector('.rim').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 60] }); await wait(250); assert.deepEqual(await hole(), [...at.map(Math.round), true]); await p.mouse.move(at[0] + 30, at[1] + 40); await becomes(hole, [Math.round(at[0] + 30), Math.round(at[1] + 40), true])
+  const hole = () => p.$eval(views + ' .lens', l => { const r = l.querySelector('.rim').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 60] }); await becomes(hole, [...at.map(Math.round), true]); await p.mouse.move(at[0] + 30, at[1] + 40); await becomes(hole, [Math.round(at[0] + 30), Math.round(at[1] + 40), true])
   ;({ at, box } = await placeOf(p, 'Before')); await p.mouse.move(...at); await becomes(() => lens(p), { how: 'glass', on: 'Before', shows: ['Now'], at: box })
   await p.mouse.move(2, 2); await becomes(() => lens(p), null); await p.mouse.move(...at); await becomes(async () => !!await lens(p), true); await p.keyboard.up('Shift'); await becomes(() => lens(p), null); assert.deepEqual(await places(p), was)
 })
