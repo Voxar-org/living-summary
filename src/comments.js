@@ -160,9 +160,12 @@ for (const b of boxes) {
 }
 const showPlace = b => { const on = b.place && { issue: b.row.dataset.about, ...b.place }, s = on && !marking() && spotFor(on); if (s?.kind) outline(onPage, areaOf(s, onPage, boxNow(s, on)), isSpot(boxNow(s, on))) }
 const mine = () => [...notes].filter(([k, c]) => c.text !== null && k.startsWith(view.id + '.')).map(([k]) => k)
+const away = on => root.classList.contains('then') || !!(on.part || on.issue) && !!$(on.part ? `[data-part="${CSS.escape(on.part)}"]` : `[data-about="${CSS.escape(on.issue)}"]`, view)?.closest('.off')
 function placeNotes(l = onPage) {
   const all = pinned.get(l), used = []
   for (const [key, b] of all) {
+    // What is not shown has no mark, and the page as it was has none.
+    if (away(notes.get(key).on)) { b.hidden = true; b.on = null; continue }
     const s = spotOf(key), here = l === onPage ? shown(s.el) : s.kind === onPicture && s.el === set[i], tip = here ? s.lost !== undefined ? s.tip() : s.kind.tip(s.el, notes.get(key).on, l) : null
     // A way through the screens may scroll sideways, and what is scrolled away has no mark.
     const row = tip && l === onPage && s.el.closest('.steps'), q = row && row.getBoundingClientRect(); b.hidden = !tip || (row && row.scrollWidth > row.clientWidth && (tip.x < q.left || tip.x > q.right)); if (b.hidden) { b.on = null; continue }
@@ -190,6 +193,7 @@ let placing; const placeSoon = () => { placing ||= requestAnimationFrame(() => {
 const shape = new ResizeObserver(placeSoon); for (const e of [document.body, ...$$('.draw')]) shape.observe(e)
 addEventListener('transitionrun', e => { if (e.target.closest?.('main')) trail() }); addEventListener('click', () => { if (view.id !== drawnFor) { drawnFor = view.id; drawNotes() } trail() }); addEventListener('scroll', e => { if (e.target !== document) placeSoon() }, { capture: true, passive: true }); addEventListener('input', e => { if (e.target.closest?.('.views')) placeSoon() }); document.fonts?.ready.then(placeSoon)
 let drawnFor = view.id
+addEventListener('arranged', () => { if (writing && !dirty()) stopWriting(); if (root.classList.contains('then') && marking()) setMarking(false); hush(); spots.clear(); placeNotes() })
 new MutationObserver(() => { drawNotes(); if (full.open) (function step() { if (!full.open) return; placeNotes(inFull); requestAnimationFrame(step) })() }).observe(full, { attributeFilter: ['open'] })
 
 // ---- What a mark says
@@ -320,7 +324,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); e.stopPropagation(); return
   }
   // C is the button. Not where somebody writes or chooses with the keyboard.
-  if (e.key === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !writing && !e.target.closest?.('input:not([type=range]),textarea,select,[contenteditable]')) { const b = $('[data-mark]', full.open ? full : view); if (b && !b.disabled) { e.preventDefault(); b.click() } return }
+  if (e.key === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !writing && !e.target.closest?.('input:not([type=range]),textarea,select,[contenteditable]')) { const b = $('[data-mark]', full.open ? full : view); if (b && !b.disabled && !root.classList.contains('then')) { e.preventDefault(); b.click() } return }
   if (!marking() || writing || full.open || e.metaKey || e.ctrlKey || e.altKey || !(pointing || document.activeElement.matches('body,[data-mark],main :not(.own *)'))) return
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
   if (step) {
@@ -342,6 +346,7 @@ function tellNotes() {
 }
 let going = 0
 async function goTo(key) {
+  if (away(notes.get(key).on)) { lookAtAll(); spots.clear(); placeNotes() }
   const me = ++going, s = spotOf(key), b = inBox(key); hush(); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
   // It says what it says when the page stands still, so that it has a place on the screen.
   for (let last, same = 0, end = performance.now() + 1500; same < 4 && performance.now() < end;) { await new Promise(requestAnimationFrame); const y = rectOf(s.el).t + rectOf(s.el).l; same = y === last ? same + 1 : 0; last = y }

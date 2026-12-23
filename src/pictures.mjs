@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { compare } from './compare.mjs'
 import { magick } from './magick.mjs'
-import { holders } from './store.mjs'
+import { everything } from './history.mjs'
 export const sizeOf = f => String(magick(['identify', '-format', '%w %h ', f])).trim().split(' ').slice(0, 2).map(Number)
 // Whether a picture has nothing on it.
 export const oneColour = f => +magick([f, '-format', '%k', 'info:']) === 1
@@ -29,7 +29,7 @@ export function takeIn(draw, dir, cwd) {
   return draw
 }
 // The pictures a summary names, and those of them that are not there.
-export const pictures = s => [...new Set([...JSON.stringify(holders(s)).matchAll(/"(?:img|dark|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))]
+export const pictures = s => [...new Set([...JSON.stringify(everything(s)).matchAll(/"(?:img|dark|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))]
 export const lost = (s, dir) => pictures(s).filter(i => !fs.existsSync(path.join(dir, 'img', i)))
 export function folders(a, b, cwd, skip) {
   const names = d => { const p = path.resolve(cwd, d); if (!fs.existsSync(p)) throw new Error(`There is no folder ${p}`); return fs.readdirSync(p).filter(f => /\.png$/i.test(f)).sort() }, A = names(a), B = names(b), both = A.filter(f => B.includes(f))

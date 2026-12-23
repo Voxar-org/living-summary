@@ -8,6 +8,8 @@ import { attachments, draw, css } from './attachments/index.mjs'
 import { issues, sorted, css as issuesCss } from './issues.mjs'
 import { kit, talk } from './comments.mjs'
 import { asAdded, since } from './turns.mjs'
+import { features } from './features.mjs'
+import { versions } from './history.mjs'
 const file = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 export const kinds = { new: 'New feature', changed: 'Changed', removed: 'Removed', now: 'How it works now', tested: 'Tested' }
 // Of the same strength, and none near the green of what is new or the red of what is wrong.
@@ -16,22 +18,32 @@ const colours = [['.16', 295], ['.15', 60],  ['.17', 350], ['.13', 250], ['0', 0
 
 const compare = '<select class="compare" aria-label="How to compare before and now" title="Or hold a key over a picture: Shift looks through it, Alt divides it, Ctrl shows the difference"><option value="side">Side by side</option><option value="diff">Difference</option><option value="peek">Look through</option><option value="slider">Slider</option></select>'
 
-function part(p, s) {
+// What is chosen for a whole summary: one feature, the turn after which it is shown, and how before and now are compared. The first two only where there is something to choose from.
+const look = s => {
+  const all = s ? features(s) : [], turns = s?.turns || [], list = (kind, says, first, l) => l.length ? `<select class="${kind}" aria-label="${says}" title="${says}"><option value="">${first}</option>${l.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>` : ''
+  return `<div class="look">${list('only', 'Which feature to show', 'All features', all.map(([n, l]) => [n, `${n} (${l.length})`]))}${list('after', 'The page as it was after a turn', 'As it is now', turns.slice(0, -1).reverse().map(t => [t.id, `After “${t.name}”`]))}${compare}</div>`
+}
+// What the page has to know to show one feature, or an earlier turn. Turns are their numbers in the order they happened.
+const tied = x => x.tags ? ` data-tags="${esc(JSON.stringify(x.tags))}"` : ''
+const spans = ({ v, from, until, known }) => ` data-from="${from}"${until === undefined ? '' : ` data-until="${until}"`}${known > from ? ` data-known="${known}"` : ''}${v.old ? ` data-was="${esc(v.id || '')}"` : ''}`
+// A part in all its versions: the one that stands now, and those that are only shown when the page is as it was.
+const whole = (p, s) => { for (const t of p.turns) if (!s.turns.some(x => x.id === t)) throw new Error(`"${p.title}" in "${s.title}": there is no turn "${t}"`); return s.turns.length < 2 ? (p.gone ? '' : part(p, s)) : versions(s, p).reverse().map(x => part(x.v, s, spans(x))).join('\n') }
+function part(p, s, more = '') {
   const say = `"${p.title}" in "${s.title}"`
   if (!kinds[p.kind]) throw new Error(`${say} has the kind "${p.kind}". There are: ${Object.keys(kinds).join(', ')}`)
-  for (const t of p.turns) if (!s.turns.some(x => x.id === t)) throw new Error(`${say}: there is no turn "${t}"`)
-  return `<section class="part"${p.id ? ` data-part="${esc(p.id)}"` : ''} data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${(p.attachments || []).map(draw).join('\n')}</section>`
+  return `<section class="part${p.old ? ' off' : ''}"${p.id && !p.old ? ` data-part="${esc(p.id)}"` : ''}${more}${tied(p)} data-t="${esc(p.turns.join(' '))}"><h2>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></h2>${p.text ? `<p>${esc(p.text)}</p>` : ''}${more.includes(' data-known=') ? '<p class="unknown">How it was then is not known. This is how it was later.</p>' : ''}${(p.attachments || []).map(draw).join('\n')}</section>`
 }
 // What changed comes first, and where it was tested after it.
 const inOrder = parts => [...parts.filter(p => p.kind !== 'tested'), ...parts.filter(p => p.kind === 'tested')]
 function summary(s, choices, comments) {
   const fresh = since(s.turns, s.seen), added = asAdded(s.turns), when = t => t.at ? ` title="${esc(new Date(t.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}"` : ''
-  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" data-nth="${i}" data-added="${added.indexOf(t)}"${when(t)} aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
+  const byFeature = t => JSON.stringify(Object.fromEntries(features(s).map(([n, l]) => [n, changes({ parts: l.filter(x => s.parts.includes(x)) }, t.id) + l.filter(x => !s.parts.includes(x) && (x.turns.includes(t.id) || x.fixed === t.id)).length]).filter(([, n]) => n).map(([k, n]) => [k, counted(n)])))
+  const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" data-nth="${i}" data-added="${added.indexOf(t)}"${when(t)} aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-every="${counted(changes(s, t.id))}" data-by="${esc(byFeature(t))}" data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
   const turns = isNew => s.turns.map(button).filter((_, i) => fresh.includes(s.turns[i]) === isNew), group = (id, name, list) => `<button type="button" class="group" data-group="${id}"${list.length ? '' : ' hidden'}>${name}</button><ul data-list="${id}">${list.reverse().join('')}</ul>`
-  return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${compare}</header>
-<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns(true))}${group('old', 'Earlier', turns(false))}</nav><main>${inOrder(s.parts).map(p => part(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
+  return `<article class="view" id="${esc(s.id)}" data-seen="${esc(s.seen || '')}"><header class="task"><details><summary><h1>${esc(s.title)}</h1></summary><dl>${Object.entries(s.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${[v].flat().map(x => `<p>${esc(x)}</p>`).join('')}</dd>`).join('')}</dl></details>${look(s)}</header>
+<div class="body"><nav class="rail" aria-label="Turns">${group('new', 'New since you looked', turns(true))}${group('old', 'Earlier', turns(false))}</nav><main>${inOrder([...s.parts, ...(s.removed || [])]).map(p => whole(p, s)).join('\n')}${issues(s, choices)}${talk(s, comments)}</main></div></article>`
 }
-const examples = () => `<article class="view" id="attachments"><header class="task"><details><summary><h1>Which attachment to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/attachments. It is found by itself, and comes up here.</p></dd></dl></details>${compare}</header>
+const examples = () => `<article class="view" id="attachments"><header class="task"><details><summary><h1>Which attachment to use when</h1></summary><dl><dt>To add one</dt><dd><p>Put a file in src/attachments. It is found by itself, and comes up here.</p></dd></dl></details>${look()}</header>
 <div class="body"><main>${Object.values(attachments).map(d => `<section class="part"><h2>${esc(d.title)}</h2><ul class="when">${d.when.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${draw(d.example)}</section>`).join('\n')}</main></div></article>`
 
 // What is new to the reader, for a picture in the chat: no list of turns, and nothing to press. still.js makes it fit.
