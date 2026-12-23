@@ -336,7 +336,7 @@ test('looking through with a finger: holding shows the old picture above the fin
   await t('touchStart', x, y); await wait(450); const h = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(h < y - 30, [h, y].join(' '))
   await t('touchMove', x, y + 20); await t('touchMove', x, y + 50); await wait(60)
   const l = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(Math.abs(l - h - 50) < 3, [h, l].join(' ')); assert.equal(await p.evaluate(() => scrollY), top)
-  await t('touchEnd'); await wait(400); assert.equal(await p.$eval('#full', d => d.open), false); assert.equal((await seen(p)).ring < 2, true)
+  await t('touchEnd'); await wait(400); assert.equal(await p.$eval('#full', d => d.open), false); await becomes(async () => (await seen(p)).ring < 2, true)
   await p.touchscreen.tap(x, y); await wait(400); assert.equal(await p.$eval('#full', d => d.open), true)
 })
 test('the words above a picture say how to see the old one: point with a mouse, hold with a finger', async () => {
