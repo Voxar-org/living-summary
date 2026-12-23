@@ -9,7 +9,7 @@ import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
 import { desk, start, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
-import { openBrowser, website } from './open.mjs'
+import { glided, openBrowser, website } from './open.mjs'
 import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
@@ -315,6 +315,11 @@ test('in an artifact the reader can send what waits, one thread for each visit, 
   await p.evaluate(() => { window.refuse = null }); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Sent to the agent'); await note(p, 'Third'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), 3); assert.equal((await p.evaluate(() => window.calls[2])).threadId, 't1'); assert.deepEqual(p.errors, [])
   // Where it cannot be sent, nothing says that it can.
   for (const can of ['no_session', 'writers_only', 'off']) { const q = await shown(can); await usable(q); await note(q, 'Larger'); await becomes(() => says(q), '1 comment waits | Saved. Read in the next turn.') }
+})
+test('in an artifact, what waits leads to a choice that is not shown, and shows it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo', '--tag', 'Photos']); await d.ok(['issue', 'Paid twice', '--tag', 'Paying']); await d.ok(['page']); const { shown, says } = byHand(d), p = await shown('available'), seen = () => p.$$eval('.issue', l => l.filter(e => e.checkVisibility()).map(e => e.dataset.about))
+  await usable(p); await becomes(() => p.$eval('[data-choose]', b => b.disabled), false); await p.$eval('[data-about="slow-photo"] [data-choose=next]', b => b.click()); await p.select('.only', 'Paying'); await becomes(seen, ['paid-twice']); await glided(p); await becomes(() => says(p), '1 choice waits | Saved. Read in the next turn. | Send now')
+  await p.click('.count'); await becomes(seen, ['slow-photo', 'paid-twice']); await becomes(async () => { const r = await rect(p, '[data-about="slow-photo"]'); return r.t >= 0 && r.b <= 800 }, true); assert.deepEqual(p.errors, [])
 })
 test('in an artifact the reader can send what they chose that the agent has to know, also without a comment', async t => {
   const d = await bill(t); for (const i of ['Slow photo', 'Old lock', 'Paid twice']) await d.ok(['issue', i]); await d.ok(['question', 'Which colour?', '--text', 'The lock is grey or green.']); await d.ok(['choose', 'old-lock', 'next', '--said', 'Fix it']); await d.ok(['page'])
