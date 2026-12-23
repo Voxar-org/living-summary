@@ -14,7 +14,9 @@ export const ask = (cwd, args, input) => { try { return execFileSync('git', args
 // The repository is the same one in all its worktrees. Outside a repository the folder counts (folder: true).
 export const place = cwd => { const repo = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return { repo: repo || slashed(cwd), branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null, folder: !repo } }
 // What the project is called: as where it was cloned from, which is the same on every computer, else as its folder.
-export const projectName = repo => (git(repo, 'remote', 'get-url', 'origin') || (path.basename(repo) === '.git' ? path.dirname(repo) : repo)).replace(/[/\\]+$/, '').split(/[/\\:]/).at(-1).replace(/\.git$/, '')
+const cloned = new Map(), nameNow = repo => (git(repo, 'remote', 'get-url', 'origin') || (path.basename(repo) === '.git' ? path.dirname(repo) : repo)).replace(/[/\\]+$/, '').split(/[/\\:]/).at(-1).replace(/\.git$/, '')
+// It is asked for each summary there is, and git takes a moment each time, so it is kept for some seconds.
+export const projectName = repo => { const was = cloned.get(repo); if (was && Date.now() - was.at < 5000) return was.name; const name = nameNow(repo); cloned.set(repo, { name, at: Date.now() }); return name }
 // Whether the agent runs in a container of claude.ai, which the reader's browser does not reach and which is gone one day.
 export const away = () => process.env.CLAUDE_CODE_REMOTE === 'true'
 // The chat, by the name that stays the same in it.
@@ -42,7 +44,7 @@ export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).m
 // Where the reader's choices and comments of a summary are.
 export const choices = dir => path.join(dir, 'choices.json'), comments = dir => path.join(dir, 'comments.json')
 // The folders beside the summaries. No summary has one of these names.
-export const kept = ['data', 'past', 'removed']
+export const kept = ['data', 'past', 'projects', 'removed']
 // Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
 export function moveAway(s) { const to = path.join(home(), 'removed'); fs.mkdirSync(to, { recursive: true }); const dir = path.join(to, slug(s.id, fs.readdirSync(to))); fs.renameSync(dirOf(s), dir); return dir }
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.

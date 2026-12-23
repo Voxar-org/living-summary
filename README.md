@@ -82,6 +82,18 @@ Both are chosen at the top of the page, beside how to compare. What is chosen is
 
 **After a turn.** The page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens as it is now. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
 
+## The project
+
+Every session has its own summary, in the order that things happened. The page of the project has what all of them did, by feature: `living-summary project` gives the outline, `page --project` makes the page, and `serve` has it at `/projects/<name>/`.
+
+**Nobody writes it.** It is made from the summaries each time. So there is nothing to keep in step, and two sessions can never overwrite each other's work in it. What a later session found to be different takes the place of what an earlier one said, when it names it (`"replaces": ["<session>/<part>"]`). The page as it was after an earlier session still shows the old one.
+
+**A feature comes first, and a place is only a label.** Features go through the app, the server and the library, so grouping by those would tear them apart. A part stands once, under the first feature that it was given, and names the others and its places. Choosing a feature or a place shows only what belongs to it, also what stands under another heading. A place is a tag with an @, such as `@Server`.
+
+**One repository or several.** A project is a repository, until several are given the same name with `project --name`. Each of them is then a place, by itself, called as `--place` says. A repository is known by the name it was cloned from, or that of its folder when it was not, so two that are not related and have the same name need a `--name` each. So a product in five repositories looks the same as one in a monorepo.
+
+**On different computers, or in chats on claude.ai,** the project is an artifact that has every session's summary in its `state.json`. `gather` takes them in, and also single sessions'. Of a session that is there twice, the one that was changed last counts. Comments are never in it: they stay with the session, which the page links to.
+
 ## A summary made afterwards
 
 When none was kept, or it was begun late, the agent can make it from the transcript that Claude Code keeps of each session. The command reads it and tells, in a few lines, what was asked in each turn and what was changed, committed, tested and photographed. The agent checks that against the code and git, and fills in the rest. Where something cannot be known, such as how a screen looked before a change, the command says so and does not guess.
@@ -124,7 +136,7 @@ Each copied folder has an origin of its own, `http://<name>.localhost` at the su
 The agent runs in a container there. The reader's browser reaches no address in it, and one day it is gone. So the page is an artifact:
 
 - **What is published** is the page, its pictures, and `state.json`: what the page is made from. A picture is named after what is in it, so each is sent once. `page` prints what is new since the last time, and what is not used any more.
-- **A search finds it by its project.** Each version is published with a label, such as "Living summary of bikes · photo-on-bill". The search on claude.ai looks at titles and at the label of the newest version, not at the page or its description. So the title can say what the task was, and need not name the project.
+- **A search finds it by its project.** Each version is published with a label, such as "Living summary of bikes · photo-on-bill". The search on claude.ai looks at titles and at the label of the newest version, not at the page or its description. So the title can say what the task was, and need not name the project. The project's own artifact has the label "Living summary of bikes · all sessions", so one search finds it with its sessions.
 - **A summary comes back from its artifact** on another computer, or in another chat, with `restore`. The files are known by what is in them, whatever they are called. It works without the pictures too: they stay in the artifact, and are needed only to compare with them again. What is where on the first computer is not in `state.json`. Everything that is on the page is, for whoever may open it.
 - **Comments and choices** are saved in the artifact's database, and the agent reads them first in every turn.
 - **Nobody listens.** The platform lets a page send a comment to Claude only when the reader presses something, so nothing goes by itself after ten seconds. "Send now" sends one message that names what waits, and stays in one thread for each visit: the comments, and the choices that an agent which listens would get. Those are an issue to fix or explain, a question that is skipped, and a fix or an explanation that is taken back after the agent got it. It shows only for the owner and editors, and only while the platform says that it can be sent. Else the page says that comments are read in the next turn, which is always true.

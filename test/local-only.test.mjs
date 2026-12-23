@@ -9,9 +9,9 @@ import { temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 
 const begin = async t => {
-  const home = temp(t, 'ls-local-'); for (const d of ['bikes', 'removed/old', 'removed/old/live/0123456789abcdef', 'data']) fs.mkdirSync(path.join(home, d), { recursive: true })
+  const home = temp(t, 'ls-local-'); for (const d of ['bikes', 'removed/old', 'removed/old/live/0123456789abcdef', 'data', 'projects/bikes/sources']) fs.mkdirSync(path.join(home, d), { recursive: true })
   for (const d of ['bikes', 'removed/old']) fs.writeFileSync(path.join(home, d, 'summary.json'), JSON.stringify(task))
-  fs.writeFileSync(path.join(home, 'removed/old/live/0123456789abcdef/index.html'), 'An app'); fs.writeFileSync(path.join(home, 'data/a.json'), '{}')
+  fs.writeFileSync(path.join(home, 'removed/old/live/0123456789abcdef/index.html'), 'An app'); for (const f of ['data/a.json', 'projects/names.json', 'projects/bikes/sources/a.json']) fs.writeFileSync(path.join(home, f), '{}')
   const h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const { port } = h.address()
   return { port, get: (at, host = `127.0.0.1:${port}`) => new Promise((r, no) => http.get({ host: '127.0.0.1', port, path: at, headers: { host } }, a => { let body = ''; a.setEncoding('utf8'); a.on('data', d => { body += d }); a.on('end', () => r({ code: a.statusCode, body, headers: a.headers })) }).on('error', no)) }
 }
@@ -21,5 +21,5 @@ test('a name of a website that leads to this computer gets nothing', async t => 
 })
 test('no other page can show a summary in a frame', async t => { const { get } = await begin(t); assert.match((await get('/bikes/')).headers['content-security-policy'], /frame-ancestors 'none'/) })
 test('what was taken away, and what is known of the data, is not served', async t => {
-  const { get } = await begin(t); for (const at of ['/removed/old/', '/removed/old/summary.json', '/removed/old/live/0123456789abcdef/index.html', '/data/a.json', '/x/../data/a.json', '/Removed/old/']) assert.equal((await get(at)).code, 404, at)
+  const { get } = await begin(t); for (const at of ['/removed/old/', '/removed/old/summary.json', '/removed/old/live/0123456789abcdef/index.html', '/data/a.json', '/x/../data/a.json', '/Removed/old/', '/projects/names.json', '/projects/bikes/sources/a.json']) assert.equal((await get(at)).code, 404, at)
 })

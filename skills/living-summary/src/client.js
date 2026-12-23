@@ -201,7 +201,7 @@ async function shared() {
   tell = async (id, turn) => { const v = document.getElementById(id); if (v.before !== turn) await seen.doc(id).set({ turn, before: v.before ?? null, at: new Date().toISOString() }) }
 }
 $$('.view').forEach(tally)
-if (issues.length || !$('[data-replay]')) (inArtifact ? shared() : local()).catch(e => { console.warn(e); if (e.copy) { lookOnly(); keep = async () => {} } can(!!e.copy) })
+if (issues.length || ($('[data-seen]') && !$('[data-replay]'))) (inArtifact ? shared() : local()).catch(e => { console.warn(e); if (e.copy) { lookOnly(); keep = async () => {} } can(!!e.copy) })
 // Seen is what has been on the screen for a few seconds, for someone who moved, scrolled or pressed something: an agent that only looks at the page has not seen it for the reader.
 if (!$('[data-replay]')) {
   let someone = false; const looked = new Map(), done = new Set()
@@ -222,6 +222,8 @@ function arrange() {
   const at = after ? turns().indexOf(after) : Infinity, fits = e => !feature || JSON.parse(e.dataset.tags || '[]').includes(feature), off = (e, is) => e.classList.toggle('off', is)
   for (const p of everyPart()) { const { from = 0, until = Infinity, known = 0 } = p.dataset; off(p, !fits(p) || (after ? at < +from || at >= +until : 'was' in p.dataset)); p.classList.toggle('guess', at < +known) }
   for (const i of $$('.issue', view)) { off(i, !fits(i) || at < +i.dataset.from); i.classList.toggle('was-open', at < +i.dataset.fixed) }
+  for (const f of $$('.feature', view)) off(f, $$('.part', f).every(p => p.matches('.off')))
+  view.classList.toggle('single', !!feature)
   for (const l of $$('.part.issues', view)) off(l, $$('.issue', l).every(i => i.matches('.off')))
   for (const b of $$('[data-turn]', view)) { const s = $('small', b), by = JSON.parse(s.dataset.by)[feature]; off(b.parentElement, turns().indexOf(b.dataset.turn) > at || !!(feature && !by)); s.dataset.all = feature ? by || '' : s.dataset.every }
   for (const g of $$('.group', view)) off(g, $$('li', g.nextElementSibling).every(l => l.hidden || l.matches('.off')))
