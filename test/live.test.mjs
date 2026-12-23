@@ -255,7 +255,7 @@ test('a box is drawn on the app, and nothing in the app is used while marking', 
 })
 test('an app at an address is marked as well, without knowing what is there', async t => {
   fs.rmSync(path.join(d.dir(), 'comments.json'), { force: true }); const p = await open(t), s = at(D); await near(p, s); await live(p, s); await near(p, s); await wait(300); await soon(() => p.$eval('.talk [data-mark]', b => b.disabled), false); await p.click('.talk [data-mark]')
-  const [x, y, w, h] = await rect(p, s + ' .live-window'); await p.mouse.click(x + w / 2, y + h / 2); await write(p, 'Here'); const [{ on }] = said(); assert.deepEqual(on.live, { side: 'Now' }); assert.ok(close(on.box, [50, 50, 0, 0], 1)); await p.keyboard.press('Escape'); assert.ok(await tipAt(p, [x + w / 2, y + h / 2, 0])); assert.deepEqual(p.errors, [])
+  const [x, y, w, h] = await rect(p, s + ' .live-window'); await p.mouse.click(x + w / 2, y + h / 2); await write(p, 'Here'); const [{ on }] = said(); assert.deepEqual(on.live, { side: 'Now' }); assert.equal(on.box, undefined); await p.keyboard.press('Escape'); assert.equal(await p.$$eval('.pin', l => l.filter(e => e.checkVisibility()).length), 1); assert.deepEqual(p.errors, [])
 })
 test('with the keyboard the arrows go past the app, and a finger marks in it', async t => {
   const { p } = await marking(t), what = new Set(); await p.evaluate(() => scrollTo(0, 0)); for (let i = 0; i < 9; i++) { await p.keyboard.press('ArrowDown'); await wait(60); what.add(await p.$eval('.says', e => e.textContent)) } assert.ok(what.has('Live app: Now'), [...what].join()); assert.ok(what.size > 5, [...what].join())
