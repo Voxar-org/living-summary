@@ -12,10 +12,10 @@ import { page } from './page.mjs'
 import { attachments } from './attachments/index.mjs'
 import { fill, known, remember } from './data.mjs'
 import { stamp } from './stamp.mjs'
-import { folders, lost, takeIn } from './pictures.mjs'
+import { folders, lost, pictures, takeIn } from './pictures.mjs'
 import * as artifact from './artifact.mjs'
 import { features, named as tagged, tie } from './features.mjs'
-import { grown, takeOut } from './history.mjs'
+import { forget, grown, takeOut } from './history.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
 import { silent, takeLive, tidy } from './live.mjs'
@@ -111,17 +111,23 @@ export const commandsOf = {
     const loose = features(s).length ? list.map(l => l.part).filter(p => !p.tags) : []
     say(`Saved: ${list.map(l => l.part.id).join(', ')}`, loose.length && `Tied to no feature: ${loose.map(p => p.id).join(', ')}. There are: ${features(s).map(([n]) => n).join(', ')}. Tie it with: tag "<feature>" ${loose.map(p => p.id).join(' ')}`, o.turn !== undefined && !newTo(s).includes(t.id) && `The reader has seen "${t.name}", so this is not marked as new. Tell them.`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
-  remove: { use: '<part>   or an issue that was written by mistake in this turn, or --summary <id> for a whole one', run: ([id], o) => {
+  remove: { use: '<part> [--for-good | --earlier]   or an issue that was written by mistake in this turn, or --summary <id> for a whole one. A part from an earlier turn stays where the page is shown as it was, and in what is published. --for-good: it is gone from there too, also when it was removed before. --earlier: the part stays, and only what it was before is gone', run: ([id], o) => {
     if (o.summary !== undefined) {
       if (id) stop('remove takes a part or a summary, not both'); const s = all().find(x => x.id === o.summary) || stop(`There is no summary "${o.summary}". See: find`), dir = dirOf(s), left = waiting(s).decide
       // What the reader did there is theirs. What they took back is not.
       if (Object.values(read(dir)).some(c => c.choice)) stop(`The reader has chosen in "${s.title}". It stays`); if (Object.values(comments.read(dir)).some(c => c.text !== null)) stop(`The reader has written comments in "${s.title}". It stays`)
       const n = (l, w) => `${l.length} ${w}${l.length === 1 ? '' : 's'}`; return say(`Removed "${s.title}": ${n(s.turns, 'turn')}, ${n(s.parts, 'part')} and ${n(s.issues || [], 'issue')}. Tell the reader. It is kept in ${moveAway(s)}, and is back when that folder is moved to ${dir}`, left.length && ['Nobody has decided these, and nothing asks for them any more:', ...names(left)].join('\n'))
     }
+    if (o['for-good'] || o.earlier) {
+      if (o['for-good'] && o.earlier) stop('--for-good takes away all of a part, and --earlier only what it was before. Give one of them')
+      const s = current(), was = pictures(s); if (!forget(s, id, o['for-good'])) stop([...s.parts, ...(s.removed || [])].some(p => p.id === id) ? `Nothing is kept of what "${id}" was before` : `There is no part "${id}", also not among those that were removed. An issue is changed with: issue "<title>" --change <issue>`)
+      commit(s); tidy(s, dirOf(s)); const now = pictures(s), gone = was.filter(i => !now.includes(i) && s.there?.includes(i))
+      return say(o.earlier ? `Forgot what ${id} was before` : `Removed ${id} for good`, s.artifact ? `The artifact ${s.artifact} still has it. Run page, publish, and remove there what it names${gone.length ? `: ${gone.map(i => 'img/' + i).join(', ')}` : ''}. An earlier version of the artifact may keep it: whoever must not see it, must not be able to open those.` : 'If the page was published or copied, publish it again: page')
+    }
     const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
     // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
-    const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? '. It is still there when the page is shown as it was' : ''}`) } },
+    const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? `. It is still there when the page is shown as it was. If nobody should see it: remove ${id} --for-good` : ''}`) } },
   tag: { use: '"<feature>" <part or issue>... [--off]   ties them to a feature, so that the page can show all that was done on it. Without any: what is tied to which', run: ([name, ...ids], o) => {
     const s = current(), every = holders(s); if (!name) { const loose = every.filter(x => !x.tags).map(x => x.id); return say(...features(s).map(([n, l]) => `${n}: ${l.map(x => x.id).join(', ')}`), loose.length ? `Tied to none: ${loose.join(', ')}` : !every.length && 'Nothing yet') }
     if (!ids.length) stop('tag needs the ids of parts or issues. See: show'); const list = ids.map(id => every.find(x => x.id === id) || stop(`There is no part or issue "${id}"`)), n = tie(s, name, list, o.off); commit(s); say(`${n}: ${features(s).find(([x]) => x === n)?.[1].map(x => x.id).join(', ') || 'nothing any more'}`)
@@ -216,7 +222,7 @@ const pane = () => away() ? 'Only you reach this address: the reader\'s browser 
 const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '.git' ? path.dirname(at.repo) : at.repo)
 // What the page needs in an artifact: a place for what the reader writes, where only the owner and editors write, and a way to send it.
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
-const flags = ['all', 'another', 'dark', 'off', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['all', 'another', 'dark', 'earlier', 'for-good', 'off', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

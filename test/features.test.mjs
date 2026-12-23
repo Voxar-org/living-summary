@@ -39,6 +39,16 @@ test('the pictures of an earlier version stay, are published once, and come back
   await d.ok(['add'], { id: 'oops', kind: 'new', title: 'Oops' }); assert.doesNotMatch(await d.ok(['remove', 'oops']), /as it was/); assert.equal(d.saved().removed.length, 1)
 })
 
+test('what must not be seen is taken out for good, with its pictures, also of a part that was removed already or that stays', async t => {
+  const d = await begin(t), pic = c => { const f = path.join(d.cwd, c + '.png'); magick(['-size', '40x60', 'xc:' + c, f]); return [{ type: 'picture', what: 'Bill', img: f }] }, files = out => JSON.parse(out.split('\n').find(l => l.startsWith('[{'))), all = () => ['index.html', 'state.json', 'summary.json'].map(f => fs.readFileSync(path.join(d.dir(), f), 'utf8')).join('\n')
+  await d.ok(['add'], [{ id: 'bill', kind: 'new', title: 'Bill', text: 'Secretone', attachments: pic('red') }, { id: 'map', kind: 'new', title: 'Map', text: 'Secrettwo', attachments: pic('blue') }, { id: 'both', kind: 'new', title: 'Both', attachments: pic('red') }]); const pics = files(await d.ok(['page'])).length; assert.equal(pics, 4); await d.ok(['published', 'https://claude.ai/artifact/x']); const red = d.saved().parts[0].attachments[0].img, blue = d.saved().parts[1].attachments[0].img
+  await d.ok(['turn', 'Phone']); await d.ok(['add'], { id: 'bill', text: 'Fine', attachments: pic('green') }); assert.match(await d.ok(['remove', 'map']), /remove map --for-good/); await d.ok(['page']); assert.match(all(), /Secretone/); assert.match(all(), /Secrettwo/)
+  // What another part shows stays.
+  const out = await d.ok(['remove', 'bill', '--earlier']); assert.match(out, /artifact\/x still has it/); assert.ok(!out.includes(red)); assert.match(await d.ok(['remove', 'map', '--for-good']), new RegExp(`remove there what it names: img/${blue}`)); assert.match(await d.ok(['page']), new RegExp(`Remove: \\["img/${blue}"\\]`))
+  assert.doesNotMatch(all(), /Secretone|Secrettwo/); for (const f of ['index.html', 'state.json']) assert.ok(!fs.readFileSync(path.join(d.dir(), f), 'utf8').includes(blue), f); assert.equal(d.saved().parts[0].text, 'Fine'); await d.no(/no part "map"/, ['remove', 'map', '--for-good']); await d.no(/Nothing is kept/, ['remove', 'bill', '--earlier']); await d.no(/Give one/, ['remove', 'bill', '--earlier', '--for-good'])
+  await d.ok(['remove', 'bill', '--for-good']); await d.ok(['remove', 'both', '--for-good']); assert.match(await d.ok(['page']), new RegExp(red)); assert.deepEqual(d.saved().removed, [])
+})
+
 // ---- What the page shows
 const story = async t => {
   const d = await begin(t); await d.ok(['add'], [{ id: 'bill', kind: 'new', title: 'Bill in kronor', tags: ['The bill'] }, { id: 'map', kind: 'new', title: 'Map of bikes', tags: ['Map'] }]); await d.ok(['issue', 'Slow photo', '--tag', 'The bill'])
