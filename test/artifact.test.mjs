@@ -27,6 +27,16 @@ test('the files are copied to a folder that is named, and in a container on clau
   const outer = temp(t, 'ls-outer-'), repo = path.join(outer, 'ride'); fs.mkdirSync(repo); git(repo, 'init', '-q', '-b', 'ride'); const e = desk(t, { CLAUDE_CODE_REMOTE: 'true', CLAUDE_CODE_REMOTE_SESSION_ID: 'chat-1' }); await e.ok(['start', 'Rides', '--turn', 'Return'], null, repo)
   for (const at of [repo, outer]) { const l = listed(await e.ok(['page'], null, at)); assert.deepEqual(l.map(f => f.path), ['index.html', 'state.json'].map(f => path.join(outer, '.living-summary', 'rides', f))); assert.ok(l.every(f => fs.existsSync(f.path))) }
 })
+test('each time it is published with a label that a search finds the project by, and a new container is told the same words', async t => {
+  const outer = temp(t, 'ls-outer-'), clone = (name, url) => { const r = path.join(outer, name); fs.mkdirSync(r); git(r, 'init', '-q', '-b', 'ride'); if (url) git(r, 'remote', 'add', 'origin', url); return r }, label = out => out.match(/^With the label.*?: (.*)$/m)[1], cloud = { CLAUDE_CODE_REMOTE: 'true' }
+  const d = desk(t, cloud), bikes = clone('one', 'https://user:secret@example.com/city/bikes.git'); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return'], null, bikes); assert.equal(label(await d.ok(['page'], null, bikes)), 'Living summary of bikes · ride')
+  await d.ok(['published', link], null, bikes); assert.equal(label(await d.ok(['page'], null, bikes)), 'Living summary of bikes · ride')
+  // Another folder name, on another computer.
+  const e = desk(t, cloud), other = clone('two', 'git@example.com:bikes.git/'), { code, err } = await e.run(['turn', 'Photo'], null, other); assert.equal(code, 1); assert.match(err, /artifacts for "Living summary of bikes · ride", then "Living summary of bikes", and restore/)
+  assert.doesNotMatch((await desk(t).run(['turn', 'Photo'], null, other)).err, /artifact/)
+  // Without an address it is the folder, and what is too long for a label is cut where a search still finds it.
+  const long = clone('bikes-local'); git(long, 'checkout', '-q', '-b', 'a-branch-with-a-name-that-is-longer-than-a-label'); await d.ok(['start', 'Long', '--turn', 'Return'], null, long); const l = label(await d.ok(['page'], null, long)); assert.match(l, /^Living summary of bikes-local · a-branch-/); assert.equal(l.length, 59)
+})
 test('what is published names no place on this computer', async t => {
   const d = await begin(t, { CLAUDE_CODE_SESSION_ID: 'chat-1' }); await d.ok(['page']); const s = fs.readFileSync(path.join(d.dir(), 'state.json'), 'utf8'); for (const x of [d.cwd, d.home, 'chat-1']) assert.ok(!s.includes(x), x)
 })

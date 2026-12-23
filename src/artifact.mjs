@@ -3,11 +3,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { choices, comments, dirOf, readJson, writeJson } from './store.mjs'
+import { choices, comments, dirOf, projectName, readJson, writeJson } from './store.mjs'
 import { lost, pictures } from './pictures.mjs'
 const VERSION = 1, sum = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex'), stateOf = s => path.join(dirOf(s), 'state.json')
 // The most files that one publish takes.
 export const MOST = 256
+
+// What a search among artifacts finds a summary by, beside its title. Tried on claude.ai, 23 Dec 2026: it finds the label of the version that is live, and neither the page's words nor its hidden description. What is searched for must stand there word for word. A label of 184 characters was found by its first 59, and not by its first 63, so it is cut at 59.
+const LABEL = 59, cut = t => [...t].slice(0, LABEL).join('').trim()
+export const label = (repo, branch) => cut(`Living summary of ${projectName(repo)}${branch ? ` · ${branch}` : ''}`)
 
 // Writes state.json, and says what to publish: { files: [{ as, path }], remove }. The name of a picture is made from what is in it, so one that is there already is never sent again. all: as if nothing were there. to: a folder to copy them to.
 export function pack(s, { all = false, to } = {}) {
