@@ -22,7 +22,7 @@ const begin = async (t, { width = 1280, height = 800, seen = 'photo', first } = 
   return { dir, show, again, turn, p: await show() }
 }
 test('no other name that Windows has for a file gets to what is not served', () => {
-  for (const at of ['/rides/live/x/index.html', '/past/a/1.png', '/rides\\live\\x\\index.html', '/past\\a', '/past./a', '/past /a', '/past::$INDEX_ALLOCATION/a']) assert.ok(hidden(at), at)
+  for (const at of ['/rides/live/x/index.html', '/past/a/1.png', '/rides\\live\\x\\index.html', '/past\\a', '/data/a.json', '/removed/rides/', '/removed\\rides', '/past./a', '/past /a', '/past::$INDEX_ALLOCATION/a']) assert.ok(hidden(at), at)
   for (const at of ['/', '/rides/', '/rides/img/0123abcd.jpg', '/rides/comments.json', '/attachments/']) assert.ok(!hidden(at), at)
 })
 test('a file that somebody has open for a moment is replaced when they are done, and what goes wrong otherwise is told at once', () => {

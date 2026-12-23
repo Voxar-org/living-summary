@@ -320,7 +320,7 @@ test('the words above a picture say how to see the old one: point with a mouse, 
   for (const [w, touch, says] of [[1280, false, 'Point to see before'], [390, true, 'Hold to see before']]) { const p = await open(w, touch); await choose(p, 'peek'); assert.equal(await p.$eval('.pair figcaption b', b => [...b.children].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.innerText || getComputedStyle(e, '::before').content.slice(1, -1)).join()), says) }
 })
 test('looking through with the keyboard: the old picture shows while it has the focus', async () => {
-  const p = await open(); await choose(p, 'peek'); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.pair [data-cap="Before"]').focus({ focusVisible: true })); await wait(500)
+  const p = await open(); await choose(p, 'peek'); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.pair [data-cap="Before"]').focus({ focusVisible: true })); await settled(p)
   assert.equal(await p.$eval('.pair [data-cap="Before"]', e => /^inset\(0(px|%)?\)$/.test(getComputedStyle(e).clipPath)), true)
 })
 // The turn list: how wide it is, whether all its names can be read, and the room the page has.
@@ -328,9 +328,9 @@ const list = p => p.evaluate(() => { const b = e => e.getBoundingClientRect(), r
 for (const w of [692, 765, 1100]) test('the turn list floats and leaves the page its width at ' + w, async () => {
   const p = await open(w), a = await list(p), was = await places(p)
   assert.ok(a.width <= 44 && !a.names && a.main >= Math.min(860, w - 100), JSON.stringify(a))
-  await p.hover('.rail [data-turn="photo"] i'); await wait(350); const b = await list(p); assert.ok(b.names && b.right > b.left, JSON.stringify(b)); assert.equal(b.main, a.main); assert.deepEqual(await places(p), was)
+  await p.hover('.rail [data-turn="photo"] i'); await becomes(async () => (await list(p)).names, true); await settled(p); const b = await list(p); assert.ok(b.names && b.right > b.left, JSON.stringify(b)); assert.equal(b.main, a.main); assert.deepEqual(await places(p), was)
   assert.equal(await p.evaluate(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return !!document.elementFromPoint(r.right - 20, r.top + 60).closest('.rail') }), true)
-  await p.mouse.move(w - 5, 500); await wait(350); assert.equal((await list(p)).width, a.width)
+  await p.mouse.move(w - 5, 500); await becomes(async () => (await list(p)).width, a.width)
 })
 test('with room beside the page, the names stand there, and the page is in the middle', async () => {
   for (const w of [1240, 1280, 1600]) { const a = await list(await open(w)); assert.ok(a.names && a.right <= a.left - 14 && a.main === 860 && Math.abs(a.centre) <= 1, w + JSON.stringify(a)) }

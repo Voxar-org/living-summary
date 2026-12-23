@@ -21,6 +21,15 @@ test('text from the data is never markup', () => {
   const html = draw({ type: 'table', cols: ['<b>'], rows: [{ name: '<img src=x>', cells: ['<i>'] }] })
   assert.ok(!/<b>|<img|<i>/.test(html))
 })
+test('nothing in the data of any kind is markup, also not where a number is expected', () => {
+  const odd = '1"><b class="odd">', leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? leaves(v, [...at, k]) : [[...at, k]])
+  for (const [name, { example }] of Object.entries(attachments)) for (const at of leaves(example)) {
+    const d = structuredClone(example); at.slice(0, -1).reduce((o, k) => o[k], d)[at.at(-1)] = odd
+    // Many are refused, which is as good.
+    let html = ''; try { html = draw(d) } catch { continue }
+    assert.ok(!html.includes('<b class="odd">'), `${name}: ${at.join('.')}`)
+  }
+})
 test('a pair is headed Before, what changed, Now, with the difference between the two', () => {
   const html = draw(attachments.pair.example)
   const cap = words(html.match(/<figcaption>.*?<\/figcaption>/s)[0]).trim()
