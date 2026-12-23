@@ -11,6 +11,7 @@ export function waits(s) {
   list('To answer, by the reader, on the page:', answer.filter(i => !said.some(c => c.on.issue === i.id)))
   if (s.told !== last.id) wait.push(`The turn "${last.name}" says nothing about issues. Add what was found and left with "issue", or say that there is none with "no-issues".`)
   wait.push(...explained(explain)); list('To decide, by the reader, on the page:', decide); list('To fix first:', next)
-  const gone = lost(s, dirOf(s)); if (gone.length) wait.push(`Missing pictures in ${path.join(dirOf(s), 'img')}: ${gone.join(', ')}`)
+  // One that is in the artifact is not lost, only not on this computer.
+  const gone = lost(s, dirOf(s)).filter(i => !s.there?.includes(i)); if (gone.length) wait.push(`Missing pictures in ${path.join(dirOf(s), 'img')}: ${gone.join(', ')}`)
   return { wait, later: later.map(line) }
 }

@@ -3,7 +3,6 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { serve } from '../src/serve.mjs'
@@ -11,8 +10,9 @@ import { where } from '../src/comments.mjs'
 import { desk, temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
+import { magick } from '../src/magick.mjs'
 
-const png = (file, ...a) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
+const png = (file, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
 const begin = async t => { const d = desk(t); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); png(path.join(d.cwd, 'a.png'), '-draw', 'rectangle 20,20 200,60'); png(path.join(d.cwd, 'b.png'), '-draw', 'rectangle 20,300 200,340'); return d }
 const file = (d, name, data) => { fs.writeFileSync(path.join(d.cwd, name), JSON.stringify(data)); return name }
 const table = (...rows) => ({ type: 'table', cols: ['Web', 'Phone'], rows }), pair = { type: 'pair', what: 'Price is cut off', page: 'on the bill', before: 'a.png', now: 'b.png' }
@@ -70,9 +70,9 @@ test('what is attached to an issue can be opened and commented on, and the comme
   await p.waitForSelector('.talk [data-mark]:not([disabled])'); const press = async s => { await p.$eval(s, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); await p.click(s) }
   await press('.issue .shot'); assert.ok(await p.$eval('#full', e => e.open)); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#full').open); await p.click('.talk [data-mark]'); const on = []
   for (const s of ['.issue .shot img', '.issue td.no', '.issue .picture figcaption', '.issue>div>b']) { await press(s); await p.waitForSelector('.write:not([hidden])'); await p.keyboard.type('x'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('.write').hidden); on.push(Object.values(JSON.parse(fs.readFileSync(saved, 'utf8'))).at(-1).on) }
-  const [picture, ...others] = on; assert.deepEqual(picture, { issue: 'old-locks', draw: 0, picture: 'Waits here' }); assert.deepEqual(others, [{ issue: 'old-locks', draw: 2, detail: 'Upload, Phone' }, { issue: 'old-locks', draw: 0 }, { issue: 'old-locks' }])
-  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.keyboard.press('Escape'); await p.evaluate(() => scrollTo(0, 0)); await wait(300); const was = await places(); assert.equal(was.length, 3)
-  // The one on the issue itself stands in its box.
-  assert.equal(await p.$eval('.issue .own textarea', e => e.value), 'x')
+  const [picture, ...others] = on; assert.deepEqual(picture, { issue: 'old-locks', draw: 0, picture: 'Waits here' }); assert.deepEqual(others, [{ issue: 'old-locks', draw: 2, detail: 'Upload, Phone' }, { issue: 'old-locks', draw: 0 }, { issue: 'old-locks', marked: true }])
+  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.keyboard.press('Escape'); await p.evaluate(() => scrollTo(0, 0)); await wait(300); const was = await places(); assert.equal(was.length, 4)
+  // The one on the issue itself has a mark too, and its box is still empty.
+  assert.equal(await p.$eval('.issue .own textarea', e => e.value), '')
   await p.reload(); await p.waitForSelector('.talk [data-mark]:not([disabled])'); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
 })

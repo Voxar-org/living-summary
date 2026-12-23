@@ -16,18 +16,20 @@ claude plugin marketplace add <folder or address>
 claude plugin install living-summary@living-summary
 ```
 
-It needs Node 22 or later. Pictures need ImageMagick 7, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
+It needs Node 22 or later. Pictures need ImageMagick, version 7 or 6, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
+
+In claude.ai, add this repository as a marketplace under Plugins. See "In a chat on claude.ai" below.
 
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
 ## Where things are kept
 
-In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
+In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. Outside every repository it belongs to its folder, and else to the chat that worked on it last, since an agent's folder may change under it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
 
 ## Rules the page follows
 
 - Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried, with why in it. A word is added only where it says more.
-- Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page. What a turn changed gets one box in its colour, around the whole section or drawing, and a line to each detail in it.
+- Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page. What a turn changed gets one box in its colour, around the whole section or drawing, and one line, which stops at its border: inside it, the colours of the changes say what is different.
 - Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every attachment is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
@@ -48,7 +50,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 
 ## Comments
 
-"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks all of what the outline is around, and dragging draws a box: on a picture, also one that is open and zoomed in, or in any other attachment around the things that are meant. Those things are what is marked, so the mark fits them in every width. With a finger a box is drawn on pictures only, since a drag elsewhere scrolls. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
+"Comment", or the key C, turns on marking. What is pointed at is outlined, a click marks all of what the outline is around, and dragging draws a box from anywhere on the page: on a picture, also one that is open and zoomed in, in any other attachment around the things that are meant, or over a title, a text or an issue, which is then marked as a whole. Those things are what is marked, so the mark fits them in every width. With a finger a box is drawn on pictures only, since a drag elsewhere scrolls. With the keyboard, the arrows go from one thing to the next and Enter marks it. Escape, or the button again, ends it. While it is on, a click on the page only marks.
 
 A comment stays as a speech bubble where it was made, and shows its text, and the answer, when it is pointed at. One that waits is orange with lines in it. One that is answered is white with a tick. The reader can change it or take it back until it is answered. If they changed it while the agent answered, it waits again.
 
@@ -56,11 +58,11 @@ A place on a picture belongs to that picture. When the picture is replaced, or w
 
 A live view is marked in the same way, and nothing in the app is pressed by it. In a copied app the thing that is pointed at is outlined, and the comment keeps its name and its page. So the mark goes along when the app scrolls, and is found again when the app starts over or a later build has it. While it is out of sight, or the app is on another page, the mark waits at the corner of the app and says where it belongs. In an app at an address or in an artifact only the place in the window is known.
 
-An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment. What the reader writes then reaches it by itself, together, when nothing more was written for ten seconds. "Send now" does not wait, and nor does Cmd+Enter or Ctrl+Enter where a comment is written: it saves the comment and sends all that is new. Enter alone only saves. While something is being written the rest is held, for two minutes at most. An issue that the reader wants explained reaches it in the same way, but no other choice does. The agent is given only what is new to it, and the names of what it has not answered. Without one that listens, the page says that comments are saved and read in the next turn, and the commands that an agent runs in a turn remind it to listen.
+An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment. What the reader writes then reaches it by itself, together, when nothing more was written for ten seconds. "Send now" does not wait, and nor does Cmd+Enter or Ctrl+Enter where a comment is written: it saves the comment, sends all that is new, and leaves the box. Enter alone only saves. While something is being written the rest is held, for two minutes at most. An issue that the reader wants explained reaches it in the same way, but no other choice does. The agent is given only what is new to it, and the names of what it has not answered. Without one that listens, the page says that comments are saved and read in the next turn, and the commands that an agent runs in a turn remind it to listen.
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 
-Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
+Each issue also has a box of its own to write in, without marking anything. A comment written there stands in the box until it is answered. One that is made on the issue with "Comment" is a comment of its own. Where the issue has attachments, a button in the box lets the reader mark a part of them for that comment.
 
 ## What the page remembers
 
@@ -106,6 +108,19 @@ Each copied folder has an origin of its own, `http://<name>.localhost` at the su
 **What a copied app tells the page.** A small script in each of its pages answers what is at a place (a short name and its box) and says when the address changes and where what was marked is now, for comments on a place in the app. It answers only the page around it. The values of fields are never sent, nor what comes after `?` in an address.
 
 **In an artifact** no folder or address can be reached. With the link of an artifact that is the same app, that one is shown there, for those who may open it, and else the picture. The page must be published with a runtime contract for it, and the last 44 px of the app's place are the artifact's own footer.
+
+## In a chat on claude.ai
+
+The agent runs in a container there. The reader's browser reaches no address in it, and one day it is gone. So the page is an artifact:
+
+- **What is published** is the page, its pictures, and `state.json`: what the page is made from. A picture is named after what is in it, so each is sent once. `page` prints what is new since the last time, and what is not used any more.
+- **A summary comes back from its artifact** on another computer, or in another chat, with `restore`. The files are known by what is in them, whatever they are called. It works without the pictures too: they stay in the artifact, and are needed only to compare with them again. What is where on the first computer is not in `state.json`. Everything that is on the page is, for whoever may open it.
+- **Comments and choices** are saved in the artifact's database, and the agent reads them first in every turn.
+- **Nobody listens.** The platform lets a page send a comment to Claude only when the reader presses something, so nothing goes by itself after ten seconds. "Send now" sends one message that names what waits, and stays in one thread for each visit. It shows only for the owner and editors, and only while the platform says that it can be sent. Else the page says that comments are read in the next turn, which is always true.
+- **An app** can be used on the page when it is an artifact of its own.
+- **A summary cannot be made afterwards** from a transcript, since a chat there keeps none that the agent can read. The agent makes the earlier turns from what it knows of the chat.
+
+`serve` and `listen` work in the container for the agent itself, and say that the reader does not reach them.
 
 ## Questions to the reader
 
@@ -160,7 +175,7 @@ npm install
 npm test
 ```
 
-They need Node 22, ImageMagick 7, and a browser made from Chromium. Set `BROWSER` to its path if it is not found.
+They need Node 22, ImageMagick, and a browser made from Chromium. Set `BROWSER` to its path if it is not found.
 
 ## License
 

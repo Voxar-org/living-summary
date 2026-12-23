@@ -2,9 +2,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { all, ask, home, place } from './store.mjs'
+import { all, ask, away, home, place } from './store.mjs'
 import { bytesOf, copied, fromFile, hunksOf, inFolder, mainOf, ofProject, read, rootOf, sessions } from './transcript.mjs'
-import { magick } from './pictures.mjs'
+import { magick } from './magick.mjs'
 
 const PAGE = 40, SESSIONS = 20
 const two = n => String(n).padStart(2, '0'), minute = at => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` }, clock = at => minute(at).slice(11)
@@ -57,7 +57,7 @@ function find(id, cwd) {
   const none = name => new Error(`There is no transcript of ${name}. See: sessions`)
   if (!id) throw new Error(wants)
   if (id === 'this') {
-    const own = process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID, s = own ? sessions().find(s => s.id === own) : inFolder(cwd)[0]; if (!s) throw none(own ? `this session, ${own}` : 'a session in this folder')
+    const own = process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID, s = own ? sessions().find(s => s.id === own) : inFolder(cwd)[0]; if (!s && away()) throw new Error('A chat on claude.ai keeps no transcript where the agent can read it. Make the earlier turns from what you know of this chat, and check them against git and the code'); if (!s) throw none(own ? `this session, ${own}` : 'a session in this folder')
     return [s, own ? 'this session' : 'the latest one in this folder, since the environment names none']
   }
   const file = path.resolve(cwd, id); if (id.endsWith('.jsonl') && fs.existsSync(file)) { const s = fromFile(file); return [sessions().find(x => x.files.includes(file)) || s] }
@@ -130,7 +130,7 @@ function shots(s, t, which) {
     const name = `${which}-${i + 1}-${p.hash.slice(0, 6)}.png`, file = path.join(dir, name); let wrong = ''
     if (!fs.existsSync(file)) {
       const d = bytesOf(p)
-      if (d.subarray(1, 4).toString() === 'PNG') fs.writeFileSync(file, d); else { const part = file + '.part'; fs.writeFileSync(part, d); try { magick(part, 'png:' + file) } catch (e) { wrong = `, could not be written: ${e.message}` } finally { fs.rmSync(part, { force: true }) } }
+      if (d.subarray(1, 4).toString() === 'PNG') fs.writeFileSync(file, d); else { const part = file + '.part'; fs.writeFileSync(part, d); try { magick([part, 'png:' + file]) } catch (e) { wrong = `, could not be written: ${e.message}` } finally { fs.rmSync(part, { force: true }) } }
     }
     return `  ${name}  ${clock(p.at)}, ${t.first ? (p.at < t.first ? 'before the change' : 'after the change began') + ', ' : ''}${p.by === 'the person' ? 'from the person' : p.by}${p.also.length ? `, again ${cut(p.also.map(clock).join(', '), 40)}` : ''}${wrong}`
   })

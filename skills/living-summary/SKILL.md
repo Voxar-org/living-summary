@@ -16,7 +16,7 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
 4. **Say what is left.** `living-summary issue "<title>" --text "<more>" --attach <file>` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. Attach what makes it clear at a glance: a screenshot of the place, the screen before and now, a live view, a drawing. The file is a picture, or JSON with one attachment or a list. `living-summary fixed <issue>` when one is fixed, and `--change <issue>` with new words or attachments for one. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
 5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
-6. **Show it.** `living-summary picture` gives a picture of what is new, one screen tall: the first change whole, and a line for each of the others. Send it in the chat, so put the change that matters most first. Then show the page beside the chat: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Open that address yourself in the browser pane of the app you run in, and bring the pane to the front (in Claude's desktop app: the built-in browser's `preview_start` with the address as `url`, then `show_pane` with the pane `preview`). **The summary keeps a tab of its own for the whole task.** In a later turn, go back to that tab and load it again: `tabs_context` lists the tabs, and `navigate` takes a `tabId`. Everything else you open gets another tab, with its `tabId` in every call, since a call without one goes to the tab in front, which is often the summary. When you are done with the others, put the summary's tab in front again (`tabs_select`). **Never write the address in the chat:** a link there opens in the reader's own browser. Say "it is open beside the chat". Only where there is no such pane, give the address. Then listen for comments (below).
+6. **Show it.** `living-summary picture` gives a picture of what is new, one screen tall: the first change whole, and a line for each of the others. Send it in the chat, so put the change that matters most first. Then show the page. **In a chat on claude.ai** the reader's browser does not reach the computer you run on, so the page is an artifact: do what is under "In a chat on claude.ai", and leave out the rest of this step. **On the reader's own computer** it stands beside the chat: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Open that address yourself in the browser pane of the app you run in, and bring the pane to the front (in Claude's desktop app: the built-in browser's `preview_start` with the address as `url`, then `show_pane` with the pane `preview`). **The summary keeps a tab of its own for the whole task.** In a later turn, go back to that tab and load it again: `tabs_context` lists the tabs, and `navigate` takes a `tabId`. Everything else you open gets another tab, with its `tabId` in every call, since a call without one goes to the tab in front, which is often the summary. When you are done with the others, put the summary's tab in front again (`tabs_select`). **Never write the address in the chat:** a link there opens in the reader's own browser. Say "it is open beside the chat". Only where there is no such pane, give the address. Then listen for comments (below).
 
 The page never replaces your answer in the chat.
 
@@ -61,7 +61,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **Only made-up data.** A copied build is kept and can be shared, so it never has secrets, keys or real people's data in it. Look in the build's settings before you add it.
 - It is photographed for you. `add` says so when it draws nothing: then the path is wrong, or it needs a server.
 - **None can be made?** Say so in the part's text, in a few words, and keep the pair. An app without a web version has none: leave it out without a word.
-- In an artifact it is only a picture, unless `"artifact"` is the link of an artifact that is the same app.
+- **In an artifact** it is only a picture, unless `"artifact"` is the link of an artifact that is the same app. So in a chat on claude.ai, publish the project's web build as an artifact of its own first, private, and give its link there. One that needs a server stays a picture.
 
 ## What makes it good
 
@@ -85,7 +85,7 @@ The reader marks a place on the page and writes what they want there. `living-su
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
-- **Listen all the time that the page is shown,** so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
+- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
 
 ## Ask the reader on the page
 
@@ -133,14 +133,28 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 `living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. Never delete or rebuild a summary's folder: what the reader chose and wrote is in it. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
 
-## As an artifact
+## In a chat on claude.ai
 
-For sharing, or for comments. `living-summary page` writes the page and its pictures as files. Then:
+You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does not reach its addresses, and it is gone one day. So the page is an artifact, which also keeps the summary. The same way is for sharing one from any computer.
 
-- Declare the database, so that only the owner and editors choose and comment: `{ "db": { "rules": [{ "path": "choices", "read": "view", "write": "admin" }, { "path": "comments", "read": "view", "write": "admin" }, { "path": "seen", "read": "view", "write": "admin" }] } }`.
-- Keep its address: `living-summary describe` with `{ "artifact": "<address>" }`.
-- In every turn, read **all** comments on the artifact itself. Get the collections `choices` and `comments` as files, and take each in with `living-summary take <file>`.
-- It is private until the reader shares it. Never share it yourself.
+**Once, for a new summary**
+
+1. `living-summary page` writes the files, and prints which to publish and the capabilities to declare. Publish them as a new artifact, with the runtime contract that is current. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
+2. Declare the capabilities as they were printed, all at once: a first publish does not take them. Only the owner and editors can then choose and comment.
+3. `living-summary published <address>`.
+
+**In every turn**
+
+1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
+2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, then `living-summary published <address>`.
+
+**The reader sends their comments by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments: take them in as above, answer each with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
+
+**Look at the picture, not at the artifact.** Use `living-summary picture` to check your work. To scroll in the artifact in the reader's browser counts as them having seen it, and then nothing is marked as new.
+
+**When the summary is not on this computer,** such as in a new chat about the same work: find its artifact by the title or ask for its address, download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
+
+It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments.
 
 ## When something is missing
 

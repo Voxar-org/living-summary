@@ -4,13 +4,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { openBrowser } from './open.mjs'
 import { desk, git, temp } from './desk.mjs'
 import { serve } from '../src/serve.mjs'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
+import { magick } from '../src/magick.mjs'
 
 // A made-up app with one start page, whose addresses begin with "/". It draws late, and asks for the focus and scrolls as it starts.
 const script = (name, hue) => `const pages = { '/': 'Rides', '/bill': 'Bill' }
@@ -33,7 +33,7 @@ test('a folder is copied once for the same content, photographed, and forgotten 
   const d = desk(t), dist = app(path.join(d.cwd, 'dist')); await d.ok(['start', 'Rides', '--turn', 'Photo'])
   await d.ok(['add'], part({ now: { folder: 'dist', path: '/bill' } })); const { now, size } = drawn(d), [copy] = copies(d)
   assert.deepEqual(size, [390, 844]); assert.equal(now.copy, copy); assert.equal(now.path, '/bill'); assert.match(copy, /^[0-9a-f]{16}$/); assert.equal(now.folder, undefined)
-  assert.ok(fs.existsSync(path.join(d.dir(), 'live', copy, 'assets', 'app.js'))); assert.equal(String(execFileSync('magick', ['identify', '-format', '%w %h', path.join(d.dir(), 'img', now.img)])), '780 1688')
+  assert.ok(fs.existsSync(path.join(d.dir(), 'live', copy, 'assets', 'app.js'))); assert.equal(String(magick(['identify', '-format', '%w %h', path.join(d.dir(), 'img', now.img)])), '780 1688')
   // What "show" gives can be given back.
   await d.ok(['add'], JSON.parse(await d.ok(['show', 'bill']))); assert.deepEqual(drawn(d).now, now)
   await d.ok(['add'], part({ before: { folder: 'dist' }, now })); assert.equal(copies(d).length, 1); assert.equal(drawn(d).before.copy, copy)
@@ -61,7 +61,7 @@ test('an address is one on this computer that answers and may be in a frame', as
 })
 test('the chat gets the picture, and the files for an artifact are the page and its pictures', async t => {
   const d = desk(t); app(path.join(d.cwd, 'dist')); await d.ok(['start', 'Rides', '--turn', 'Photo']); await d.ok(['add'], part({ now: { folder: 'dist' } }))
-  const file = (await d.ok(['picture'])).trim(), blue = +execFileSync('magick', [file, '-fuzz', '4%', '-fill', 'red', '-opaque', 'hsl(200,60%,80%)', '-format', '%[fx:mean.r-mean.b]', 'info:']); assert.ok(blue > .05, 'the app is in the picture: ' + blue)
+  const file = (await d.ok(['picture'])).trim(), blue = +magick([file, '-fuzz', '4%', '-fill', 'red', '-opaque', 'hsl(200,60%,80%)', '-format', '%[fx:mean.r-mean.b]', 'info:']); assert.ok(blue > .05, 'the app is in the picture: ' + blue)
   // Nobody can press anything on a picture, so it shows both, and says where the app can be used.
   const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); const f = path.join(d.cwd, 'p.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...attachments.live.example, size: [1280, 800] }] }] }], picture: true })); await p.goto(pathToFileURL(f).href)
   await soon(() => p.$$eval('.live-is', x => x.map(e => e.textContent).join()), 'Can be used on the page,Can be used on the page'); assert.deepEqual(await p.$$eval('.live-side,.live-switch,.live-acts', x => x.filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.dataset.side)), ['before', 'now']); assert.deepEqual(p.errors, [])

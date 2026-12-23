@@ -6,10 +6,11 @@ import path from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
 import { bin, desk, git, temp } from './desk.mjs'
 import { folderOf, image, session } from './session.mjs'
+import { magick } from '../src/magick.mjs'
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111', B = 'bbbbbbbb-2222-4222-8222-222222222222'
 // A repository, a home, and a place for transcripts of its own.
-const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
+const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
 const lineOf = (out, re) => out.split('\n').find(l => re.test(l)) || assert.fail(`no line ${re} in:\n${out}`)
 const commit = (d, file, text, message, at, cwd = d.cwd) => { fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true }); fs.writeFileSync(path.join(cwd, file), text); git(cwd, 'add', '-A'); process.env.GIT_COMMITTER_DATE = at; try { git(cwd, 'commit', '-q', '-m', message) } finally { delete process.env.GIT_COMMITTER_DATE } return String(execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd })).trim() }
 
@@ -112,7 +113,7 @@ test('the diff of a file is all its edits in the turn, or what the commit has of
   const long = await d.ok(['past', A, '1', 'long.js']); assert.ok(long.length < 9000, String(long.length)); assert.match(long, /\d+ more lines/)
 })
 test('the pictures of a turn are written once each as PNG, with their time and what they came from', async t => {
-  const d = room(t), s = d.talk(), size = f => String(execFileSync('magick', ['identify', '-format', '%m %w %h', f])); s.says([{ type: 'text', text: 'Like this' }, image('white')]); s.uses('mcp__Sim__control', { action: 'screenshot', device: 'Phone 17' }, [image('red')]); s.uses('mcp__B__navigate', { url: 'http://localhost:3000/bill' }, 'ok')
+  const d = room(t), s = d.talk(), size = f => String(magick(['identify', '-format', '%m %w %h', f])); s.says([{ type: 'text', text: 'Like this' }, image('white')]); s.uses('mcp__Sim__control', { action: 'screenshot', device: 'Phone 17' }, [image('red')]); s.uses('mcp__B__navigate', { url: 'http://localhost:3000/bill' }, 'ok')
   s.uses('mcp__B__computer', { action: 'screenshot' }, [image('green', 'jpg')]); s.edits(d.in('a.js'), 'a', 'b'); s.uses('Read', { file_path: '/tmp/shots/bill.png' }, [{ type: 'text', text: 'x' }, image('blue')]); s.uses('mcp__B__computer', { action: 'screenshot' }, [image('green', 'jpg')])
   s.uses('mcp__B__batch', { actions: [{ name: 'navigate', input: { url: 'http://localhost:3000/map' } }] }, [image('black'), { type: 'text', text: 'Executed on tabId: t1\n  • tabId t0: "X" ("http://x.test/")\n  • tabId t1: "Map" ("http://localhost:3000/map?z=2")' }]); s.says('Next'); s.save()
   assert.match(await d.ok(['past', A]), /Pictures: 5, 3 before the change$/m); const out = await d.ok(['past', A, '1']), dir = out.match(/Pictures, in (\S+):/)[1]; assert.equal(dir, path.join(d.home, 'past', A)); const lines = out.split('\n').filter(l => /\.png/.test(l)), files = lines.map(l => l.match(/\S+\.png/)[0]); assert.equal(files.length, 5)

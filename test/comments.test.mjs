@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { page } from '../src/page.mjs'
 import { attachments } from '../src/attachments/index.mjs'
 import { bin, desk, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 import { openBrowser, website } from './open.mjs'
+import { magick } from '../src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
@@ -18,7 +19,7 @@ const becomes = async (read, want, ms = 5000) => { const end = Date.now() + ms; 
 const json = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}
 // A summary with a pair of real pictures, made by the command.
 const bill = async t => {
-  const d = desk(t), pic = (n, ...a) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, path.join(d.cwd, n)])
+  const d = desk(t), pic = (n, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, path.join(d.cwd, n)])
   pic('a.png', '-draw', 'rectangle 20,20 200,60'); pic('b.png', '-draw', 'rectangle 20,20 200,60', '-draw', 'rectangle 20,300 200,340')
   await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); await d.ok(['no-issues'])
   await d.ok(['add'], [{ id: 'bill', kind: 'changed', title: 'Station replaced by a photo', text: 'As it was asked.', attachments: [{ type: 'pair', what: 'Station replaced', page: 'on the bill', before: 'a.png', now: 'b.png' }] }, { id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows: [{ name: 'Pay', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Lock', cells: ['no', 'yes'] }] }] }])
@@ -35,9 +36,9 @@ test('an agent gets each open comment with its id, its words, where it is, and a
   d.said('k3f9', 'Make the photo larger', photo(d.img)); d.said('p2x8', 'Why not?\nIt works for me', { part: 'where', draw: 0, detail: 'Lock, Web' }); d.said('took', null, {}); d.said('q7q7', 'Say more', { part: 'lost', detail: 'X' })
   const out = await d.ok(['comments']), png = out.match(/\/\S+\.png/)[0]
   assert.match(out, /k3f9\s+Make the photo larger/); assert.match(out, /Station replaced by a photo: Now, on the bill/); assert.match(out, /p2x8\s+Why not\?\s+It works for me/); assert.match(out, /Where it was seen to work: “Lock, Web”/); assert.doesNotMatch(out, /\btook\b/); assert.match(out, /q7q7/); assert.match(out, /answer <id>/); assert.ok(out.length < 700, out)
-  const [w, h] = String(execFileSync('magick', ['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
+  const [w, h] = String(magick(['identify', '-format', '%w %h', png])).split(' ').map(Number); assert.ok(w === 360 && h < 500 && h > 100, `${w} x ${h}`)
   // The mark is drawn where the comment is: just outside the photo, which is at 20,300 of 360 x 640.
-  const mark = String(execFileSync('magick', [png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#d06f00', '-fill', 'black', '-opaque', '#d06f00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
+  const mark = String(magick([png, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '+opaque', '#d06f00', '-fill', 'black', '-opaque', '#d06f00', '-trim', '-format', '%w %h', 'info:'])).split(' ').map(Number); assert.ok(Math.abs(mark[0] - .52 * 360) < 14 && Math.abs(mark[1] - .08 * 640) < 14, mark.join())
   assert.match(await d.ok(['comments', 'p2x8']), /^p2x8/m); assert.doesNotMatch(await d.ok(['comments', 'p2x8']), /k3f9/); await d.no(/no comment "x"/i, ['comments', 'x'])
 })
 test('a spot, a missing picture and a comment without a place are read as well', async t => {
@@ -117,9 +118,9 @@ test('listening needs the local server, and says so in one line', async t => {
 // ---- On the page
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
-const show = async (url, width = 1280, first) => {
+const show = async (url, width = 1280, first, ...told) => {
   const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
-  await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first); await p.goto(url, { waitUntil: 'load' }); return p
+  await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first, ...told); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
 const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
@@ -165,8 +166,8 @@ test('everything in every drawing can be marked, and is found again', async t =>
   const list = [['cost', '.cost>div:nth-child(2)', { detail: 'Storage for photos in a month' }], ['decision', 'figure:nth-child(2) li:nth-child(2) b', { detail: 'Inside the city · A photo, then the ride ends', side: 'Now' }], ['decision', 'figure:nth-child(1) .node', { detail: 'Where was the bike left?', side: 'Before' }], ['lanes', '.call.is.new .txt', { detail: 'Send photo and place', side: 'Now' }], ['moved', 'li:nth-child(2) b', { detail: 'Map · Own sum, without the fee · Uses it' }], ['relations', '[data-id="Ride.riders"] span', { detail: 'Ride.riders' }], ['relations', '[data-id="Ride.price"]>span', { detail: 'Ride.price', nth: 1 }], ['relations', 'section:nth-of-type(1) h4 span', { detail: 'Ride' }], ['states', '[data-id=pause]', { detail: 'Paused' }], ['states', '.links text.new', { detail: 'Photo sent' }], ['table', 'tbody tr:nth-child(3) th', { detail: 'Lock over Bluetooth' }], ['table', 'tbody tr:nth-child(3) td:last-child', { detail: 'Lock over Bluetooth, Android' }], ['timeline', '.track:nth-child(3)>span', { detail: 'Photo' }], ['flow', 'li:nth-child(3) p', { detail: 'Wrong photo, so back' }], ['flow', 'li:nth-child(5) .shot', { picture: 'Done' }], ['pair', 'figcaption>span', {}]]
   const saved = () => Object.values(json(file)); for (const [n, sel, want] of list) { await p.mouse.click(...await at(p, part(n) + sel)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: n, draw: 0, ...want }) }
   await p.mouse.click(...await at(p, part('cost') + 'h2', 5)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: 'cost' }); await p.mouse.click(...await at(p, part('cost') + '>p', 2)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: 'cost', detail: 'More.' })
-  await p.mouse.click(...await at(p, '[data-about="old-locks"] b')); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { issue: 'old-locks' }); await p.keyboard.press('Escape')
-  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.evaluate(() => scrollTo(0, 0)); await wait(200); const was = await places(); assert.equal(was.length, list.length + 2)
+  await p.mouse.click(...await at(p, '[data-about="old-locks"] b')); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { issue: 'old-locks', marked: true }); await p.keyboard.press('Escape')
+  const places = () => p.$$eval('.pin', l => l.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.evaluate(() => scrollTo(0, 0)); await wait(200); const was = await places(); assert.equal(was.length, list.length + 3)
   await p.reload(); await usable(p); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
 })
 for (const w of [1280, 765, 390]) test('marking, writing and reading a comment moves nothing, and all of it fits, at ' + w, async t => {
@@ -254,6 +255,22 @@ test('in an artifact a comment is saved in its database, and what else is there 
   await p.evaluate(() => { window.elsewhere('comments', 'rides-end-anywhere.zzzz', { text: 'Another reader', on: { part: 'bill' }, at: '2026-01-01T10:00:00.000Z' }); window.elsewhere('comments', 'rides-end-anywhere.yyyy', { text: 7, on: null, at: 'x' }); window.elsewhere('comments', 'rides-end-anywhere.xxxx', { text: 'No box', on: { part: 'bill', picture: 'Now', box: 'x' }, at: '2026-01-01T10:00:00.000Z' }) }); assert.equal((await pins(p)).length, 3); assert.equal(await p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), '2 comments wait | Saved. Read in the next turn.')
   const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id, data: x })); await d.ok(['take', 'got.txt']); assert.match(await d.ok(['comments']), /From afar/); assert.deepEqual(p.errors, [])
 })
+test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
+  const d = await bill(t); await d.ok(['page']); const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
+    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []
+    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => { (all[c] ||= {})[id] = x; tell(c) } }) }) }
+    const comments = { canSendToClaude: async () => window.can, anchorFor: async e => ({ path: e.className, x: 0, y: 0 }), sendToClaude: async o => { if (window.refuse) throw { code: window.refuse }; window.calls.push(o); return { threadId: 't1' } } }
+    window.claude = { use: async n => n === 'db' ? db : n === 'comments' ? comments : null }
+  }, can), says = p => p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), note = async (p, text) => { await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, text); await p.keyboard.press('Escape') }
+  const p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
+  await p.click('[data-send]'); await becomes(() => says(p), '1 comment waits | Sent to the agent'); const [one] = await p.evaluate(() => window.calls), id = await p.evaluate(() => Object.keys(window.saved.comments)[0].split('.')[1]); assert.match(one.text, new RegExp(`1 comment waits.*rides-end-anywhere.*${id}`)); assert.doesNotMatch(one.text, /Larger/); assert.equal(one.anchor.path, 'talk')
+  assert.match(await p.evaluate(() => window.saved.sent['rides-end-anywhere'].at), /^\d{4}-/)
+  // One more: there is something to send again, in the same thread.
+  await p.evaluate(() => { window.refuse = 'consent_required' }); await note(p, 'And bold'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Not allowed. Read in the next turn. | Send now')
+  await p.evaluate(() => { window.refuse = null }); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Sent to the agent'); await note(p, 'Third'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), 3); assert.equal((await p.evaluate(() => window.calls[2])).threadId, 't1'); assert.deepEqual(p.errors, [])
+  // Where it cannot be sent, nothing says that it can.
+  for (const can of ['no_session', 'writers_only', 'off']) { const q = await shown(can); await usable(q); await note(q, 'Larger'); await becomes(() => says(q), '1 comment waits | Saved. Read in the next turn.') }
+})
 test('a mark at the edge of a phone stays on the page, does not widen it, and covers no word beside a title', async t => {
   const d = await bill(t); d.said('aaaa', 'At the edge', photo(d.img, [90, 10, 10, 10])); d.said('bbbb', 'All of it', { part: 'where', draw: 0 }); d.said('cccc', 'The title', { part: 'where' }); const { url } = await served(t, d), p = await show(url, 390); await usable(p); await wait(300)
   const r = await p.evaluate(() => ({ wide: [innerWidth, document.documentElement.scrollWidth], out: [...document.querySelectorAll('.pin')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > 390 }).length })); assert.deepEqual(r, { wide: [390, 390], out: 0 })
@@ -272,7 +289,7 @@ test('each issue has a comment box in its row, and what is written there is a co
   const { d, p, all } = await listed(t); assert.equal(await p.$$eval('.issue .own textarea', l => l.filter(e => e.checkVisibility() && !e.disabled).length), 3)
   await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); const [one] = all(); assert.deepEqual([one.text, one.on], ['Is it the phone?', { issue: 'slow-photo' }])
   // It says its words in the box, so nothing lies over the row.
-  assert.deepEqual(await pins(p), []); assert.match(await p.$eval('.talk .wait', e => e.innerText), /1 comment waits/); assert.match(await d.ok(['comments']), /Is it the phone\?[\s\S]*The issue “Slow photo”/)
+  assert.deepEqual(await pins(p), []); await becomes(() => p.$eval('.talk .wait', e => /1 comment waits/.test(e.innerText)), true); assert.match(await d.ok(['comments']), /Is it the phone\?[\s\S]*The issue “Slow photo”/)
   await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await value(p, 'old-lock'), '')
   // Going somewhere else saves as well. Escape puts back what was there.
   await p.click(own('slow-photo')); await p.keyboard.press('End'); await p.keyboard.type(' Or the net?'); await p.click(own('old-lock')); await becomes(() => all(), [{ ...one, text: 'Is it the phone? Or the net?' }]); await p.keyboard.type('Never mind'); await p.keyboard.press('Escape'); assert.equal(await value(p, 'old-lock'), ''); await wait(200); assert.equal(all().length, 1)
@@ -325,6 +342,27 @@ test('a box around several things in a drawing marks them all, is found again, a
   assert.match(await d.ok(['comments']), /These four\n\s+Where it was seen to work: “Pay, Web”, “Pay, Phone”, “Lock, Web”, “Lock, Phone”/); await p.keyboard.press('Escape'); await wait(100); const pin = await rect(p, '.pin'); near([pin.l, pin.b], [b.r, all.t], 24); await p.reload(); await usable(p); await at(p, grid + 'tr:nth-child(1) td:nth-child(2)', 8, 10); near(Object.values(await rect(p, '.pin')), Object.values(pin), 1)
   // One thing in the box is that thing. Less than one thing is the thing that it is in.
   await p.keyboard.press('c'); const one = await rect(p, grid + 'tr:nth-child(1) td:nth-child(3)'); await drag(p, [one.l + 5, one.t + 5], [one.r - 5, one.b - 5]); await write(p, 'x'); assert.deepEqual(last().on, { part: 'where', draw: 0, detail: 'Pay, Phone' }); await drag(p, [one.l + 6, one.t + 6], [one.l + 22, one.t + 14]); await write(p, 'x'); assert.deepEqual(last().on, { part: 'where', draw: 0, detail: 'Pay, Phone' }); assert.deepEqual(p.errors, [])
+})
+test('a comment that is made on an issue with the comment tool is one of its own, beside what is written in its box', async t => {
+  const { d, p, all } = await listed(t), b = '[data-about="slow-photo"] b'; await p.click(own('slow-photo')); await p.keyboard.type('In the box'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1)
+  await marking(p); await p.mouse.click(...await at(p, b)); await write(p, 'With the tool'); await p.keyboard.press('Escape'); assert.deepEqual(all().map(c => [c.text, c.on]), [['In the box', { issue: 'slow-photo' }], ['With the tool', { issue: 'slow-photo', marked: true }]])
+  assert.equal(await value(p, 'slow-photo'), 'In the box'); assert.equal((await pins(p)).length, 1); await p.reload(); await usable(p); await becomes(() => value(p, 'slow-photo'), 'In the box'); assert.equal((await pins(p)).length, 1)
+  // Also where the box is empty.
+  await marking(p); await p.mouse.click(...await at(p, '[data-about="old-lock"] b')); await write(p, 'Which one?'); assert.equal(await value(p, 'old-lock'), ''); assert.match(await d.ok(['comments']), /With the tool\n\s+The issue “Slow photo”/); assert.deepEqual(p.errors, [])
+})
+test('Cmd+Enter in the box of an issue leaves the box, and Enter alone does not', async t => {
+  const { p, all } = await listed(t), inIt = () => p.evaluate(q => document.activeElement === document.querySelector(q), own('slow-photo')); await p.click(own('slow-photo')); await p.keyboard.type('One'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); assert.equal(await inIt(), true)
+  await p.keyboard.type(' more'); await enter(p, 'Control'); await becomes(inIt, false); assert.equal(all()[0].text, 'One more'); assert.equal(await value(p, 'slow-photo'), 'One more'); assert.deepEqual(p.errors, [])
+})
+test('a space that is written while the words before it are saved stays', async t => {
+  const { p, all } = await listed(t); await p.evaluate(() => { const f = fetch; window.fetch = async (u, o) => { if (o?.method === 'PUT') await new Promise(r => { window.go = r }); return f(u, o) } }); await p.click(own('slow-photo')); await p.keyboard.type('Make it'); await p.keyboard.press('Enter'); await becomes(() => p.evaluate(() => !!window.go), true); await p.keyboard.type(' ')
+  await p.evaluate(() => window.go()); await becomes(() => all().length, 1); await wait(200); await p.keyboard.type('fast'); assert.equal(await value(p, 'slow-photo'), 'Make it fast'); assert.deepEqual(p.errors, [])
+})
+test('a box can be drawn from anywhere on the page, and marks what it is on', async t => {
+  const { p, last } = await begin(t); await marking(p); const r = await rect(p, '[data-part=bill] h2'), aims = () => p.$eval('.aim', e => !e.hidden && e.classList.contains('drawn'))
+  await p.mouse.move(r.l + 6, r.t + 4); await p.mouse.down(); await p.mouse.move(r.l + 90, r.b - 4, { steps: 4 }); assert.equal(await aims(), true, 'the box shows while it is drawn'); await p.mouse.up(); await write(p, 'x'); assert.deepEqual(last().on, { part: 'bill' })
+  // From the title down over a picture: the picture.
+  const q = await rect(p, now); await drag(p, [q.l + 20, r.t + 4], [q.r - 20, q.t + (q.b - q.t) * .6]); await write(p, 'y'); const { box, ...on } = last().on; assert.equal(on.picture, 'Now'); near([box[1], box[3]], [0, 60], 1.5); assert.deepEqual(p.errors, [])
 })
 test('a box that begins beside a picture marks the picture it is on', async t => {
   const { d, p, last } = await begin(t); await marking(p); const [x, y] = await at(p, '[data-part=bill] figcaption', 97, 50), r = await rect(p, now); await drag(p, [Math.min(x, r.r - 10), y], [r.l + (r.r - r.l) * .5, r.t + (r.b - r.t) * .2]); await write(p, 'The top'); const { box, ...on } = last().on; assert.deepEqual(on, { part: 'bill', draw: 0, picture: 'Now', img: d.img }); assert.equal(box[1], 0); near([box[0], box[3]], [50, 20], 1.5); assert.deepEqual(p.errors, [])
