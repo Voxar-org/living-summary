@@ -14,13 +14,20 @@ const html = typeOf('x.html'), json = typeOf('x.json')
 // Another website that is open in the same browser reaches this address too. It cannot give our name as both the host and the origin.
 const ours = q => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(q.headers.host || '') && (!q.headers.origin || q.headers.origin === 'http://' + q.headers.host) && q.headers['content-type'] === 'application/json'
 // The most a request may hold, by the file it is for.
-const most = { 'choices.json': 1000, 'comments.json': 9000, 'seen.json': 1000, 'sent.json': 1000 }
+const most = { 'choices.json': 1000, 'comments.json': 16000, 'seen.json': 1000, 'sent.json': 1000 }
+// How long the reader has to be still before the agent gets what they wrote, and how long something half written may hold what is saved, in ms.
+const still = +(process.env.LIVING_SUMMARY_QUIET || 10000), longest = 120000
 export function serve(folder) {
   const root = path.resolve(folder), end = (r, code, type, body) => { r.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); r.end(body) }, no = (r, code, why) => end(r, code, 'text/plain', why)
   // The agents that wait for comments, by folder. Each holds its connection open, so one that was stopped in any way is gone from here at once.
   const listeners = new Map(), listen = (q, r, dir) => {
-    const l = listeners.get(dir) || new Set(); listeners.set(dir, l); l.add(r); r.on('close', () => l.delete(r)); r.writeHead(200, { 'cache-control': 'no-store' }); r.flushHeaders(); if (comments.unread(dir)) r.end('sent')
+    const l = listeners.get(dir) || new Set(); listeners.set(dir, l); l.add(r); r.on('close', () => l.delete(r)); r.writeHead(200, { 'cache-control': 'no-store' }); r.flushHeaders(); comments.unread(dir) ? r.end('sent') : soon(dir)
   }
+  // What the reader wrote goes to whoever listens when they have been still for a while. busy: when they were last seen writing something more.
+  const busy = new Map(), timers = new Map()
+  // How long until then, or nothing when there is nothing new or nobody to give it to.
+  const left = dir => { const s = listeners.get(dir)?.size && summary(dir), last = s && comments.news(s, dir).at, now = Date.now(); if (!last) return; const at = Math.min(now, Date.parse(last)); return Math.max(at + still, Math.min((busy.get(dir) || 0) + still, at + longest)) - now }
+  const soon = dir => { clearTimeout(timers.get(dir)); const ms = left(dir); if (ms !== undefined) timers.set(dir, setTimeout(() => { try { left(dir) > 0 ? soon(dir) : send(dir) } catch (e) { console.error(e) } }, Math.max(0, ms))) }
   const send = dir => { comments.send(dir); for (const r of listeners.get(dir) || []) r.end('sent') }
   const summary = dir => load(path.join(dir, 'summary.json')), put = (q, r, dir, name) => {
     let body = ''
@@ -30,7 +37,9 @@ export function serve(folder) {
       try {
         if (name === 'sent.json') send(dir)
         else if (name === 'comments.json') { if (!c || !comments.valid(c.id, c)) return no(r, 400, 'Not a comment'); comments.save(dir, [[c.id, c]]) }
-        else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn, dir) } else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
+        else if (name === 'seen.json') { const s = summary(dir); if (!s || c?.id !== s.id || !s.turns.some(t => t.id === c.turn)) return no(r, 400, 'Not a turn'); see(s, c.turn, dir) }
+        else { if (!c || !valid(c.id, c)) return no(r, 400, 'Not a choice'); save(dir, [[c.id, c]]) }
+        if (name === 'comments.json' || name === 'choices.json') soon(dir)
         end(r, 200, json, '{}')
       } catch (e) { console.error(e); no(r, 500, 'Not saved') }
     })
@@ -48,6 +57,7 @@ export function serve(folder) {
       if ((Object.hasOwn(most, name) || name === 'listen') && fs.existsSync(dir) && ['summary.json', 'index.html'].some(x => fs.existsSync(path.join(dir, x)))) {
         if (name === 'listen') return ours(q) ? listen(q, r, dir) : no(r, 403, 'Not from the command')
         if (q.method === 'PUT') return put(q, r, dir, name)
+        if (name === 'comments.json' && q.url.endsWith('?writing')) busy.set(dir, Date.now())
         return end(r, 200, json, JSON.stringify(name === 'choices.json' ? read(dir) : name === 'comments.json' ? { ...comments.state(summary(dir), dir), listening: !!listeners.get(dir)?.size } : {}))
       }
       if (at.endsWith('/')) { const s = summary(f); if (s) return end(r, 200, html, page({ summaries: [{ ...s, seen: seenTo(s, f) }], choices: read(f), comments: comments.read(f), about: '' })); if (at === '/' && !fs.existsSync(path.join(f, 'index.html'))) return root === path.resolve(home()) ? end(r, 200, html, front()) : no(r, 404, 'Not found') }

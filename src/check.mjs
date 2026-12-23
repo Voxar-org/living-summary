@@ -1,7 +1,7 @@
 // What a pull request waits for in one summary, and what to remind the reader of after it. The command and the block before a pull request both ask here.
 import path from 'node:path'
 import { read, sorted } from './issues.mjs'
-import { open } from './comments.mjs'
+import { explain as toExplain, open } from './comments.mjs'
 import { dirOf } from './store.mjs'
 import { lost } from './pictures.mjs'
 export function waits(s) {
@@ -9,7 +9,7 @@ export function waits(s) {
   // A comment is a request, so it comes first.
   list('Comments to answer first:', open(s, dirOf(s)).map(c => ({ title: c.text.trim().split('\n')[0], id: c.id })))
   if (s.told !== last.id) wait.push(`The turn "${last.name}" says nothing about issues. Add what was found and left with "issue", or say that there is none with "no-issues".`)
-  list('To explain first, as the reader asked. Give more with: issue "<title>" --change <issue> --text "<more>" --attach <file>', explain); list('To decide, by the reader, on the page:', decide); list('To fix first:', next)
+  list(toExplain, explain); list('To decide, by the reader, on the page:', decide); list('To fix first:', next)
   const gone = lost(s, dirOf(s)); if (gone.length) wait.push(`Missing pictures in ${path.join(dirOf(s), 'img')}: ${gone.join(', ')}`)
   return { wait, later: later.map(line) }
 }

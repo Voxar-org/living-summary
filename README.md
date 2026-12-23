@@ -54,7 +54,7 @@ A place on a picture belongs to that picture. When the picture is replaced, or w
 
 A live view is marked in the same way, and nothing in the app is pressed by it. In a copied app the thing that is pointed at is outlined, and the comment keeps its name and its page. So the mark goes along when the app scrolls, and is found again when the app starts over or a later build has it. While it is out of sight, or the app is on another page, the mark waits at the corner of the app and says where it belongs. In an app at an address or in an artifact only the place in the window is known.
 
-An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment, and then offers "Send to the agent". Otherwise the page says that comments are saved and read in the next turn.
+An agent reads the comments first in every turn. It can also listen in the background: it holds a connection to the local server, so the page knows whether one listens at that moment. What the reader writes then reaches it by itself, together, when nothing more was written for ten seconds. "Send now" does not wait. While something is being written the rest is held, for two minutes at most. An issue that the reader wants explained reaches it in the same way, but no other choice does. The agent is given only what is new to it, and the names of what it has not answered. Without one that listens, the page says that comments are saved and read in the next turn, and the commands that an agent runs in a turn remind it to listen.
 
 The reader's comments and the agent's answers are kept in separate files, so neither can overwrite the other.
 

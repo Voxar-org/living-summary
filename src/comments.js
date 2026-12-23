@@ -282,8 +282,8 @@ function tellNotes() {
   const t = $('.talk', view); if (!t) return
   const list = listed(), open = list.length > 0 && waits(list[0]), before = time => list.every(k => notes.get(k).at <= time), w = $('.wait', t), hint = $('.hint', t)
   t.classList.toggle('done', !open); w.hidden = !list.length; $('b', w).textContent = counts(list.length, 'comment', open ? (list.length === 1 ? 'waits' : 'wait') : 'answered')
-  $('small', w).textContent = !open ? 'See the answers' : agent.listening ? 'An agent is listening' : before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.'
-  $('[data-send]', w).hidden = !open || !agent.listening; hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box on a picture`
+  $('small', w).textContent = !open ? 'See the answers' : before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.'
+  $('[data-send]', w).hidden = !open || !agent.listening || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box on a picture`
 }
 let going = 0
 async function goTo(key) {
@@ -311,7 +311,8 @@ if ($('.talk')) (async () => {
     const all = (await database()).collection('comments')
     all.onSnapshot(s => { if (s.docs.map(d => hearNote(d.id, d.data())).some(Boolean)) drawNotes(); if (!s.metadata.fromCache && !keepNote) { keepNote = (key, c) => all.doc(key).set(c); mayNote(true) } }, e => { console.error(e); mayNote(false) }); return
   }
-  const ask = async () => hearAll(await load('comments.json')); await ask()
+  // While something is being written, the agent does not get the rest yet.
+  const ask = async () => hearAll(await load(`comments.json${(writing && dirty()) || boxes.some(b => b.field === document.activeElement && changed(b)) ? '?writing' : ''}`)); await ask()
   keepNote = (key, c) => store('comments.json', { id: key, ...c }); sendNotes = async () => { await store('sent.json', {}); await ask() }; mayNote(true)
   // Asked while the page is looked at: an agent may begin or stop listening, and answer.
   let lost = false; setInterval(() => { if (document.visibilityState === 'visible') ask().then(() => { lost = false }, e => { if (!lost) console.warn(e); lost = true; agent.listening = false; tellNotes() }) }, 2000)

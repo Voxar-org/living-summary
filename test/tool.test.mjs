@@ -144,7 +144,7 @@ test('the server goes on with the new version when the tool is changed, at the s
 })
 test('a reader who asks for more on an issue gets it first, and then chooses again', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'explain', '--said', 'what is slow?']); assert.match(await d.ok(['show']), /slow-photo.*Explain more/); await d.no(/To explain[\s\S]*slow-photo/, ['check'])
-  const out = await d.ok(['turn', 'Photo']); assert.match(out, /Explain first[\s\S]*slow-photo/); assert.doesNotMatch(out, /Not decided/)
+  const out = await d.ok(['turn', 'Photo']); assert.match(out, /explain first[\s\S]*slow-photo/); assert.doesNotMatch(out, /Not decided/)
   // Other words for the title explain nothing.
   await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo']); await d.no(/To explain/, ['check']); await d.ok(['issue', 'The photo is slow', '--change', 'slow-photo', '--text', 'It is sent twice.']); await d.ok(['no-issues'])
   assert.match(await d.ok(['show']), /slow-photo.*not decided/); await d.no(/To decide[\s\S]*slow-photo/, ['check']); assert.deepEqual(d.saved().issues[0].turns, ['return', 'photo'])
