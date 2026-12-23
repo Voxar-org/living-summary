@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { all, ask, away, home, place } from './store.mjs'
+import { all, ask, away, home, place, slashed } from './store.mjs'
 import { bytesOf, copied, fromFile, hunksOf, inFolder, mainOf, ofProject, read, rootOf, sessions } from './transcript.mjs'
 import { magick } from './magick.mjs'
 
@@ -18,7 +18,7 @@ function spans(l) { const out = []; for (const n of new Set(l)) { const s = out.
 const turnsAre = l => `turn${new Set(l).size === 1 ? '' : 's'} ${spans(l)}`
 
 // Its own project's files are named from its root, others' with the project before them.
-const nameOf = (f, main) => f.main === main ? f.rel : f.main ? `${path.basename(f.main)}/${f.rel}` : f.rel.replace(new RegExp(`^${os.homedir()}(?=/)`), '~')
+const nameOf = (f, main) => f.main === main ? f.rel : f.main ? `${path.basename(f.main)}/${f.rel}` : f.rel.startsWith(slashed(os.homedir()) + '/') ? '~' + f.rel.slice(os.homedir().length) : f.rel
 const lines = f => f.binary ? 'binary' : [f.added && `+${f.added}`, f.removed && `−${f.removed}`].filter(Boolean).join(' '), about = (f, main) => [nameOf(f, main), lines(f), f.deleted ? '(gone)' : f.created && '(new)'].filter(Boolean).join(' ')
 // The files that say most of what was done come first: tests, and what a tool wrote, after the others.
 const aside = f => /(^|\/)(__tests__|tests?|spec|generated|snapshots?|meta)\/|\.(test|spec)\.|(^|[-.])lock\b/i.test(f.rel), biggest = t => [...t.files.values()].sort((a, b) => aside(a) - aside(b) || b.added + b.removed - a.added - a.removed)
@@ -36,7 +36,7 @@ function did(t, main) {
 function covered(s, turns, same) { const out = new Map(), end = turns.reduce((m, t) => t.end > m ? t.end : m, ''); for (const x of s.turns) if (x.at) { const m = minute(x.at), t = turns.findLast(t => minute(t.at) <= m); if (t && m <= minute(end) && (same || minute(t.at) === m)) out.set(t.n, x.name) } return out }
 // The summaries of the repositories a session worked in, each with the turns it has.
 function had(session, summaries) {
-  const seen = new Map(), add = (repo, branch) => seen.set(repo, [...(seen.get(repo) || []), branch]); for (const [cwd, branch] of session.places) add(rootOf(path.join(cwd, 'x'))?.common || cwd, branch)
+  const seen = new Map(), add = (repo, branch) => seen.set(repo, [...(seen.get(repo) || []), branch]); for (const [cwd, branch] of session.places) add(rootOf(path.join(cwd, 'x'))?.common || slashed(cwd), branch)
   // Of another project only the branch it has now is known.
   const others = new Map(session.turns.flatMap(t => of(t, 'change').map(e => rootOf(e.path))).filter(r => r && !seen.has(r.common)).map(r => [r.root, r.common])); for (const [root, repo] of others) add(repo, place(root).branch)
   return summaries.filter(s => seen.has(s.repo)).map(s => ({ s, turns: covered(s, session.turns, s.branches.some(b => seen.get(s.repo).includes(b))) })).filter(x => x.turns.size)
@@ -137,7 +137,8 @@ function shots(s, t, which) {
   return [`Pictures, in ${dir}:`, ...out.slice(0, PAGE), out.length > PAGE && `  ${out.length - PAGE} more there`]
 }
 
-function diff(l, file, main) {
+function diff(l, given, main) {
+  const file = slashed(given)
   const files = new Map(); for (const t of l) for (const [k, f] of t.files) files.set(k, { f, from: [...(files.get(k)?.from || []), ...f.from] })
   const all = [...files.values()].map(x => ({ ...x, name: nameOf(x.f, main) })), hits = all.filter(x => x.name === file || x.name.endsWith('/' + file) || file.endsWith('/' + x.f.rel)), [x] = hits
   if (hits.length !== 1) throw new Error(`${hits.length ? `"${file}" is more than one file` : `"${file}" was not changed there`}. ${hits.length ? 'They are' : 'These were'}: ${cut((hits.length ? hits : all).map(x => x.name).join(', '), 600) || 'none'}`)

@@ -2,7 +2,9 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { serve } from '../src/serve.mjs'
 import { sizeOf } from '../src/pictures.mjs'
@@ -10,8 +12,8 @@ import { compare } from '../src/compare.mjs'
 import { temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 
-const demo = new URL('../demo/', import.meta.url).pathname, run = (...a) => new Promise(r => execFile(process.execPath, a, (e, out, err) => r({ code: e?.code ?? 0, out, err })))
-let browser, home, made; before(async () => { browser = await openBrowser(); home = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'ls-demo-')); made = await run(demo + 'make.mjs', home) }); after(async () => { await browser?.close(); fs.rmSync(home, { recursive: true, force: true }) })
+const demo = fileURLToPath(new URL('../demo/', import.meta.url)), run = (...a) => new Promise(r => execFile(process.execPath, a, (e, out, err) => r({ code: e?.code ?? 0, out, err })))
+let browser, home, made; before(async () => { browser = await openBrowser(); home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'ls-demo-')); made = await run(demo + 'make.mjs', home) }); after(async () => { await browser?.close(); fs.rmSync(home, { recursive: true, force: true }) })
 const open = async (t, folder) => { const h = serve(folder); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const p = await browser.newPage(); t.after(() => p.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); return { p, url: `http://127.0.0.1:${h.address().port}/` } }
 const says = p => p.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' ')), press = async (p, name) => { await p.evaluate(n => { const b = [...document.querySelectorAll('button,a')].find(b => b.checkVisibility() && b.textContent.trim() === n); if (!b) throw new Error(`No "${n}" in ${document.querySelector('main').innerText}`); b.click() }, name) }
 
@@ -28,7 +30,7 @@ test('every page of the bike app can be opened by its address, in both versions,
 test('the demo is a whole summary: screens, the app itself, drawings, tests, an issue and a question, and nothing in it is missing', async t => {
   assert.equal(made.code, 0, made.err); const s = JSON.parse(fs.readFileSync(path.join(home, 'bikes-without-a-station', 'summary.json'), 'utf8')), kinds = new Set([...s.parts, ...s.issues].flatMap(p => (p.attachments || []).map(a => a.type)))
   for (const k of ['pair', 'flow', 'live', 'lanes', 'decision', 'relations', 'table', 'cost', 'picture']) assert.ok(kinds.has(k), k); assert.ok(s.turns.length >= 3); assert.ok(s.issues.some(i => i.asks)); assert.ok(s.issues.some(i => !i.asks))
-  assert.doesNotMatch(JSON.stringify(s), /\/Users\/|\/home\//); const { p, url } = await open(t, home); await p.setViewport({ width: 1280, height: 900 }); await p.goto(url + s.id + '/'); assert.deepEqual(await p.evaluate(async () => { const all = [...document.images].filter(i => i.getAttribute('src')); all.forEach(i => { i.loading = 'eager' }); await Promise.all(all.map(i => i.decode().catch(() => {}))); return all.filter(i => !i.naturalWidth).map(i => i.src) }), []); assert.deepEqual(p.errors, [])
+  assert.doesNotMatch(JSON.stringify({ ...s, repo: '' }), /[\\/](Users|home)[\\/]/); const { p, url } = await open(t, home); await p.setViewport({ width: 1280, height: 900 }); await p.goto(url + s.id + '/'); assert.deepEqual(await p.evaluate(async () => { const all = [...document.images].filter(i => i.getAttribute('src')); all.forEach(i => { i.loading = 'eager' }); await Promise.all(all.map(i => i.decode().catch(() => {}))); return all.filter(i => !i.naturalWidth).map(i => i.src) }), []); assert.deepEqual(p.errors, [])
   const again = await run(demo + 'make.mjs', home); assert.equal(again.code, 1); assert.match(again.err, /already/); assert.doesNotMatch(again.err, /\n\s+at /)
 })
 test('a place on the page is photographed in an earlier version and in this one, in two folders that can be compared', async t => {

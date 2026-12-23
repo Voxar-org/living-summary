@@ -1,4 +1,5 @@
 // Claude Code runs this before and after a command (hooks/hooks.json). Before: a pull request is stopped while its summary waits for something. After: what was left for later is brought up.
+import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { near, place } from './store.mjs'
@@ -36,7 +37,8 @@ export function steps(line, cd = [], values = {}) {
   }
   return out
 }
-export const goTo = (cwd, cd) => cd.reduce((d, c) => path.resolve(d, c.replace(/^~(?=\/|$)/, process.env.HOME)), cwd)
+// On Windows the shell is Git's, which writes C:/ as /c/.
+export const goTo = (cwd, cd, p = path) => cd.reduce((d, c) => p.resolve(d, (p.sep === '\\' ? c.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : c).replace(/^~(?=\/|$)/, () => os.homedir())), cwd)
 // Does the line open a pull request? Then { head: the branch it names, cd: the folders it goes to first }.
 export function opens(line) {
   for (const { name, args, cd } of steps(line)) {
