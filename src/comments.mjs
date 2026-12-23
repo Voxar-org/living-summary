@@ -69,7 +69,9 @@ export const line = (c, s, dir) => {
 export const waiting = n => `${n} ${n === 1 ? 'comment waits' : 'comments wait'}`
 const bullets = l => l.map(i => `- ${i.title} (${i.id})`)
 export const explained = l => [[l.filter(i => !i.asks), 'issue'], [l.filter(i => i.asks), 'question']].filter(([l]) => l.length).map(([l, what]) => [`To explain first, as the reader asked. Give more with: ${what} "<title>" --change <${what}> --text "<more>" --attach <file>`, ...bullets(l)].join('\n'))
-export const toFix = l => l.length ? [['To fix first, as the reader chose. When one is fixed: fixed <issue>', ...bullets(l)].join('\n')] : []
+// A suggested fix that was accepted is given in full, since it is what the reader agreed to.
+const way = ({ accepted: f }) => !f ? '' : `\n  ${f.title ? `The reader accepted this fix${f.withdrawn ? ', which you withdrew. Ask them before you do it' : ', so do it in this way'}: ${f.title} (${f.id}). ${f.text}` : `The reader accepted a suggested fix that is not known here: ${f.id}. Ask them which they meant`}`
+export const toFix = l => l.length ? [['To fix first, as the reader chose. When one is fixed: fixed <issue>', ...l.map(i => bullets([i])[0] + way(i))].join('\n')] : []
 // All the open ones, given to the agent with what to explain and to fix: they are read from now on. So is what was skipped or taken back since it read last. fresh: only what is new to it, and the rest of the comments by name.
 export function give(s, dir, fresh) {
   // Before they are read, so that one that is saved meanwhile is never taken for read.

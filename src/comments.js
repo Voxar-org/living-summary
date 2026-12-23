@@ -331,7 +331,7 @@ addEventListener('keydown', e => {
 
 // ---- How many wait, and whether an agent listens. What waits is a comment, by its key, or the row of an issue with a choice.
 // Where nobody listens, the reader's choices are sent as the comments are: those that an agent has to know at once, by the rule of news() in comments.mjs. Only what is saved, since that is where the agent looks.
-const acts = c => ['next', 'explain', 'skip'].includes(c), differs = ({ saved, dataset }, was) => saved.at > was.at && saved.choice !== was.choice && (acts(saved.choice) || (!('asks' in dataset) && acts(was.choice)))
+const acts = c => ['next', 'explain', 'skip'].includes(c), differs = ({ saved, dataset }, was) => saved.at > was.at && (saved.choice !== was.choice || saved.fix !== was.fix) && (acts(saved.choice) || (!('asks' in dataset) && acts(was.choice)))
 const unsent = r => differs(r, r.known), ownRows = () => issues.filter(r => r.closest('.view') === view), choicesNow = () => agent.byHand ? ownRows().filter(r => !r.hidden && (differs(r, r.made) || unsent(r))) : []
 const isRow = x => x instanceof Element, counts = (n, one) => `${n} ${n === 1 ? one : one + 's'}`
 // With both there is no room for more words on a narrow phone.
@@ -359,13 +359,13 @@ for (const b of $$('[data-send]')) b.onclick = async () => { b.disabled = true; 
 
 // In an artifact nobody listens. The platform can bring the agent back to the chat, but only when the reader presses something, and only for those who may edit. What it is told is where to look, since the comments and the choices themselves are in the database. sent has when that was, and the choices that went (told), by the issue's own id.
 async function byHand() {
-  const sent = (await database()).collection('sent'); sent.onSnapshot(s => { const d = s.docs.find(d => d.id === view.id)?.data(); if (typeof d?.at === 'string' && d.at > agent.sent) { agent.sent = d.at; for (const r of ownRows()) { const c = d.told?.[r.dataset.about]; if (c?.at > r.known.at) r.known = { choice: c.choice, at: c.at } } tellNotes() } }, e => console.error(e))
+  const sent = (await database()).collection('sent'); sent.onSnapshot(s => { const d = s.docs.find(d => d.id === view.id)?.data(); if (typeof d?.at === 'string' && d.at > agent.sent) { agent.sent = d.at; for (const r of ownRows()) { const c = d.told?.[r.dataset.about]; if (c?.at > r.known.at) r.known = { choice: c.choice, at: c.at, ...(c.fix && { fix: c.fix }) } } tellNotes() } }, e => console.error(e))
   const talk = await claude.use('comments'); if (!talk?.sendToClaude) return
   const look = async () => { const can = await talk.canSendToClaude().catch(e => { console.warn(e); return 'off' }) === 'available'; if (can === agent.byHand) return; agent.byHand = can; tellNotes(); if (keepNote) mayNote(true) }; chosen = tellNotes
   let thread = null
   sendNotes = async () => {
     const open = mine().filter(waits), rows = choicesNow().filter(unsent).map(r => [r, r.saved]), at = new Date().toISOString(); if (!agent.byHand || !(open.length + rows.length)) return
-    const names = c => rows.filter(([, s]) => c ? s.choice === c : !acts(s.choice)).map(([r]) => r.dataset.about), parts = [['Comments', open.map(k => k.split('.')[1])], ['To fix', names('next')], ['To explain', names('explain')], ['Skipped', names('skip')], ['Taken back', names()]].filter(([, l]) => l.length)
+    const names = c => rows.filter(([, s]) => c ? s.choice === c : !acts(s.choice)).map(([r, s]) => r.dataset.about + (s.fix ? ` (as suggested: ${s.fix})` : '')), parts = [['Comments', open.map(k => k.split('.')[1])], ['To fix', names('next')], ['To explain', names('explain')], ['Skipped', names('skip')], ['Taken back', names()]].filter(([, l]) => l.length)
     // The names come last, since a long text is cut.
     const text = `${howMany([...open, ...rows.map(([r]) => r)])} in the living summary “${view.id}”. All of it is in this page's database, in the collections comments and choices. ${parts.map(([what, l]) => `${what}: ${l.join(', ')}.`).join(' ')}`.slice(0, 1000)
     // One thread for each visit, so that they do not pile up.

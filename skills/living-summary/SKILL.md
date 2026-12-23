@@ -105,10 +105,18 @@ Each issue has four buttons and a comment box on the page. There is no choice un
 | Choice | You |
 |---|---|
 | None | Leave it in the list. Name it when you ask to open a pull request |
-| Fix (`next`) | Fix it before anything else: at once when `listen` gives it, else first in the next turn. Then `living-summary fixed <issue>`. It allows that fix and nothing beyond it. If `listen` says that they took it back, stop, and say what you had done already |
+| Fix (`next`) | Fix it before anything else: at once when `listen` gives it, else first in the next turn. If they accepted a suggested fix, it is given with it: do it in that way, and if that turns out not to work, stop and say so before you do another. Then `living-summary fixed <issue>`. It allows that fix and nothing beyond it. If `listen` says that they took it back, stop, and say what you had done already |
 | Fix later | Remind them after the pull request, and when the next task starts |
 | Don't fix | Leave it |
 | Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what. Then the choice is theirs again |
+
+**Suggest fixes.** Where you know how an issue can be fixed, say it on the issue: `living-summary suggest <issue> "<what to do>" --text "<how, what gets better, and what it costs or risks>"`. The reader opens them there, and accepts one with a click: that is the choice `next`, with your suggestion in it.
+
+- **Only what can be done, and that you would do.** Look at the code first, and be sure that it solves the issue here, with what the project has. What you did not check, the text says.
+- **Several are good when they are really different:** a small fix now and a thorough one, or two ways that cost different things. Not the same one in other words, and none that is there only to make a choice.
+- **None is right when there is nothing real to suggest.** Never fill the list, and never suggest "look into it".
+- **In the reader's words,** as an issue is. The title says what is done: "Search by address too".
+- One that no longer holds: `living-summary suggest <issue> --withdraw <fix>`. What they accepted stays as it was. If they accept one in the chat: `living-summary choose <issue> next --fix <fix> --said "<their words>"`.
 
 **Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
 

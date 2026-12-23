@@ -116,7 +116,8 @@ if (!plain) { history.scrollRestoration = 'manual'; let timer; addEventListener(
 
 // ---- Issues: one click chooses, and is saved where the page is: by the local server, or in the artifact's database
 const issues = $$('[data-issue]'), many = (n, what) => `${n} ${n === 1 ? 'issue' : 'issues'} ${what}`
-const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at })
+// fix: the suggested fix that was accepted, with the choice to fix it.
+const said = r => ({ choice: r.dataset.choice || null, at: r.dataset.at, ...(r.dataset.fix && { fix: r.dataset.fix }) })
 // chosen: said when a choice is saved, or comes from where they are saved. comments.js listens.
 let keep, tell, chosen = () => {}
 // A page with no place to save (a file, a plain website, an artifact without a database) is a copy to look at. All of it can be tried there, stays until the page is closed, and this is said when somebody does. Empty where things are saved.
@@ -124,8 +125,10 @@ let copy = ''
 const lookOnly = () => { copy = 'This is a copy. Nothing is saved here.' }
 // The time of a choice or a comment that comes after another one.
 const later = was => new Date(Math.max(Date.now(), (Date.parse(was) || 0) + 1)).toISOString()
-function put(r, { choice, at }) {
-  r.dataset.choice = choice || ''; r.dataset.at = at
+function put(r, { choice, at, fix }) {
+  r.dataset.choice = choice || ''; r.dataset.at = at; if (choice === 'next' && fix) r.dataset.fix = fix; else delete r.dataset.fix
+  for (const b of $$('[data-accept]', r)) { const is = b.dataset.accept === r.dataset.fix; b.setAttribute('aria-pressed', is); b.textContent = is ? 'Accepted' : 'Accept' }
+  const line = $('.fixes summary small', r), accepted = $('[data-accept][aria-pressed=true]', r); if (line) line.textContent = accepted ? `Accepted: ${accepted.dataset.title}` : ''
   for (const b of $$('[data-choose]', r)) b.setAttribute('aria-pressed', b.dataset.choose === choice)
   tally(r.closest('.view'))
 }
@@ -143,7 +146,7 @@ const unasked = (r, c) => c?.choice === 'explain' && r.dataset.explained > c.at 
 function hear(id, c) {
   const r = issues.find(r => r.dataset.issue === id); if (r) c = unasked(r, c)
   const b = r && c && (c.choice === null || $$('[data-choose]', r).some(b => b.dataset.choose === c.choice))
-  if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at }; put(r, r.saved); chosen() }
+  if (b && typeof c.at === 'string' && c.at > r.dataset.at) { r.saved = { choice: c.choice, at: c.at, ...(c.choice === 'next' && typeof c.fix === 'string' && { fix: c.fix }) }; put(r, r.saved); chosen() }
 }
 const note = (r, text) => { $('[role=status]', r.closest('.issues')).textContent = text }
 // One at a time for each issue: the last click is what ends up saved.
@@ -167,9 +170,13 @@ for (const r of issues) {
   // known: the choice that the agent has, first the one it made the page with (made).
   r.made = r.known = r.saved = said(r); const c = unasked(r, recall(r.closest('.view').id).choices?.[r.dataset.issue])
   if (c?.at > r.dataset.at) put(r, c)
-  for (const b of $$('[data-choose]', r)) b.onclick = () => { put(r, { choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose, at: later(r.dataset.at) }); chosenLast(r); send(r) }
+  const choose = c => { put(r, { ...c, at: later(r.dataset.at) }); chosenLast(r); send(r) }
+  for (const b of $$('[data-choose]', r)) b.onclick = () => choose({ choice: b.dataset.choose === r.dataset.choice ? null : b.dataset.choose })
+  // To accept a suggested fix is to choose to have it fixed, in that way.
+  for (const b of $$('[data-accept]', r)) b.onclick = () => choose(b.dataset.accept === r.dataset.fix ? { choice: null } : { choice: 'next', fix: b.dataset.accept })
 }
-const can = yes => { for (const b of $$('[data-choose]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) { s.classList.toggle('calm', !!copy); s.textContent = yes ? '' : 'Your choices cannot be saved here.' } }
+for (const d of $$('.fixes')) d.ontoggle = soon
+const can = yes => { for (const b of $$('[data-choose],[data-accept]')) b.disabled = !yes; for (const s of $$('.issues [role=status]')) { s.classList.toggle('calm', !!copy); s.textContent = yes ? '' : 'Your choices cannot be saved here.' } }
 const good = a => { if (!a.ok) throw new Error(`${a.url}: ${a.status}`); return a }
 // Where things are saved: in files by the local server, or in an artifact's database.
 const onlyCopy = why => Object.assign(new Error(why), { copy: true })
