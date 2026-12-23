@@ -1,0 +1,52 @@
+name: Tests
+
+# A draft is pushed to too often to be tested each time. Its tests run when it is marked as ready, and at each push after that.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+# A push stops the run before it. Drafts are apart: a draft pushed to and marked as ready at once gives two runs, and the one that is skipped must not stop the other.
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    # Only branches of this repository: nothing from a fork runs by itself. To test one that was vetted, push it to a branch here.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Its packages have ImageMagick 7, with the command `magick`. Ubuntu 24.04 has version 6, without it.
+          - name: Linux
+            os: ubuntu-26.04
+            browser: /usr/bin/google-chrome
+          - name: Windows
+            os: windows-2025
+            browser: C:\Program Files\Google\Chrome\Application\chrome.exe
+    runs-on: ${{ matrix.os }}
+    # The tests took 5 to 6 minutes on 4 cores of Linux. One that hangs is stopped here.
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # On Windows this is Git's, which also puts `sh` on the PATH.
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # The oldest that package.json allows.
+          package-manager-cache: false
+      # The image for Windows has it already.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends imagemagick
+      - run: npm ci
+      - run: npm test

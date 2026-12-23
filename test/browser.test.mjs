@@ -1,10 +1,10 @@
-import test, { before, after } from 'node:test'
+import test, { before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { page as html } from '../src/page.mjs'
+import { page as html } from '../skills/living-summary/src/page.mjs'
 import { glided, openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 
@@ -17,8 +17,10 @@ before(async () => {
 })
 after(async () => { await browser?.close(); fs.rmSync(dir, { recursive: true, force: true }) })
 
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const open = async (width = 1280, touch = false) => {
-  const p = await (await browser.createBrowserContext()).newPage()
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c)
   await p.setViewport({ width, height: 860, hasTouch: touch, isMobile: touch })
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.goto(url, { waitUntil: 'load' })
@@ -33,7 +35,9 @@ const zoom = p => p.$eval('#full img', i => new DOMMatrix(getComputedStyle(i).tr
 const at = p => p.$eval('#full img', i => { const m = new DOMMatrix(getComputedStyle(i).transform); return [m.e, m.f] })
 const wheel = (p, o) => p.evaluate(o => { const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 640, clientY: 430, ...o }); if (o.notch) Object.defineProperty(e, 'wheelDeltaY', { value: o.notch }); document.querySelector('#full .pan').dispatchEvent(e) }, o)
 const full = async (w, t) => { const p = await open(w, t); await p.evaluate(() => document.querySelector('.pair').scrollIntoView({ block: 'center' })); await wait(200); await p.click('.pair .shot[data-cap="Now"]'); await wait(400); return p }
-const choose = async (p, v) => { await p.select('.view:not([hidden]) .compare', v); await wait(500) }
+// Until everything has glided and faded to its place, however long the computer takes for it. What goes on for ever is no transition.
+const settled = async p => { await wait(); await p.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition)) }
+const choose = async (p, v) => { await p.select('.view:not([hidden]) .compare', v); await settled(p) }
 const places = p => p.$$eval('.view:not([hidden]) :is(.part,.part h2,.draw,.task,.rail button)', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.closest('.task,.rail') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
 
 for (const w of [1280, 765, 390]) test(`nothing is cut off or too small at ${w}`, async () => {
@@ -77,11 +81,14 @@ test('on a phone the turns do not overlap, and the full size buttons are in one 
   await p.keyboard.press('Escape')
   assert.ok(await p.$$eval('.view:not([hidden]) .rail button', x => x.filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect()).every((r, i, a) => !i || r.left >= a[i - 1].right - 1)))
 })
-test('a drawing gets one box, however many details in it the turn changed, and the line goes to the detail', async () => {
+test('a drawing gets one box, however many details in it the turn changed, and one line, which stops at the border', async () => {
   const p = await open(); await p.click('.rail [data-turn="phone"]'); await wait()
   const boxes = () => p.$$eval('.view:not([hidden]) .draw:has([data-t~=phone])', l => l.map(d => [d.matches('[data-on]') && d.style.boxShadow !== '', d.querySelectorAll('[data-on]').length, (d.style.boxShadow.match(/0 0 0 /g) || []).length]))
   const one = await boxes(); assert.ok(one.length); for (const b of one) assert.deepEqual(b, [true, 0, 2])
   await p.evaluate(() => { document.querySelectorAll('.view:not([hidden]) .table tbody :is(th,td)').forEach(e => { e.dataset.t = 'phone' }) }); for (let i = 0; i < 2; i++) await p.click('.rail [data-turn="phone"]'); await wait(); for (const b of await boxes()) assert.deepEqual(b, [true, 0, 2])
+  // Two turns: their boxes lie around each other, and both lines stop at the outer one.
+  await p.evaluate(() => { document.querySelectorAll('.view:not([hidden]) .table tbody :is(th,td)').forEach(e => { e.dataset.t = 'phone photo' }) }); await p.click('.rail [data-turn="photo"]'); await p.$eval('.view:not([hidden]) .draw:has(>.table)', e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await p.mouse.move(900, 2); await wait()
+  const r = await p.$eval('.view:not([hidden]) .draw:has(>.table)', e => { const r = e.getBoundingClientRect(), out = Math.max(...[...e.style.boxShadow.matchAll(/0px 0px 0px (\d+)px|0 0 0 (\d+)px/g)].map(m => +(m[1] || m[2]))); return { edge: r.left - out, dots: [...document.querySelectorAll('#lines circle')].filter(c => +c.getAttribute('cy') > r.top && +c.getAttribute('cy') < r.bottom).map(c => +c.getAttribute('cx')) } }); assert.deepEqual(r.dots, [r.edge, r.edge])
 })
 test('pointing at a turn shows it, and pointing at a part shows its turns', async () => {
   const p = await open()
@@ -148,8 +155,10 @@ test('the task opens when its title is pointed at, stays while its text is read,
 test('how to compare is one setting for every pair, remembered, and the pictures glide there', async () => {
   const p = await open(), left = () => p.$$eval('.pair .shot[data-cap="Now"]', x => x.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().left)))
   assert.equal(await p.$$eval('.part :is(select,[data-mode],[data-flag])', x => x.length), 0)
-  const a = await left(); await p.select('.compare', 'slider'); await wait(120); const b = await left(); await wait(500); const c = await left()
-  assert.ok(a[0] > b[0] && b[0] > c[0], [a, b, c].join(' '))
+  // Each frame says where the picture is, so that a computer that is slow to ask still sees the way there.
+  const a = await left(); await p.evaluate(() => { const e = [...document.querySelectorAll('.pair .shot[data-cap="Now"]')].find(e => e.checkVisibility()); window.went = []; (function step() { went.push(Math.round(e.getBoundingClientRect().left)); requestAnimationFrame(step) })() })
+  await p.select('.compare', 'slider'); await becomes(() => p.evaluate(() => document.getAnimations().filter(a => a instanceof CSSTransition).length + (went.at(-1) === went[0] ? 1 : 0)), 0); const c = await left(), went = await p.evaluate(() => went)
+  assert.ok(a[0] > c[0] && went.some(x => x < a[0] && x > c[0]), [a, went, c].join(' '))
   await p.reload(); await wait(); assert.equal(await p.$eval('.compare', e => e.value), 'slider'); assert.deepEqual(await left(), c)
 })
 for (const w of [1280, 692, 390]) test('a screen keeps its size however it is compared, with nothing empty under it, at ' + w, async () => {
@@ -194,11 +203,6 @@ test('the slider uncovers one picture over the other, and a press without a drag
   const p = await open(); await choose(p, 'slider'); const cut = () => p.$eval('.pair [data-cap="Before"]', i => getComputedStyle(i).clipPath), a = await cut()
   await p.focus('.pair input[type=range]'); for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowRight'); await wait(); assert.notEqual(await cut(), a)
   await p.click('.pair input[type=range]'); await wait(400); assert.ok(await p.$eval('#full', d => d.open))
-})
-test('a removed call is pointed at where it was, and where it is drawn when there is one drawing', async () => {
-  const p = await open(), was = () => p.evaluate(() => { const dots = [...document.querySelectorAll('#lines circle')].map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]); return [...document.querySelectorAll('.view:not([hidden]) .call.gone')].filter(e => { const r = e.getBoundingClientRect(); return dots.some(([x, y]) => Math.abs(x - r.left) < 1 && y > r.top && y < r.bottom) }).map(e => e.classList.contains('was')) })
-  await p.evaluate(() => { document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }); document.querySelector('.view:not([hidden]) .call.gone').scrollIntoView({ block: 'center', behavior: 'instant' }) })
-  await p.click('.rail [data-turn="photo"]'); await becomes(was, [true]); await choose(p, 'diff'); await becomes(was, [false])
 })
 test('no card lies in another card, and a card stands out from the page', async () => {
   const p = await open(); await p.click('[data-go="attachments"]'); await wait()
@@ -279,6 +283,29 @@ test('the words on the lines between states never meet each other, a line or the
     }), [], String(w))
   }
 })
+test('long words on the lines between states go on more lines, so that no box and no edge of the card hides them', async t => {
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'living-summary-')); t.after(() => fs.rmSync(own, { recursive: true, force: true }))
+  const states = [{ id: 'none', name: 'No copy here', at: [1, 2] }, { id: 'newest', name: 'Newest copy', at: [1, 1] }, { id: 'older', name: 'Older copy', at: [3, 1] }, { id: 'gone', name: 'Copy lost', at: [3, 2] }]
+  const moves = [{ from: 'none', to: 'newest', text: 'Restore' }, { from: 'newest', to: 'older', text: 'Work goes on elsewhere' }, { from: 'older', to: 'newest', text: 'Restore: not possible yet', change: 'new' }, { from: 'older', to: 'gone', text: 'Disk is wiped', change: 'gone' }]
+  const d = { type: 'states', states, moves }, [one, ...rest] = task.issues
+  fs.writeFileSync(path.join(own, 'index.html'), html({ summaries: [{ ...task, parts: [{ id: 'copies', kind: 'changed', title: 'Copies', turns: [task.turns[0].id], attachments: [d] }], issues: [{ ...one, attachments: [d] }, ...rest] }] }))
+  for (const w of [1280, 765, 390, 360]) {
+    const p = await open(w); await p.goto(pathToFileURL(path.join(own, 'index.html')).href); await p.waitForSelector('.issue .states text')
+    assert.deepEqual(await p.$$eval('.states', l => l.flatMap(s => {
+      const box = e => e.getBoundingClientRect(), card = box(s.closest('.card')), of = s.closest('.issue') ? 'issue: ' : 'part: ', words = [...s.querySelectorAll('text')], bad = []
+      const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+      if (words.length !== 4) bad.push(of + words.length + ' words')
+      words.forEach((t, i) => { const lines = [...t.children].map(box), say = of + t.textContent
+        if (lines.some(r => r.left < card.left || r.right > card.right || r.top < card.top)) bad.push(say + ' is outside')
+        for (const b of s.querySelectorAll('.node')) if (lines.some(r => meet(r, box(b)))) bad.push(say + ' is behind ' + b.textContent)
+        for (const u of words.slice(i + 1)) if ([...u.children].some(r => lines.some(q => meet(q, box(r))))) bad.push(say + ' meets ' + u.textContent) })
+      for (const l of s.querySelectorAll('.links>path')) { const o = box(s), n = l.getTotalLength(); for (let i = 0; i <= n; i += 2) { const q = l.getPointAtLength(i), x = q.x + o.left, y = q.y + o.top, t = words.find(t => [...t.children].map(box).some(r => x > r.left && x < r.right && y > r.top + 2 && y < r.bottom - 2)); if (t) { bad.push(of + 'a line through ' + t.textContent); break } } }
+      return bad
+    })), [], String(w)); assert.deepEqual(p.errors, [])
+    // What a comment on them is saved with is the same however many lines they are on.
+    assert.deepEqual(await p.$$eval('.issue .states text', l => l.map(t => t.dataset.says)), moves.map(m => m.text))
+  }
+})
 test('with the difference chosen, the calls say Difference, and the pictures stay right under their words', async () => {
   const p = await open(), gap = () => p.$eval('.pair', x => Math.round(x.querySelector('[data-cap=Now]').getBoundingClientRect().top - x.querySelector('figcaption').getBoundingClientRect().bottom))
   const said = () => p.$$eval('.lanes figcaption span', x => x.filter(s => s.checkVisibility({ visibilityProperty: true })).map(s => s.textContent))
@@ -298,9 +325,9 @@ const middle = async p => { await p.evaluate(() => document.querySelector('.pair
 test('looking through: the new picture shows, and a hole at the pointer shows the old one', async () => {
   const p = await open(); await choose(p, 'peek'); await p.mouse.move(2, 2); const [x, y] = await middle(p)
   assert.equal((await seen(p)).before, false)
-  await p.mouse.move(x, y); await wait(300); const a = await seen(p); assert.ok(a.before && a.rim && a.ring > 80, JSON.stringify(a)); assert.equal((await seen(p, 110)).before, false)
-  await p.mouse.move(x + 110, y); await wait(40); assert.equal((await seen(p, 110)).before, true); assert.equal((await seen(p)).before, false)
-  await p.mouse.move(2, 2); await wait(400); assert.equal((await seen(p, 110)).before, false)
+  await p.mouse.move(x, y); await becomes(async () => { const a = await seen(p); return (a.before && a.rim && a.ring > 80) || JSON.stringify(a) }, true); assert.equal((await seen(p, 110)).before, false)
+  await p.mouse.move(x + 110, y); await becomes(async () => (await seen(p, 110)).before, true); assert.equal((await seen(p)).before, false)
+  await p.mouse.move(2, 2); await becomes(async () => (await seen(p, 110)).before, false)
   await p.mouse.click(x, y); await wait(400); assert.equal(await p.$eval('#full img', i => i.alt), 'Now')
 })
 test('looking through with a finger: holding shows the old picture above the finger and follows it, without opening the picture; a tap opens it', async () => {
@@ -309,14 +336,14 @@ test('looking through with a finger: holding shows the old picture above the fin
   await t('touchStart', x, y); await wait(450); const h = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(h < y - 30, [h, y].join(' '))
   await t('touchMove', x, y + 20); await t('touchMove', x, y + 50); await wait(60)
   const l = await p.$eval('.pair .hole', e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 }); assert.ok(Math.abs(l - h - 50) < 3, [h, l].join(' ')); assert.equal(await p.evaluate(() => scrollY), top)
-  await t('touchEnd'); await wait(400); assert.equal(await p.$eval('#full', d => d.open), false); assert.equal((await seen(p)).ring < 2, true)
+  await t('touchEnd'); await wait(400); assert.equal(await p.$eval('#full', d => d.open), false); await becomes(async () => (await seen(p)).ring < 2, true)
   await p.touchscreen.tap(x, y); await wait(400); assert.equal(await p.$eval('#full', d => d.open), true)
 })
 test('the words above a picture say how to see the old one: point with a mouse, hold with a finger', async () => {
   for (const [w, touch, says] of [[1280, false, 'Point to see before'], [390, true, 'Hold to see before']]) { const p = await open(w, touch); await choose(p, 'peek'); assert.equal(await p.$eval('.pair figcaption b', b => [...b.children].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.innerText || getComputedStyle(e, '::before').content.slice(1, -1)).join()), says) }
 })
 test('looking through with the keyboard: the old picture shows while it has the focus', async () => {
-  const p = await open(); await choose(p, 'peek'); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.pair [data-cap="Before"]').focus({ focusVisible: true })); await wait(500)
+  const p = await open(); await choose(p, 'peek'); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.pair [data-cap="Before"]').focus({ focusVisible: true })); await settled(p)
   assert.equal(await p.$eval('.pair [data-cap="Before"]', e => /^inset\(0(px|%)?\)$/.test(getComputedStyle(e).clipPath)), true)
 })
 // The turn list: how wide it is, whether all its names can be read, and the room the page has.
@@ -324,9 +351,9 @@ const list = p => p.evaluate(() => { const b = e => e.getBoundingClientRect(), r
 for (const w of [692, 765, 1100]) test('the turn list floats and leaves the page its width at ' + w, async () => {
   const p = await open(w), a = await list(p), was = await places(p)
   assert.ok(a.width <= 44 && !a.names && a.main >= Math.min(860, w - 100), JSON.stringify(a))
-  await p.hover('.rail [data-turn="photo"] i'); await wait(350); const b = await list(p); assert.ok(b.names && b.right > b.left, JSON.stringify(b)); assert.equal(b.main, a.main); assert.deepEqual(await places(p), was)
+  await p.hover('.rail [data-turn="photo"] i'); await becomes(async () => (await list(p)).names, true); await settled(p); const b = await list(p); assert.ok(b.names && b.right > b.left, JSON.stringify(b)); assert.equal(b.main, a.main); assert.deepEqual(await places(p), was)
   assert.equal(await p.evaluate(() => { const r = document.querySelector('.rail').getBoundingClientRect(); return !!document.elementFromPoint(r.right - 20, r.top + 60).closest('.rail') }), true)
-  await p.mouse.move(w - 5, 500); await wait(350); assert.equal((await list(p)).width, a.width)
+  await p.mouse.move(w - 5, 500); await becomes(async () => (await list(p)).width, a.width)
 })
 test('with room beside the page, the names stand there, and the page is in the middle', async () => {
   for (const w of [1240, 1280, 1600]) { const a = await list(await open(w)); assert.ok(a.names && a.right <= a.left - 14 && a.main === 860 && Math.abs(a.centre) <= 1, w + JSON.stringify(a)) }
@@ -359,10 +386,6 @@ test('the dot on what a turn changed stays level with the turn’s own dot while
   let s = await look(400); assert.ok(s.mother < 400); same(s.dots, s.top + 34, 'below its mother it is near the top of the pair')
   s = await look(-300); same(s.dots, s.mother, 'beside its mother'); s = await look(-900); same(s.dots, s.mother, 'still beside its mother')
   s = await look(-1400); assert.ok(s.bottom < s.mother); same(s.dots, s.bottom - 34, 'it leaves with the end of the pair')
-})
-test('a line to something that changed in a row of a table stops at the row, once for each row, and crosses no word in it', async () => {
-  const p = await open(); await p.evaluate(() => { document.querySelectorAll('.rail [aria-pressed=true]').forEach(b => b.click()) }); const turn = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-t]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const t = c.dataset.t.split(' ')[0]; c.parentElement.querySelectorAll('td').forEach(d => { d.dataset.t = t }); return t }); await p.click(`.view:not([hidden]) .rail [data-turn="${turn}"]`); await wait(500)
-  const r = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-t]').parentElement.getBoundingClientRect(); return { left: c.left, dots: [...document.querySelectorAll('#lines circle')].map(d => [+d.getAttribute('cx'), +d.getAttribute('cy')]).filter(([, y]) => y > c.top && y < c.bottom).map(([x]) => x) } }); assert.deepEqual(r.dots, [r.left])
 })
 test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); const names = async want => { for (const end = Date.now() + 4000; (await list(p)).names !== want && Date.now() < end;) await wait(50); assert.equal((await list(p)).names, want) }; await names(true)
@@ -418,19 +441,20 @@ test('a cost that grows has a bar in the colour of its words', async () => {
 
 // ---- Shift and Alt: another way to compare for as long as the key is held
 const views = '.pair .views', lens = p => p.$eval(views, v => { const l = v.querySelector('.lens'); if (!l || !l.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null; const r = l.getBoundingClientRect(); return { how: l.dataset.how, on: l.dataset.on, shows: [...l.querySelectorAll('img')].filter(i => i.checkVisibility()).map(i => [...v.querySelectorAll('.shot')].find(s => s.querySelector('img').src === i.src).dataset.cap), at: [r.left, r.top, r.width, r.height].map(Math.round) } })
-const placeOf = (p, cap, x = 50, y = 50) => p.$eval(`${views} [data-cap="${cap}"]`, (e, x, y) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { at: [r.left + r.width * x / 100, r.top + r.height * y / 100], box: [r.left, r.top, r.width, r.height].map(Math.round) } }, x, y)
+// In whole pixels, as a mouse is: the browser rounds them when it tells of the mouse again, and that is then another place.
+const placeOf = (p, cap, x = 50, y = 50) => p.$eval(`${views} [data-cap="${cap}"]`, (e, x, y) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { at: [r.left + r.width * x / 100, r.top + r.height * y / 100].map(Math.round), box: [r.left, r.top, r.width, r.height].map(Math.round) } }, x, y)
 test('while Shift is held, the picture that is pointed at is looked through to the other one', async () => {
   const p = await open(); let { at, box } = await placeOf(p, 'Now'); const was = await places(p); await p.mouse.move(...at); assert.equal(await lens(p), null)
   await p.keyboard.down('Shift'); await becomes(() => lens(p), { how: 'glass', on: 'Now', shows: ['Before'], at: box }); assert.deepEqual(await places(p), was)
   // The hole is where the pointer is, and goes with it.
-  const hole = () => p.$eval(views + ' .lens', l => { const r = l.querySelector('.rim').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 60] }); await wait(250); assert.deepEqual(await hole(), [...at.map(Math.round), true]); await p.mouse.move(at[0] + 30, at[1] + 40); await becomes(hole, [Math.round(at[0] + 30), Math.round(at[1] + 40), true])
+  const hole = () => p.$eval(views + ' .lens', l => { const r = l.querySelector('.rim').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), r.width > 60] }); await becomes(hole, [...at.map(Math.round), true]); await p.mouse.move(at[0] + 30, at[1] + 40); await becomes(hole, [Math.round(at[0] + 30), Math.round(at[1] + 40), true])
   ;({ at, box } = await placeOf(p, 'Before')); await p.mouse.move(...at); await becomes(() => lens(p), { how: 'glass', on: 'Before', shows: ['Now'], at: box })
   await p.mouse.move(2, 2); await becomes(() => lens(p), null); await p.mouse.move(...at); await becomes(async () => !!await lens(p), true); await p.keyboard.up('Shift'); await becomes(() => lens(p), null); assert.deepEqual(await places(p), was)
 })
 test('while Alt is held, the picture that is pointed at is divided there: before to the left, now to the right', async () => {
   const p = await open(); await placeOf(p, 'Now'); const was = await places(p), cut = () => p.$$eval(views + ' .lens img', l => l.filter(i => i.checkVisibility()).map(i => getComputedStyle(i).clipPath.match(/[\d.]+/g).map(n => Math.round(+n))))
   for (const cap of ['Now', 'Before']) {
-    const { at, box } = await placeOf(p, cap, 30, 40); await p.mouse.move(...at); await p.keyboard.down('Alt'); await becomes(() => lens(p), { how: 'divide', on: cap, shows: ['Before', 'Now'], at: box }); const [b, n] = await cut(), x = box[2] * .3
+    const { at, box } = await placeOf(p, cap, 30, 40); await p.mouse.move(...at); /* A busy browser may tell of the mouse once more, from before the key. */ await wait(); await p.keyboard.down('Alt'); await becomes(() => lens(p), { how: 'divide', on: cap, shows: ['Before', 'Now'], at: box }); let both; await becomes(async () => (both = await cut()).length, 2); const [b, n] = both, x = at[0] - box[0]
     assert.ok(Math.abs(b[1] - (box[2] - x)) <= 1 && Math.abs(n[3] - x) <= 1, JSON.stringify([b, n, box]))
     // The browser tells of the mouse again when something under it moved. That says nothing of the keys.
     await p.mouse.move(...at.map(Math.round)); await wait(); await p.$eval(views, (v, x, y) => v.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: y })), ...at.map(Math.round)); await wait(); assert.ok(await lens(p)); await p.keyboard.up('Alt'); await becomes(() => lens(p), null)

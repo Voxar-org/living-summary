@@ -3,13 +3,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
-import { bin, desk, git, temp } from './desk.mjs'
+import { execFileSync } from 'node:child_process'
+import { desk, git, start, temp } from './desk.mjs'
 import { folderOf, image, session } from './session.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111', B = 'bbbbbbbb-2222-4222-8222-222222222222'
 // A repository, a home, and a place for transcripts of its own.
-const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
+const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
 const lineOf = (out, re) => out.split('\n').find(l => re.test(l)) || assert.fail(`no line ${re} in:\n${out}`)
 const commit = (d, file, text, message, at, cwd = d.cwd) => { fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true }); fs.writeFileSync(path.join(cwd, file), text); git(cwd, 'add', '-A'); process.env.GIT_COMMITTER_DATE = at; try { git(cwd, 'commit', '-q', '-m', message) } finally { delete process.env.GIT_COMMITTER_DATE } return String(execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd })).trim() }
 
@@ -50,7 +52,7 @@ test('a message that was copied is counted once: after a compaction, in several 
 test('what a shell command changed is counted, by what was seen or else by the commit, and what git only moved is not', async t => {
   const d = room(t), s = d.talk(), diff = (file, more) => ({ stdout: '', stderr: '', bashEditDiff: { files: [{ filePath: d.in(file), hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-a', '+b', '+c'] }], ...more }], moreFiles: 0, changedFiles: [d.in(file)] } })
   s.says('Rename all'); s.uses('Bash', { command: "sed -i '' s/a/b/ src/ride.js" }, '', { result: diff('src/ride.js') }); s.uses('Bash', { command: 'git checkout other && ls' }, '', { result: diff('src/moved.js') }); s.uses('Bash', { command: 'node make.mjs' }, 'Exit code 1', { error: true, result: 'Error', bashEditDiff: diff('src/made.js', { created: true }).bashEditDiff })
-  s.says('Commit it, quietly'); const at = s.now(), sha = commit(d, 'src/seen-by-git.js', '1\n2\n', 'Write the bill anew', at); s.uses('Bash', { command: `cd ${d.cwd} && git add -A && git commit -q -m "x"` }, '')
+  s.says('Commit it, quietly'); const at = s.now(), sha = commit(d, 'src/seen-by-git.js', '1\n2\n', 'Write the bill anew', at); s.uses('Bash', { command: `cd ${slashed(d.cwd)} && git add -A && git commit -q -m "x"` }, '')
   s.says('One more'); const two = commit(d, 'src/other.js', '1\n', 'Other thing', s.now()); fs.writeFileSync(d.in('src/seen-by-git.js'), '1\n'); s.edits(d.in('src/other.js'), 'a', '1'); s.uses('Bash', { command: 'git commit -m x' }, `[ride ${two}] Other thing\n 1 file changed`)
   s.says('And this'); s.uses('Bash', { command: 'git commit -m y' }, '[ride 0badbad] Gone since\n 1 file changed'); s.uses('Bash', { command: 'echo "git commit -m z"; git status' }, 'nothing'); s.save()
   const out = await d.ok(['past', A]); assert.match(out, /"Rename all"\n +src\/ride\.js \+2 −1, src\/made\.js \+2 −1 \(new\)$/m); assert.doesNotMatch(out, /moved\.js/)
@@ -74,17 +76,17 @@ test('a commit that is made anew counts only what is new in it', async t => {
 })
 test('a commit is found in another repository and from a script, and changes there carry its name', async t => {
   const d = room(t), other = path.join(temp(t, 'ls-other-'), 'web'); fs.mkdirSync(other); git(other, 'init', '-q', '-b', 'main'); git(other, 'commit', '-q', '--allow-empty', '-m', 'x')
-  const s = d.talk(); s.says('Both'); s.edits(path.join(other, 'page.js'), 'a', 'b'); const sha = commit(d, 'page.js', 'b\n', 'The page', s.now(), other); s.uses('Bash', { command: `W=${other}\nbash -c "git -C $W commit -qam x"` }, ''); s.writes('/private/tmp/scratch/notes.txt', 'x'); s.writes(path.join(d.config, 'memory.md'), 'x'); s.save()
+  const s = d.talk(); s.says('Both'); s.edits(path.join(other, 'page.js'), 'a', 'b'); const sha = commit(d, 'page.js', 'b\n', 'The page', s.now(), other); s.uses('Bash', { command: `W=${slashed(other)}\nbash -c "git -C $W commit -qam x"` }, ''); s.writes('/private/tmp/scratch/notes.txt', 'x'); s.writes(path.join(d.config, 'memory.md'), 'x'); s.save()
   assert.match(await d.ok(['past', A]), new RegExp(`\\n +web/page\\.js \\+1\\. Commits: ${sha} The page$`, 'm'))
   const only = d.talk(B); only.says('Try something'); only.writes('/private/tmp/scratch/try.mjs', 'x'); only.save(); assert.match(await d.ok(['past', B]), /1 {2}nothing changed: "Try something"/)
 })
 test('one command that commits in two repositories, or fails after it did, tells only of what is there', async t => {
   const d = room(t), other = path.join(temp(t, 'ls-other-'), 'web'), s = d.talk(); fs.mkdirSync(other); git(other, 'init', '-q', '-b', 'main'); s.says('Both'); const at = s.now(), a = commit(d, 'a.js', '1\n', 'In the app', at), b = commit(d, 'b.js', '1\n', 'In the web', at, other)
-  s.uses('Bash', { command: `git commit -m x; cd ${other} && git commit -m y` }, `[ride ${a}] In the app\n 1 file changed\n[main ${b}] In the web\n[main 0badbad] Gone`); s.says('Then test'); const c = commit(d, 'c.js', '1\n', 'Quietly', s.now()); s.uses('Bash', { command: 'git commit -qm x && npm test' }, 'Exit code 1', { error: true }); s.uses('Bash', { command: 'git commit -m x' }, 'Exit code 1\nhook failed', { error: true }); s.save()
+  s.uses('Bash', { command: `git commit -m x; cd ${slashed(other)} && git commit -m y` }, `[ride ${a}] In the app\n 1 file changed\n[main ${b}] In the web\n[main 0badbad] Gone`); s.says('Then test'); const c = commit(d, 'c.js', '1\n', 'Quietly', s.now()); s.uses('Bash', { command: 'git commit -qm x && npm test' }, 'Exit code 1', { error: true }); s.uses('Bash', { command: 'git commit -m x' }, 'Exit code 1\nhook failed', { error: true }); s.save()
   const out = await d.ok(['past', A]); assert.match(out, new RegExp(`Commits: ${a} In the app, ${b} In the web, 0badbad Gone$|Commits: ${a} In the app, 0badbad Gone, ${b} In the web$`, 'm')); assert.match(out, /not in git any more: 0badbad \(turn 1\)$/m); assert.match(out, new RegExp(`c\\.js \\+1\\. Commits: ${c} Quietly\\. Tests`)); assert.doesNotMatch(out, /not found/)
 })
 test('a commit is found when its worktree is gone, and a file that git ignores is no change of the project', async t => {
-  const d = room(t), tree = path.join(temp(t, 'ls-gone-'), 'w'), s = d.talk(); git(d.cwd, 'worktree', 'add', '-q', '-b', 'pay', tree); s.says('Pay by card'); const sha = commit(d, 'pay.js', '1\n', 'Pay by card', s.now(), tree); s.uses('Bash', { command: `cd ${tree} && git commit -qm x` }, ''); git(d.cwd, 'worktree', 'remove', '--force', tree)
+  const d = room(t), tree = path.join(temp(t, 'ls-gone-'), 'w'), s = d.talk(); git(d.cwd, 'worktree', 'add', '-q', '-b', 'pay', tree); s.says('Pay by card'); const sha = commit(d, 'pay.js', '1\n', 'Pay by card', s.now(), tree); s.uses('Bash', { command: `cd ${slashed(tree)} && git commit -qm x` }, ''); git(d.cwd, 'worktree', 'remove', '--force', tree)
   fs.writeFileSync(d.in('.gitignore'), 'out/\n'); s.says('Try it'); s.writes(d.in('out/try.js'), 'x'); s.edits(d.in('.claude/worktrees/gone/out/x.js'), 'a', 'b'); s.says('And this'); s.edits(d.in('.claude/worktrees/gone/src/a.js'), 'a', 'b'); s.save()
   const out = await d.ok(['past', A]); assert.match(out, new RegExp(`"Pay by card"\\n +pay\\.js \\+1\\. Commits: ${sha} Pay by card \\?$`, 'm')); assert.match(out, /^- Commits with \?.*time alone.*folder.*gone \(turn 1\)$/m); assert.match(out, /^2 {2}nothing changed: "Try it"$/m); assert.match(out, /"And this"\n +src\/a\.js \+1 −1$/m); assert.doesNotMatch(out, /not found/)
 })
@@ -112,7 +114,7 @@ test('the diff of a file is all its edits in the turn, or what the commit has of
   const long = await d.ok(['past', A, '1', 'long.js']); assert.ok(long.length < 9000, String(long.length)); assert.match(long, /\d+ more lines/)
 })
 test('the pictures of a turn are written once each as PNG, with their time and what they came from', async t => {
-  const d = room(t), s = d.talk(), size = f => String(execFileSync('magick', ['identify', '-format', '%m %w %h', f])); s.says([{ type: 'text', text: 'Like this' }, image('white')]); s.uses('mcp__Sim__control', { action: 'screenshot', device: 'Phone 17' }, [image('red')]); s.uses('mcp__B__navigate', { url: 'http://localhost:3000/bill' }, 'ok')
+  const d = room(t), s = d.talk(), size = f => String(magick(['identify', '-format', '%m %w %h', f])); s.says([{ type: 'text', text: 'Like this' }, image('white')]); s.uses('mcp__Sim__control', { action: 'screenshot', device: 'Phone 17' }, [image('red')]); s.uses('mcp__B__navigate', { url: 'http://localhost:3000/bill' }, 'ok')
   s.uses('mcp__B__computer', { action: 'screenshot' }, [image('green', 'jpg')]); s.edits(d.in('a.js'), 'a', 'b'); s.uses('Read', { file_path: '/tmp/shots/bill.png' }, [{ type: 'text', text: 'x' }, image('blue')]); s.uses('mcp__B__computer', { action: 'screenshot' }, [image('green', 'jpg')])
   s.uses('mcp__B__batch', { actions: [{ name: 'navigate', input: { url: 'http://localhost:3000/map' } }] }, [image('black'), { type: 'text', text: 'Executed on tabId: t1\n  • tabId t0: "X" ("http://x.test/")\n  • tabId t1: "Map" ("http://localhost:3000/map?z=2")' }]); s.says('Next'); s.save()
   assert.match(await d.ok(['past', A]), /Pictures: 5, 3 before the change$/m); const out = await d.ok(['past', A, '1']), dir = out.match(/Pictures, in (\S+):/)[1]; assert.equal(dir, path.join(d.home, 'past', A)); const lines = out.split('\n').filter(l => /\.png/.test(l)), files = lines.map(l => l.match(/\S+\.png/)[0]); assert.equal(files.length, 5)
@@ -152,6 +154,6 @@ test('a mistake is one line', async t => {
   const empty = d.talk(B); empty.row('system', {}); empty.save(); assert.match(await d.ok(['past', B]), /0 turns/)
 })
 test('the pictures of a session are not served', async t => {
-  const d = room(t), dir = path.join(d.home, 'past', A); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, '1-1.png'), 'x'); const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill())
+  const d = room(t), dir = path.join(d.home, 'past', A); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, '1-1.png'), 'x'); const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }); for (const u of [`past/${A}/1-1.png`, `x/../past/${A}/1-1.png`, `%70ast/${A}/1-1.png`, `Past/${A}/1-1.png`]) assert.equal((await fetch(new URL('/' + u, url))).status, 404, u)
 })

@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { attachments, draw } from '../src/attachments/index.mjs'
-import { page } from '../src/page.mjs'
+import { attachments, draw } from '../skills/living-summary/src/attachments/index.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 import { task } from './fixture.mjs'
 
 const words = html => html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const count = (s, re) => (s.match(re) || []).length
 
 test('every file in the attachments folder is a kind of attachment with cases, an example that draws, and no list to add it to', () => {
-  const files = fs.readdirSync(new URL('../src/attachments/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
+  const files = fs.readdirSync(new URL('../skills/living-summary/src/attachments/', import.meta.url)).filter(f => f !== 'index.mjs').map(f => f.slice(0, -4)).sort()
   assert.deepEqual(Object.keys(attachments).sort(), files)
   for (const [name, d] of Object.entries(attachments)) {
     assert.ok(d.title && d.when.length, name)
@@ -20,6 +20,15 @@ test('every file in the attachments folder is a kind of attachment with cases, a
 test('text from the data is never markup', () => {
   const html = draw({ type: 'table', cols: ['<b>'], rows: [{ name: '<img src=x>', cells: ['<i>'] }] })
   assert.ok(!/<b>|<img|<i>/.test(html))
+})
+test('nothing in the data of any kind is markup, also not where a number is expected', () => {
+  const odd = '1"><b class="odd">', leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? leaves(v, [...at, k]) : [[...at, k]])
+  for (const [name, { example }] of Object.entries(attachments)) for (const at of leaves(example)) {
+    const d = structuredClone(example); at.slice(0, -1).reduce((o, k) => o[k], d)[at.at(-1)] = odd
+    // Many are refused, which is as good.
+    let html = ''; try { html = draw(d) } catch { continue }
+    assert.ok(!html.includes('<b class="odd">'), `${name}: ${at.join('.')}`)
+  }
 })
 test('a pair is headed Before, what changed, Now, with the difference between the two', () => {
   const html = draw(attachments.pair.example)

@@ -2,14 +2,16 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import http from 'node:http'
 import path from 'node:path'
 import { openBrowser } from './open.mjs'
 import { desk, temp } from './desk.mjs'
-import { typeOf } from '../src/types.mjs'
-import { attachments } from '../src/attachments/index.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { typeOf } from '../skills/living-summary/src/types.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
 
-const bikes = new URL('../demo/bikes', import.meta.url).pathname, wait = ms => new Promise(r => setTimeout(r, ms)), ends = [], t0 = { after: f => ends.unshift(f) }
+const bikes = fileURLToPath(new URL('../demo/bikes', import.meta.url)), wait = ms => new Promise(r => setTimeout(r, ms)), ends = [], t0 = { after: f => ends.unshift(f) }
 const soon = async (read, want, ms = 12000) => { const end = Date.now() + ms; let is; do { is = await read(); if (is === want) return is; await wait(50) } while (Date.now() < end); assert.fail(`${JSON.stringify(is)}, not ${want}`) }
 const live = { type: 'live', what: 'Station replaced by a photo', page: 'in the whole app', shows: 'app', size: [390, 844], now: { folder: bikes, path: '/?page=ride' } }
 // Files and nothing else, and not at the top of the website.
@@ -17,7 +19,7 @@ const website = async (t, root) => { const asked = [], s = http.createServer((q,
 let browser, d, out, web
 before(async () => {
   browser = await openBrowser(); t0.after(() => browser.close()); d = desk(t0); out = path.join(temp(t0, 'ls-site-'), 'copy'); const img = attachments.picture.example.img, png = path.join(d.cwd, 'a.png'), other = path.join(d.cwd, 'b.png'); assert.ok(img)
-  const { execFileSync } = await import('node:child_process'); execFileSync('magick', ['-size', '300x500', 'xc:teal', png]); execFileSync('magick', ['-size', '300x500', 'xc:orange', other])
+  magick(['-size', '300x500', 'xc:teal', png]); magick(['-size', '300x500', 'xc:orange', other])
   await d.ok(['start', 'Bikes', '--turn', 'Photo', '--asked', 'End a ride anywhere.']); await d.ok(['add'], [{ id: 'app', kind: 'new', title: 'A ride ends anywhere', attachments: [live] }, { id: 'pic', kind: 'new', title: 'Picture', attachments: [{ type: 'picture', what: 'A bike', img: png }] }, { id: 'lost', kind: 'new', title: 'Taken away', attachments: [{ type: 'picture', what: 'B', img: other }] }]); await d.ok(['remove', 'lost']); await d.ok(['issue', 'The price is cut off', '--text', 'When it is long.'])
   fs.writeFileSync(path.join(d.dir(), 'comments.json'), JSON.stringify({ [d.saved().id + '.abcd']: { text: 'Only for the agent', at: new Date().toISOString(), on: { part: 'pic' } } })); await d.ok(['site', out]); web = await website(t0, out)
 })

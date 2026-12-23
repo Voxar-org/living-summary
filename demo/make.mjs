@@ -1,7 +1,13 @@
 // Makes a summary about the made-up bike app, with the command as an agent does, to show the tool with and to try it on: node demo/make.mjs <home>
+import fs from 'node:fs'
 import { demo } from './kit.mjs'
 
-await demo('make.mjs', 'bikes-without-a-station', ({ run, example, file, shot, live }) => {
+await demo('make.mjs', 'bikes-without-a-station', async ({ run, at, example, file, pages }) => {
+  // Two builds of the app, as a project has them, and their pages photographed.
+  const app = fs.readFileSync(new URL('bikes/index.html', import.meta.url), 'utf8'); for (const [d, html] of [['before', app.replace('<html lang="en">', '<html lang="en" data-before>')], ['now', app]]) { fs.mkdirSync(at('build', d), { recursive: true }); fs.writeFileSync(at('build', d, 'index.html'), html) }
+  const shot = (d, page) => at('shots', d, page + '.png'), live = page => ({ type: 'live', shows: 'app', size: [390, 844], before: { folder: at('build/before'), path: `/?page=${page}` }, now: { folder: at('build/now'), path: `/?page=${page}` } })
+  await pages(at('build'), ['before', 'now'].flatMap(d => ['ride', 'end', 'bill', 'thanks'].map(page => ({ at: `${d}/?page=${page}`, file: shot(d, page), width: 390 }))))
+
   run(['start', 'Bikes without a station', '--turn', 'End anywhere', '--asked', 'Let riders end a ride anywhere in the city.', '--at', '2026-01-12T09:00:00Z'])
   run(['add'], [
     { id: 'end', kind: 'new', title: 'A ride ends anywhere in the city', text: 'The rider takes a photo of the bike instead of finding a station.', attachments: [{ type: 'flow', steps: [{ cap: 'End the ride', img: shot('now', 'ride'), tap: [50, 93] }, { cap: 'Take a photo', img: shot('now', 'end'), tap: [50, 93], change: 'new' }, { cap: 'See the bill', img: shot('now', 'bill'), tap: [50, 93] }, { cap: 'Done', img: shot('now', 'thanks') }] }, { ...live('ride'), what: 'Station replaced by a photo', page: 'in the whole app' }] },

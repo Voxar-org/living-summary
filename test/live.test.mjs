@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { openBrowser } from './open.mjs'
 import { desk, git, temp } from './desk.mjs'
-import { serve } from '../src/serve.mjs'
-import { page } from '../src/page.mjs'
-import { attachments } from '../src/attachments/index.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 
 // A made-up app with one start page, whose addresses begin with "/". It draws late, and asks for the focus and scrolls as it starts.
 const script = (name, hue) => `const pages = { '/': 'Rides', '/bill': 'Bill' }
@@ -33,7 +34,7 @@ test('a folder is copied once for the same content, photographed, and forgotten 
   const d = desk(t), dist = app(path.join(d.cwd, 'dist')); await d.ok(['start', 'Rides', '--turn', 'Photo'])
   await d.ok(['add'], part({ now: { folder: 'dist', path: '/bill' } })); const { now, size } = drawn(d), [copy] = copies(d)
   assert.deepEqual(size, [390, 844]); assert.equal(now.copy, copy); assert.equal(now.path, '/bill'); assert.match(copy, /^[0-9a-f]{16}$/); assert.equal(now.folder, undefined)
-  assert.ok(fs.existsSync(path.join(d.dir(), 'live', copy, 'assets', 'app.js'))); assert.equal(String(execFileSync('magick', ['identify', '-format', '%w %h', path.join(d.dir(), 'img', now.img)])), '780 1688')
+  assert.ok(fs.existsSync(path.join(d.dir(), 'live', copy, 'assets', 'app.js'))); assert.equal(String(magick(['identify', '-format', '%w %h', path.join(d.dir(), 'img', now.img)])), '780 1688')
   // What "show" gives can be given back.
   await d.ok(['add'], JSON.parse(await d.ok(['show', 'bill']))); assert.deepEqual(drawn(d).now, now)
   await d.ok(['add'], part({ before: { folder: 'dist' }, now })); assert.equal(copies(d).length, 1); assert.equal(drawn(d).before.copy, copy)
@@ -45,7 +46,7 @@ test('a folder that cannot be shown is one line that says why, and nothing is ke
   await no(/no folder .*nope/i, { now: { folder: 'nope' } }); await no(/has no "now"/, {}); await no(/"folder" or an "address"/, { now: {} }); await no(/app, page, component or design/, { shows: 'thing', now: { folder: 'nope' } })
   await no(/path "bill".*begins with "\/"/, { ...make('p', () => {}), now: { folder: 'p', path: 'bill' } })
   await no(/no index\.html/, make('a', x => fs.rmSync(path.join(x, 'index.html')))); await no(/\.env/, make('b', x => fs.writeFileSync(path.join(x, '.env'), 'KEY=1')))
-  await no(/101 MB.*100 MB/, make('c', x => { const f = fs.openSync(path.join(x, 'big.bin'), 'w'); fs.ftruncateSync(f, 101e6); fs.closeSync(f) })); await no(/link.*outside/, make('e', x => fs.symlinkSync('/etc/hosts', path.join(x, 'hosts'))))
+  await no(/101 MB.*100 MB/, make('c', x => { const f = fs.openSync(path.join(x, 'big.bin'), 'w'); fs.ftruncateSync(f, 101e6); fs.closeSync(f) })); await no(/link.*outside/, make('e', x => fs.symlinkSync(temp(t, 'ls-out-'), path.join(x, 'out'), 'junction')))
   await no(/draws nothing.*no such thing/s, make('f', x => fs.writeFileSync(path.join(x, 'index.html'), '<!DOCTYPE html><script>throw new Error("no such thing")</script>')))
   assert.deepEqual(copies(d), []); assert.deepEqual(d.saved().parts, [])
 })
@@ -61,7 +62,7 @@ test('an address is one on this computer that answers and may be in a frame', as
 })
 test('the chat gets the picture, and the files for an artifact are the page and its pictures', async t => {
   const d = desk(t); app(path.join(d.cwd, 'dist')); await d.ok(['start', 'Rides', '--turn', 'Photo']); await d.ok(['add'], part({ now: { folder: 'dist' } }))
-  const file = (await d.ok(['picture'])).trim(), blue = +execFileSync('magick', [file, '-fuzz', '4%', '-fill', 'red', '-opaque', 'hsl(200,60%,80%)', '-format', '%[fx:mean.r-mean.b]', 'info:']); assert.ok(blue > .05, 'the app is in the picture: ' + blue)
+  const file = (await d.ok(['picture'])).trim(), blue = +magick([file, '-fuzz', '4%', '-fill', 'red', '-opaque', 'hsl(200,60%,80%)', '-format', '%[fx:mean.r-mean.b]', 'info:']); assert.ok(blue > .05, 'the app is in the picture: ' + blue)
   // Nobody can press anything on a picture, so it shows both, and says where the app can be used.
   const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); const f = path.join(d.cwd, 'p.html'); fs.writeFileSync(f, page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], issues: [], parts: [{ id: 'p', kind: 'new', title: 'P', turns: ['a'], attachments: [{ ...attachments.live.example, size: [1280, 800] }] }] }], picture: true })); await p.goto(pathToFileURL(f).href)
   await soon(() => p.$$eval('.live-is', x => x.map(e => e.textContent).join()), 'Can be used on the page,Can be used on the page'); assert.deepEqual(await p.$$eval('.live-side,.live-switch,.live-acts', x => x.filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.dataset.side)), ['before', 'now']); assert.deepEqual(p.errors, [])
@@ -99,7 +100,7 @@ test('a copied folder has an origin of its own, with absolute addresses, pages w
 test('a project that is its own web page is shown as git knows it: with new files, without hidden and ignored ones', async t => {
   const d = desk(t), put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d.cwd, f)), { recursive: true }); fs.writeFileSync(path.join(d.cwd, f), x) }, live = { type: 'live', what: 'Photo row added', page: 'on the bill', shows: 'app', now: { folder: '.' } }, add = () => ({ id: 'bill', kind: 'changed', title: 'Photo', attachments: [live] })
   await d.ok(['start', 'Rides', '--turn', 'Photo']); put('index.html', '<title>Rides</title><link rel="stylesheet" href="css/a.css"><h1>Rides</h1>'); put('css/a.css', 'h1{color:red}'); put('é new.html', '<h1>New</h1>'); put('.gitignore', 'private\n'); put('private/notes.txt', 'x'); put('.env', 'KEY=1'); put('.config/key', 'x'); git(d.cwd, 'add', 'css')
-  await d.ok(['add'], add()); const [c] = copies(d), all = path.join(d.dir(), 'live', c); assert.deepEqual(fs.readdirSync(all, { recursive: true }).map(f => f.normalize()).sort(), ['css', 'css/a.css', 'index.html', 'é new.html'].sort())
+  await d.ok(['add'], add()); const [c] = copies(d), all = path.join(d.dir(), 'live', c); assert.deepEqual(fs.readdirSync(all, { recursive: true }).map(f => slashed(f).normalize()).sort(), ['css', 'css/a.css', 'index.html', 'é new.html'].sort())
   fs.rmSync(path.join(d.cwd, 'css/a.css')); await d.ok(['add'], add()); assert.ok(!fs.existsSync(path.join(d.dir(), 'live', copies(d)[0], 'css/a.css')))
   put('package.json', JSON.stringify({ scripts: { build: 'make' } })); await d.no(/folder that the build makes/, ['add'], add())
 })
@@ -123,7 +124,8 @@ const at = (n, side = 'now') => `.part:nth-of-type(${n}) .live-side[data-side="$
 const state = (p, s) => p.$eval(s, e => e.dataset.state), live = (p, s) => soon(() => state(p, s), 'live')
 const near = (p, s) => p.$eval(s, e => e.querySelector('.live-window').scrollIntoView({ block: 'center', behavior: 'instant' }))
 const inside = async (p, s) => (await p.$(s + ' iframe')).contentFrame()
-const places = p => p.$$eval(':is(.part,.part h2,.draw,.live-side,.live-side p,.live-window,.live-side img,.live-side button)', x => x.filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(n => Math.round(n * 10) / 10).join() }))
+// Where everything stands, without what is in the app's own frame, which comes and goes.
+const places = p => p.$$eval(':is(.part,.part h2,.draw,.live-side,.live-side p,.live-window,.live-side img:not(.live-in img),.live-side button)', x => x.filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(n => Math.round(n * 10) / 10).join() }))
 // Where something in the app is on the page, which shows the app smaller.
 const on = async (p, s, f, q) => { const i = await f.$eval(q, e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }); return p.$eval(s + ' iframe', (e, [x, y]) => { const r = e.getBoundingClientRect(), k = r.width / e.offsetWidth; return [r.left + x * k, r.top + y * k] }, i) }
 const middle = (p, s) => p.$eval(s + ' .live-window', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })

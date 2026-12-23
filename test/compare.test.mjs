@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { compare } from '../src/compare.mjs'
+import { compare } from '../skills/living-summary/src/compare.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-')), f = n => path.join(dir, n)
-const draw = (name, ...boxes) => { execFileSync('magick', ['-size', '400x800', 'xc:white', '-fill', 'black', ...boxes.flatMap(b => ['-fill', b === section ? '#dddddd' : 'black', '-draw', `rectangle ${b}`]), f(name)]); return f(name) }
+const draw = (name, ...boxes) => { magick(['-size', '400x800', 'xc:white', '-fill', 'black', ...boxes.flatMap(b => ['-fill', b === section ? '#dddddd' : 'black', '-draw', `rectangle ${b}`]), f(name)]); return f(name) }
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 test('the same picture has no difference', () => {
@@ -19,7 +19,7 @@ test('each changed area gets one circle, around it, and close ones share one', (
   const [x, y, w, h] = r.circles.now[0]; assert.ok(x <= 10 && x + w >= 50 && y <= 10 && y + h >= 12.5 && h < 10)
   assert.ok(fs.existsSync(f('d.jpg')))
 })
-const colour = (file, x, y) => String(execFileSync('magick', [file, '-format', `%[fx:int(255*p{${x},${y}}.r)] %[fx:int(255*p{${x},${y}}.g)]`, 'info:'])).split(' ').map(Number)
+const colour = (file, x, y) => String(magick([file, '-format', `%[fx:int(255*p{${x},${y}}.r)] %[fx:int(255*p{${x},${y}}.g)]`, 'info:'])).split(' ').map(Number)
 const red = ([r, g]) => r > g + 20, green = ([r, g]) => g > r + 20
 // A heading, a section, and two rows below it that differ from each other.
 const top = '20,20 300,60', section = '40,100 360,180', rows = y => [`40,${y} 200,${y + 30}`, `40,${y + 60} 320,${y + 80}`]
@@ -35,10 +35,10 @@ test('a section that is new is all that is marked, although everything below it 
 })
 test('a word that became another on a button is one mark around the word, yellow in the difference, also when it is a little taller', () => {
   // The first word has a letter that stands higher, and one that hangs lower.
-  const button = (name, ...word) => { execFileSync('magick', ['-size', '400x800', 'xc:white', '-fill', '#113355', '-draw', 'rectangle 20,300 380,360', '-fill', 'white', ...word.flatMap(b => ['-draw', `rectangle ${b}`]), f(name)]); return f(name) }
+  const button = (name, ...word) => { magick(['-size', '400x800', 'xc:white', '-fill', '#113355', '-draw', 'rectangle 20,300 380,360', '-fill', 'white', ...word.flatMap(b => ['-draw', `rectangle ${b}`]), f(name)]); return f(name) }
   const r = compare(button('a.png', '170,320 176,340', '180,325 200,340', '205,325 225,343'), button('b.png', '172,322 190,340', '195,326 228,340'), f('d.png'))
   for (const list of [r.circles.before, r.circles.now]) { assert.equal(list.length, 1, JSON.stringify(r.circles)); assert.equal(list[0][4], 'changed'); assert.ok(list[0][2] < 25, list[0].join()) }
-  const [cr, cg, cb] = String(execFileSync('magick', [f('d.png'), '-format', '%[fx:int(255*p{200,330}.r)] %[fx:int(255*p{200,330}.g)] %[fx:int(255*p{200,330}.b)]', 'info:'])).split(' ').map(Number); assert.ok(cr >= cg && cg > cb + 60, [cr, cg, cb].join())
+  const [cr, cg, cb] = String(magick([f('d.png'), '-format', '%[fx:int(255*p{200,330}.r)] %[fx:int(255*p{200,330}.g)] %[fx:int(255*p{200,330}.b)]', 'info:'])).split(' ').map(Number); assert.ok(cr >= cg && cg > cb + 60, [cr, cg, cb].join())
 })
 test('what comes into view because something above it went is not new', () => {
   const r = compare(draw('a.png', top, section, '40,240 200,700', '40,760 360,799'), draw('b.png', top, '40,120 200,580', '40,640 360,690', '40,720 200,790'), f('d.png'))

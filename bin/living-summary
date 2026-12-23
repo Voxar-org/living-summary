@@ -1,8 +1,0 @@
-#!/bin/sh
-# Node is started from this folder: the project's own folder may ask for another version of it.
-self=$0
-while [ -L "$self" ]; do link=$(readlink "$self"); case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac; done
-LIVING_SUMMARY_CWD=$PWD
-export LIVING_SUMMARY_CWD
-cd "$(dirname "$self")/.." || exit 1
-exec node src/cli.mjs "$@"

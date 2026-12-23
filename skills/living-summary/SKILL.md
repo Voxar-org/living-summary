@@ -7,7 +7,7 @@ description: Keeps one page for each task that shows the reader what the agent c
 
 One page for each task. It grows with every turn, and the reader sees at first glance what changed. You write only data; the tool draws it, compares pictures and saves.
 
-If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/living-summary`.
+`living-summary` below is the script `scripts/living-summary` in this skill's folder, and is not on the PATH. Run it by its whole path, from the folder you work in: `sh "${CLAUDE_SKILL_DIR}/scripts/living-summary" <command>`. If the path before `/scripts` is not filled in there, as in a chat on claude.ai, it is the folder that this file was read from. It needs Node 22 or later.
 
 ## In a turn that changes something
 
@@ -16,7 +16,7 @@ If `living-summary` is not found, run it as `${CLAUDE_SKILL_DIR}/../../bin/livin
 3. **Add what changed,** when it is verified: `living-summary add part.json` (or JSON on stdin).
 4. **Say what is left.** `living-summary issue "<title>" --text "<more>" --attach <file>` for each thing you found and did not fix, or changed by testing, and that the reader can do something about. What was not tried goes in the `tested` part, and is an issue only when they expect it to have been. Write it in their words, without names from the code. Attach what makes it clear at a glance: a screenshot of the place, the screen before and now, a live view, a drawing. The file is a picture, or JSON with one attachment or a list. `living-summary fixed <issue>` when one is fixed, and `--change <issue>` with new words or attachments for one. Nothing more left in this turn: `living-summary no-issues`. One of these in every turn.
 5. **Look at it.** Make the picture (below) and open it yourself before you show it, and compare it with the rules below.
-6. **Show it.** `living-summary picture` gives a picture of what is new, one screen tall: the first change whole, and a line for each of the others. Send it in the chat, so put the change that matters most first. Then show the page beside the chat: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Open that address yourself in the browser pane of the app you run in, and bring the pane to the front (in Claude's desktop app: the built-in browser's `preview_start` with the address as `url`, then `show_pane` with the pane `preview`). **The summary keeps a tab of its own for the whole task.** In a later turn, go back to that tab and load it again: `tabs_context` lists the tabs, and `navigate` takes a `tabId`. Everything else you open gets another tab, with its `tabId` in every call, since a call without one goes to the tab in front, which is often the summary. When you are done with the others, put the summary's tab in front again (`tabs_select`). **Never write the address in the chat:** a link there opens in the reader's own browser. Say "it is open beside the chat". Only where there is no such pane, give the address. Then listen for comments (below).
+6. **Show it.** `living-summary picture` gives a picture of what is new, one screen tall: the first change whole, and a line for each of the others. Send it in the chat, so put the change that matters most first. Then show the page. **In a chat on claude.ai** the reader's browser does not reach the computer you run on, so the page is an artifact: do what is under "In a chat on claude.ai", and leave out the rest of this step. **On the reader's own computer** it stands beside the chat: `living-summary serve` runs until it is stopped, so start it in the background. It prints the address, also when it runs already. Open that address yourself in the browser pane of the app you run in, and bring the pane to the front (in Claude's desktop app: the built-in browser's `preview_start` with the address as `url`, then `show_pane` with the pane `preview`). **The summary keeps a tab of its own for the whole task.** In a later turn, go back to that tab and load it again: `tabs_context` lists the tabs, and `navigate` takes a `tabId`. Everything else you open gets another tab, with its `tabId` in every call, since a call without one goes to the tab in front, which is often the summary. When you are done with the others, put the summary's tab in front again (`tabs_select`). **Never write the address in the chat:** a link there opens in the reader's own browser. Say "it is open beside the chat". Only where there is no such pane, give the address. Then listen for comments (below).
 
 The page never replaces your answer in the chat.
 
@@ -32,9 +32,28 @@ The page never replaces your answer in the chat.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
+- `"tags": ["Comments"]` ties it to the features it belongs to (below).
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 
 An attachment is any extra data: a screenshot, a screen before and now, a live view, a drawing, a table. Parts and issues take the same ones. `living-summary attachments` says when to use which, and `living-summary attachments <name>` shows one's data. Look there instead of guessing.
+
+## Features
+
+When a summary is about more than one feature, tie every part, issue and question to the ones it belongs to. The reader can then see all that was done on one of them.
+
+- A feature is something that the reader would name: "Comments", "The bill". Not a kind of work, such as "Fixes" or "Tests", and not a part of the code. A handful in a long session, not one for each part.
+- In a part's JSON it is `"tags"`. For the rest: `--tag "<feature>"` on `issue` and `question`, or `living-summary tag "<feature>" <part or issue>...` for several at once, also for what is there already. `--off` takes it away.
+- When the work is in more than one place, such as an app and its server, name the place too, with an @: `"tags": ["Comments", "@App", "@Server"]`. One change that goes through several places is still one part, under the feature that it is about. The first feature is the one that it stands under in the project, so give the main one first.
+- `living-summary tag` lists the features, and what is tied to none. Use a name that is there before you make a new one.
+
+## The project
+
+What all sessions did on one project is also a page, by feature. It makes itself from their summaries: you never write in it, so nothing is lost when two sessions work at the same time. `living-summary project` gives its outline, and `living-summary page --project` makes the page. `serve` shows it too, at the top of its first page.
+
+- **Several repositories that make up one product** are one project: `living-summary project --name "<name>" --place "App"` in each of them, with the same name and its own place. Each repository is then a place by itself, without a tag. Do it when the reader says that they belong together, never as a guess. When one part of a session is about another project, give that part `"project": "<name>"`.
+- **Read the outline when you begin** on something that earlier sessions may have worked on, and use the names of the features that are there.
+- **What is not so any more is replaced.** When you add a part, the tool names what other sessions said about the same feature. If yours makes one of them untrue, name it: `"replaces": ["<session>/<part>"]`. An issue of theirs that you fixed goes there too. Leave the rest.
+- **For a project that has no summaries yet,** and when the reader wants its page, make one for each earlier session that mattered, as under "When a summary was not kept from the start".
 
 ## Photographs
 
@@ -61,7 +80,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **Only made-up data.** A copied build is kept and can be shared, so it never has secrets, keys or real people's data in it. Look in the build's settings before you add it.
 - It is photographed for you. `add` says so when it draws nothing: then the path is wrong, or it needs a server.
 - **None can be made?** Say so in the part's text, in a few words, and keep the pair. An app without a web version has none: leave it out without a word.
-- In an artifact it is only a picture, unless `"artifact"` is the link of an artifact that is the same app.
+- **In an artifact** it is only a picture, unless `"artifact"` is the link of an artifact that is the same app. So in a chat on claude.ai, publish the project's web build as an artifact of its own first, private, and give its link there. One that needs a server stays a picture.
 
 ## What makes it good
 
@@ -69,6 +88,8 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
+- **Never keep an old part for what it said.** The tool keeps how each part was at the end of every turn, and the reader can choose to see the page as it was. So change the part, and remove what is not true any more. Both stay in what is published, for whoever looks at an earlier turn.
+- **What must not be seen at all is removed for good:** what was put in by mistake, a secret, somebody's data, or what the reader wants kept out. `living-summary remove <part> --for-good` takes a part away from the earlier turns too, also when you removed it before. `living-summary remove <part> --earlier` keeps it, and forgets what it was in earlier turns: change it first. Then publish, and remove the pictures that `page` names.
 - **One screen, one pair,** from before the task to now. When a later turn changes the screen again, change that part: the same `before`, the new `now`, and a title that covers both.
 - **Turns have names,** never numbers.
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
@@ -83,9 +104,10 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 The reader marks a place on the page and writes what they want there. `living-summary turn` prints the ones that wait, and `living-summary comments` does it at any time. One on a picture comes with a picture of the place: open it. One in a live view names the thing, its page in the app and whether it is before or now; its picture, if there is one, shows the app as it began.
 
 - **Comments come first in every turn.** Do what each one asks for, in the page's own project, then `living-summary answer <comment> "<what was done, or why not>"`. Answer every one, also when you did not do it.
+- **On an issue the reader can go on talking,** until they choose. You get all that was said on it, each time. Answer what they wrote, briefly, and lead to a choice, since the page is not a chat. `--short "<where it stands>"` gives the answer one line, which the page shows in place of the talk when they have chosen: say why, such as "Only two locks have it, and both are replaced in May". Give it as soon as there is something to conclude. When you agree on what to do, `suggest` it as a fix too, so that they accept it with one press. What was agreed in words alone is not a choice: never do it until they choose.
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
-- **Listen all the time that the page is shown,** so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
+- **Listen all the time that the page is shown,** where it is shown by `serve`, so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, issues to fix or explain, and those that the reader took back. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
 
 ## Ask the reader on the page
 
@@ -105,10 +127,18 @@ Each issue has four buttons and a comment box on the page. There is no choice un
 | Choice | You |
 |---|---|
 | None | Leave it in the list. Name it when you ask to open a pull request |
-| Fix next turn | Fix it first in the next turn |
+| Fix (`next`) | Fix it before anything else: at once when `listen` gives it, else first in the next turn. If they accepted a suggested fix, it is given with it: do it in that way, and if that turns out not to work, stop and say so before you do another. Then `living-summary fixed <issue>`. It allows that fix and nothing beyond it. If `listen` says that they took it back, stop, and say what you had done already |
 | Fix later | Remind them after the pull request, and when the next task starts |
 | Don't fix | Leave it |
-| Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what. Then the choice is theirs again |
+| Explain more | Give more before anything else: `living-summary issue "<title>" --change <issue> --text "<more>" --attach <file>`. A comment on it may say of what: then `answer` that one, which is enough. Then the choice is theirs again |
+
+**Suggest fixes.** Where you know how an issue can be fixed, say it on the issue: `living-summary suggest <issue> "<what to do>" --text "<how, what gets better, and what it costs or risks>"`. The reader opens them there, and accepts one with a click: that is the choice `next`, with your suggestion in it.
+
+- **Only what can be done, and that you would do.** Look at the code first, and be sure that it solves the issue here, with what the project has. What you did not check, the text says.
+- **Several are good when they are really different:** a small fix now and a thorough one, or two ways that cost different things. Not the same one in other words, and none that is there only to make a choice.
+- **None is right when there is nothing real to suggest.** Never fill the list, and never suggest "look into it".
+- **In the reader's words,** as an issue is. The title says what is done: "Search by address too".
+- One that no longer holds: `living-summary suggest <issue> --withdraw <fix>`. What they accepted stays as it was. If they accept one in the chat: `living-summary choose <issue> next --fix <fix> --said "<their words>"`.
 
 **Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
 
@@ -133,19 +163,37 @@ What you draw with `relations` is remembered for the project. Draw a type again 
 
 `living-summary show` is the outline of this task, and `living-summary show <part>` one part in full. `living-summary find <words>` searches every task. Never read the files or the page's HTML for this: it costs far more. Never delete or rebuild a summary's folder: what the reader chose and wrote is in it. `living-summary remove <part>` takes a part away, `living-summary remove --summary <id>` a whole summary that was made by mistake (tell the reader), and `living-summary describe` changes the title or the details behind it: `{ "title": "...", "details": { "Done": ["..."] } }`.
 
-## As an artifact
+## In a chat on claude.ai
 
-For sharing, or for comments. `living-summary page` writes the page and its pictures as files. Then:
+You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does not reach its addresses, and it is gone one day. So the page is an artifact, which also keeps the summary. The same way is for sharing one from any computer.
 
-- Declare the database, so that only the owner and editors choose and comment: `{ "db": { "rules": [{ "path": "choices", "read": "view", "write": "admin" }, { "path": "comments", "read": "view", "write": "admin" }, { "path": "seen", "read": "view", "write": "admin" }] } }`.
-- Keep its address: `living-summary describe` with `{ "artifact": "<address>" }`.
-- In every turn, read **all** comments on the artifact itself. Get the collections `choices` and `comments` as files, and take each in with `living-summary take <file>`.
-- It is private until the reader shares it. Never share it yourself.
+**Once, for a new summary**
 
-## As a website
+1. `living-summary page` writes the files, and prints which to publish, their label and the capabilities to declare. Publish them as a new artifact, with that label and the runtime contract that is current. It takes files from the folder you work in only, so they are copied to `.living-summary` beside the repository. `page <folder>` takes another.
+2. Declare the capabilities as they were printed, all at once: a first publish does not take them. Only the owner and editors can then choose and comment.
+3. `living-summary published <address>`.
 
-`living-summary site <new folder>` writes a copy for any website, with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
+**In every turn**
+
+1. Before anything else, get the collections `choices`, `comments` and `seen` of its database as files, and `living-summary take <file>...` them. `turn` and `comments` then print what waits.
+2. After the work, `living-summary page` again. It names only what is new, and what to remove: nearly always `index.html`, `state.json` and a few pictures. Publish them to the same artifact, with the label it prints, then `living-summary published <address>`. A search finds only the label of the newest version, so one without it cannot be found by its project.
+
+**The project** is an artifact of its own, one for all sessions. Only the reader starts one. With a second session on the project you may suggest it, in one line, and they decide. Once there is one, keep it up to date without being asked, and whenever the reader says that it is out of step. **Work goes in when it has landed, not before:** when it is merged, or is otherwise where the project keeps what counts. The tool does not know that, so you find it out. If it has not landed when you end, say in one line that the project's page does not have it yet. The session's own summary is always kept up to date, landed or not. The page takes in every session of the project that is on this computer: if one has work that has not landed, do not publish it, and say which one. To make or update it, also with what has landed since from earlier sessions:
+
+1. Find it among the reader's artifacts: its title is "<name> project". Those of the sessions are found as said below, by their labels, once for each repository of the project.
+2. Download its `state.json`, and `living-summary gather <file>`. Leave the pictures where they are: the page is made without them. If there is no artifact yet, gather the `state.json` and the pictures of each session's artifact instead. It says which pictures it lacks, and only those have to be downloaded. One that says there is no `state.json` was published by an older version, and cannot be gathered.
+3. When the work has landed, `living-summary page --project`, publish what it names with the label it prints, and `living-summary published <address> --project`. It has no capabilities to declare. Gather again right before you publish if another session may have done so meanwhile.
+
+**The reader sends by hand.** Nobody can listen. "Send now" on the page may bring you back to the chat with a message that names the comments, and what the reader chose to fix, to have explained, to skip or to take back. Take it all in as above, and run `living-summary comments`. Do what it prints and what the message names, also when only the message says that something was taken back: a new container does not know what you were given before. Answer each comment with `living-summary answer`, publish, and reply in that thread in one line. Where the platform cannot reach the chat, the page says that they are read in the next turn. Never say that you will get them by yourself.
+
+**Look at the picture, not at the artifact.** Use `living-summary picture` to check your work. To scroll in the artifact in the reader's browser counts as them having seen it, and then nothing is marked as new.
+
+**When the summary is not on this computer,** such as in a new chat about the same work: search the reader's artifacts for "Living summary of <repository>", which is in the label of each, also when the title does not name the project. `living-summary turn` prints the exact words when there is none here. The search takes them word for word, and shows only titles. One with the label "… · all sessions" is the project: `gather` it, and do not restore it. One from before there were labels is found by its title. Else ask for its address. Then download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
+
+It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments.
+
+**For any website:** `living-summary site <new folder>` writes a copy with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
 
 ## When something is missing
 
-Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` in the plugin's folder says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.
+Extend it: a kind of attachment for a case that none fits, a command for something you do often. `README.md` at https://github.com/Voxar-org/living-summary says how. Write the test first, keep it free of any project's own names, and tell the reader that you did it.

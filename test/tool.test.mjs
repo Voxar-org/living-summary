@@ -3,13 +3,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { openBrowser } from './open.mjs'
-import { page } from '../src/page.mjs'
-import { bin, desk, git, temp } from './desk.mjs'
+import { findBrowser } from '../skills/living-summary/src/browser.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { desk, git, start, temp } from './desk.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
-const png = (file, ...args) => execFileSync('magick', ['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
+const png = (file, ...args) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
 
 test('a summary belongs to its repository and branch, also from another worktree', async t => {
   const d = desk(t); await d.no(/no summary.*start/i, ['show']); await begin(d)
@@ -24,7 +26,7 @@ test('a turn has a name, not a number, and tells what the reader chose', async t
   await d.no(/already.*Return/, ['turn', 'Return'])
   await d.ok(['issue', 'Old locks never answer']); await d.ok(['issue', 'Slow photo']); await d.ok(['issue', 'Odd font'])
   await d.ok(['choose', 'old-locks-never-answer', 'next', '--said', 'fix that']); await d.ok(['choose', 'slow-photo', 'later', '--said', 'later'])
-  const out = await d.ok(['turn', 'Photo']); assert.match(out, /Fix first[\s\S]*old-locks-never-answer/); assert.match(out, /decide[\s\S]*odd-font/i); assert.equal(d.saved().turns.length, 2)
+  const out = await d.ok(['turn', 'Photo']); assert.match(out, /To fix first[\s\S]*old-locks-never-answer/); assert.match(out, /decide[\s\S]*odd-font/i); assert.equal(d.saved().turns.length, 2)
 })
 test('a part is drawn by its data, gets the turn, and a later change marks only what differs', async t => {
   const d = desk(t); await begin(d); const out = await d.ok(['add'], table({ name: 'End a ride', cells: ['yes', { v: '-', why: 'skipped' }] }, { name: 'Pay', cells: ['yes', 'no'] })); assert.match(out, /where/); assert.ok(out.length < 400, out)
@@ -74,6 +76,18 @@ test('a pull request waits until the last turn says what is left, and each issue
   await d.no(/said/, ['choose', 'slow-photo', 'later']); await d.no(/next, later, no/, ['choose', 'slow-photo', 'maybe', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix it']); await d.no(/To fix first[\s\S]*Slow photo/, ['check'])
   await d.ok(['turn', 'Faster']); await d.no(/"Faster" says nothing/, ['check']); await d.ok(['fixed', 'slow-photo']); assert.equal(d.saved().issues[0].fixed, 'faster'); await d.ok(['check']); await d.no(/no issue or question "slow"/, ['fixed', 'slow'])
 })
+test('fixes are suggested on an issue with what they cost, and the one that is accepted is given to the agent in full', async t => {
+  const d = desk(t), give = (choice, fix, at) => { const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id: 'rides-end-anywhere.slow-photo', data: { choice, at, ...(fix && { fix }) } })); return d.ok(['take', 'got.txt']) }
+  await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['turn', 'Later']); await d.no(/costs or risks/, ['suggest', 'slow-photo', 'Send it smaller']); await d.no(/what to do/, ['suggest', 'slow-photo']); await d.no(/no issue or question "x"/, ['suggest', 'x', 'Y', '--text', 'z'])
+  await d.ok(['suggest', 'slow-photo', 'Send it smaller', '--text', 'A tenth of the time, and less sharp.']); await d.ok(['suggest', 'slow-photo', 'Send it afterwards', '--text', 'The rider waits for nothing.']); await d.no(/suggested already/, ['suggest', 'slow-photo', 'send it smaller', '--text', 'x'])
+  assert.deepEqual(d.saved().issues[0].turns, ['return', 'later'], 'it is new to the reader'); assert.match(await d.ok(['show']), /not decided, suggested: send-it-smaller, send-it-afterwards/)
+  await d.no(/goes with next/, ['choose', 'slow-photo', 'later', '--fix', 'send-it-smaller', '--said', 'x']); await d.no(/no suggested fix "x".*send-it-smaller/, ['choose', 'slow-photo', 'next', '--fix', 'x', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--fix', 'send-it-smaller', '--said', 'the first'])
+  await d.no(/To fix first[\s\S]*Slow photo \(slow-photo\)\n.*accepted this fix.*Send it smaller \(send-it-smaller\)\. A tenth of the time/, ['check']); await d.no(/accepted this/, ['suggest', 'slow-photo', '--withdraw', 'send-it-smaller'])
+  // One that was withdrawn keeps its id, and is asked about when it was accepted meanwhile.
+  await d.ok(['suggest', 'slow-photo', '--withdraw', 'send-it-afterwards']); assert.match(await d.ok(['suggest', 'slow-photo', 'Send it afterwards', '--text', 'In another way.']), /send-it-afterwards-2/); await give('next', 'send-it-afterwards', '2099-01-01T00:00:00.000Z'); assert.match(await d.ok(['turn', 'More']), /which you withdrew\. Ask them[\s\S]*The rider waits for nothing/)
+  await give('next', 'nobody-knows', '2099-01-02T00:00:00.000Z'); await d.no(/not known here: nobody-knows/, ['check']); await give('no', '', '2099-01-03T00:00:00.000Z'); await d.no(/left as it is/, ['suggest', 'slow-photo', 'Y', '--text', 'z'])
+  await d.ok(['fixed', 'slow-photo']); await d.no(/is fixed/, ['suggest', 'slow-photo', 'Y', '--text', 'z']); await d.ok(['question', 'Which?', '--text', 'This or that.']); await d.no(/is a question/, ['suggest', 'which', 'Y', '--text', 'z'])
+})
 test('what is for later comes back when the next task starts in the same project', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'later', '--said', 'later']); assert.match(await d.ok(['check']), /Remind[\s\S]*Slow photo/)
   git(d.cwd, 'checkout', '-q', '-b', 'next'); assert.match(await d.ok(['start', 'Next', '--turn', 'One thing']), /later[\s\S]*Slow photo/i)
@@ -100,19 +114,19 @@ test('the same pages in a folder from before and in one from now get the same na
   await d.ok(['photograph', 'one', ...at('before', 'index.html', 'bikes/index.html')]); await d.ok(['photograph', 'two', ...at('now', 'index.html', 'bikes/index.html')]); assert.deepEqual(fs.readdirSync(path.join(d.cwd, 'one')).sort(), ['bikes-index.png', 'index.png']); assert.match(await d.ok(['compare', 'one', 'two']), /2 of 2 differ/)
 })
 test('a pair that goes on from another one says that the other shows an old screen', async t => {
-  const d = desk(t); await begin(d); const pic = (n, c) => execFileSync('magick', ['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
+  const d = desk(t); await begin(d); const pic = (n, c) => magick(['-size', '40x80', 'xc:' + c, path.join(d.cwd, n + '.png')]); pic('a', 'red'); pic('b', 'green'); pic('c', 'blue')
   const pair = (id, before, now) => ({ id, kind: 'changed', title: id, attachments: [{ type: 'pair', what: id, page: 'on the bill', before: before + '.png', now: now + '.png' }] })
   assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'b')), /old screen/); await d.ok(['turn', 'Later']); assert.match(await d.ok(['add'], pair('second', 'b', 'c')), /first.*old screen/s)
   await d.ok(['remove', 'second']); assert.doesNotMatch(await d.ok(['add'], pair('first', 'a', 'c')), /old screen/)
 })
 test('the page for the chat is a picture of what is new, and a page can be photographed', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere', text: 'With a photo.' }); const file = (await d.ok(['picture'])).trim().split('\n').at(-1)
-  const size = f => String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
+  const size = f => String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number), [w, h] = size(file); assert.equal(w, 1520); assert.ok(h > 200 && h < 1400, h)
   await d.ok(['turn', 'Photo']); await d.ok(['add'], table({ name: 'Pay', cells: ['yes', 'no'] })); await d.ok(['photograph', 'shots', 'data:text/html,<title>Hi</title><body style="margin:0;height:1200px">Hi', '--width', '400']); const [one] = fs.readdirSync(path.join(d.cwd, 'shots')); assert.deepEqual(size(path.join(d.cwd, 'shots', one)), [800, 2400])
 })
 test('a picture for the chat is seen without scrolling: the first change whole, a line for each of the others, and how many issues are left', async t => {
   const d = desk(t); await begin(d); const tall = n => ({ kind: 'changed', title: 'Change ' + n, attachments: [{ type: 'table', cols: ['Web'], rows: Array.from({ length: 9 }, (_, i) => ({ name: 'Row ' + i, cells: ['yes'] })) }] })
-  const look = async () => { const f = (await d.ok(['picture'])).match(/\/\S+\.png/)[0]; return String(execFileSync('magick', ['identify', '-format', '%w %h', f])).split(' ').map(Number) }
+  const look = async () => { const f = (await d.ok(['picture'])).match(/(\/|[A-Z]:\\)\S+\.png/)[0]; return String(magick(['identify', '-format', '%w %h', f])).split(' ').map(Number) }
   await d.ok(['add'], [1, 2, 3, 4, 5, 6].map(tall)); for (const n of ['One', 'Two', 'Three', 'Four']) await d.ok(['issue', n + ' is slow']); const [w, h] = await look(); assert.equal(w, 1520); assert.ok(h > 1200 && h <= 2000, String(h))
   await d.ok(['add'], Array.from({ length: 30 }, (_, i) => tall(i + 10))); assert.ok((await look())[1] <= 2000)
   const s = d.saved(), b = await openBrowser(); t.after(() => b.close()); const p = await b.newPage(); await p.setViewport({ width: 760, height: 844 }); await p.setContent(page({ summaries: [{ ...s, parts: s.parts.slice(0, 6) }], picture: true })); await p.evaluate(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 100))))
@@ -127,7 +141,7 @@ test('an issue is changed by its id or its title, never doubled, and one written
 })
 test('the page is served from the data, saves what is chosen, and remembers what was new until something newer comes', async t => {
   const d = desk(t); await begin(d); await d.ok(['add'], { kind: 'new', title: 'A ride ends anywhere' }); await d.ok(['issue', 'Slow photo'])
-  const p = spawn(bin, ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill())
+  const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } })
   let said = ''; const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; said = o; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }); assert.match(url, /\/rides-end-anywhere\/$/); assert.match(said, /a tab of its own, or in the tab that has it already.*everything else in other tabs/, 'the agent is told not to put another page over the summary')
   const get = async u => (await fetch(new URL(u, url))).text(), put = (u, b) => fetch(new URL(u, url), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), fresh = async () => (await get('')).match(/data-list="new">(.*?)<\/ul>/s)[1].match(/data-turn="[^"]+/g)?.map(x => x.slice(11)) ?? []
   assert.match(await get(''), /A ride ends anywhere/); assert.equal(await put('choices.json', { id: 'rides-end-anywhere.slow-photo', choice: 'later', at: '2026-01-01T10:00:00.000Z' }), 200); assert.match(await get(''), /data-choice="later"/); await d.ok(['check'])
@@ -137,10 +151,10 @@ test('the page is served from the data, saves what is chosen, and remembers what
   assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/attachments/'), /Which attachment to use when/)
 })
 test('the server goes on with the new version when the tool is changed, at the same address, and is gone when it is stopped', async t => {
-  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = new URL('..', import.meta.url).pathname; for (const n of ['src', 'bin', 'package.json']) fs.cpSync(path.join(root, n), path.join(own, n), { recursive: true })
-  let said = ''; const p = spawn(path.join(own, 'bin/living-summary'), ['serve', '--port', '0'], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }); t.after(() => p.kill()); p.stderr.on('data', x => { said += x })
+  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = fileURLToPath(new URL('../skills/living-summary', import.meta.url)); fs.cpSync(root, own, { recursive: true })
+  let said = ''; const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home }, tool: own }); p.stderr.on('data', x => { said += x })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), get = () => fetch(url).then(r => r.text(), () => ''), soon = async (re, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (re.test(await get())) return; await new Promise(r => setTimeout(r, 100)) } assert.fail(`no ${re} in time. ${said}`) }
-  await soon(/Issues found/); const l = spawn(bin, ['listen', '--port', new URL(url).port], { cwd: d.cwd, env: { ...process.env, LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => l.once('close', r)); t.after(() => l.kill()); let ended = false; over.then(() => { ended = true })
+  await soon(/Issues found/); const l = start(t, ['listen', '--port', new URL(url).port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => l.once('close', r)); let ended = false; over.then(() => { ended = true })
   const file = path.join(own, 'src/issues.mjs'), was = fs.readFileSync(file, 'utf8'); fs.writeFileSync(file, was.replace('Issues found', 'What is left')); await soon(/What is left/); assert.equal(ended, false, 'who listens goes on listening')
   // Half a change is not served, and the next one is.
   fs.writeFileSync(file, was + '\n}'); await new Promise(r => setTimeout(r, 1500)); fs.writeFileSync(file, was.replace('Issues found', 'Still left')); await soon(/Still left/)
@@ -179,4 +193,21 @@ test('a pull request waits for a question until it is answered, in the chat too,
   await d.no(/words/, ['answered', id]); await d.no(/answered/, ['fixed', id]); await d.no(/skip, explain/, ['choose', id, 'next', '--said', 'x']); await d.ok(['issue', 'Slow photo']); await d.no(/next, later, no, explain/, ['choose', 'slow-photo', 'skip', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'no', '--said', 'x'])
   await d.ok(['answered', id, '--said', 'Yes, let them go']); const q = d.saved().issues[0]; assert.equal(q.fixed, 'photo'); assert.equal(q.said, 'Yes, let them go'); await d.ok(['check'])
   await d.ok(['question', 'Which price?', '--text', 'x']); assert.equal((await d.run(['check'])).code, 1); await d.ok(['choose', 'which-price', 'skip', '--said', 'Not important']); await d.ok(['check'])
+})
+test('pictures are made with either version of ImageMagick, and without any the message says what is missing', async t => {
+  // Folders with only the commands that are named, as a computer with that version has them.
+  const real = Object.fromEntries(['magick', 'convert', 'identify', 'node', 'git', 'readlink', 'dirname', 'sh'].map(n => [n, (process.env.PATH || '').split(path.delimiter).flatMap(p => [path.join(p, n), path.join(p, n + '.exe')]).find(f => fs.existsSync(f))]))
+  // Windows takes no links without more rights, so there it is the folders that these are in, and "convert" is another program.
+  if (process.platform === 'win32') delete real.convert
+  const only = names => { if (process.platform === 'win32') return [...new Set(names.filter(n => real[n] && !['sh', 'readlink', 'dirname'].includes(n)).map(n => path.dirname(real[n])))].join(path.delimiter); const dir = temp(t, 'ls-path-'); for (const n of names) if (real[n]) fs.symlinkSync(real[n], path.join(dir, n)); return dir }
+  const needed = ['node', 'git', 'readlink', 'dirname', 'sh'], pair = { kind: 'changed', title: 'Bill', attachments: [{ type: 'pair', what: 'Photo added', page: 'to the bill', before: 'a.png', now: 'b.png' }] }
+  const begun = async names => { const d = desk(t, { PATH: only([...needed, ...names]) }); await begin(d); for (const [n, ...more] of [['a'], ['b', '-draw', 'rectangle 20,300 200,340']]) png(path.join(d.cwd, n + '.png'), '-draw', 'rectangle 20,20 200,60', ...more); return d }
+  const tried = [['magick'], ['convert', 'identify']].filter(l => l.every(n => real[n])); assert.ok(tried.length)
+  for (const names of tried) { const d = await begun(names); await d.ok(['add'], pair); const [a] = d.saved().parts[0].attachments; assert.deepEqual(a.size, [360, 640]); assert.equal(a.circles.now.length, 1) }
+  const d = await begun([]); await d.no(/ImageMagick.*"magick" nor "convert"/, ['add'], pair); assert.equal(d.saved().parts.length, 0)
+})
+test('a browser is found by its name, where the usual places have none', async t => {
+  const dir = temp(t, 'ls-path-'); fs.writeFileSync(path.join(dir, 'google-chrome'), ''); const was = [process.env.PATH, process.env.BROWSER, fs.existsSync]
+  t.after(() => { process.env.PATH = was[0]; if (was[1] !== undefined) process.env.BROWSER = was[1]; fs.existsSync = was[2] }); delete process.env.BROWSER; process.env.PATH = dir; fs.existsSync = f => f.startsWith(dir) && was[2](f)
+  assert.equal(findBrowser(), path.join(dir, 'google-chrome')); process.env.PATH = temp(t, 'ls-none-'); assert.throws(findBrowser, /BROWSER/)
 })
