@@ -78,6 +78,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 - **Prefer a folder:** the project's own web build with made-up data, or its component gallery's build. A project that is plain HTML and has no build is its own folder: give the one with its `index.html`, and a worktree of the earlier commit as `before`. It is copied and goes on working. An `address` on this computer works only while its server runs.
 - **Before and now** when both can be built: `before` is given in the same way. Build it before you change anything.
 - **Only made-up data.** A copied build is kept and can be shared, so it never has secrets, keys or real people's data in it. Look in the build's settings before you add it.
+- **`"heavy": true`** when it would slow the reader's computer down: 3D, a game, video, a map, something that always moves, or a large download. The reader then starts it with Play. Every other one starts by itself. When unsure, mark it.
 - It is photographed for you. `add` says so when it draws nothing: then the path is wrong, or it needs a server.
 - **None can be made?** Say so in the part's text, in a few words, and keep the pair. An app without a web version has none: leave it out without a word.
 - **In an artifact** it is only a picture, unless `"artifact"` is the link of an artifact that is the same app. So in a chat on claude.ai, publish the project's web build as an artifact of its own first, private, and give its link there. One that needs a server stays a picture.
