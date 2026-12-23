@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "bin": { "living-summary": "bin/living-summary" },
+  "bin": { "living-summary": "skills/living-summary/scripts/living-summary" },
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""

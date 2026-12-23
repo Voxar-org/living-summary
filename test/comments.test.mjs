@@ -5,12 +5,12 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { page } from '../src/page.mjs'
-import { attachments } from '../src/attachments/index.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
 import { desk, start, temp } from './desk.mjs'
 import { task } from './fixture.mjs'
 import { glided, openBrowser, website } from './open.mjs'
-import { magick } from '../src/magick.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
 // A page that is left open goes on moving, and slows down every test after it.
@@ -185,7 +185,7 @@ test('in the open picture a comment lands on the same place, also when it is zoo
 })
 test('everything in every drawing can be marked, and is found again', async t => {
   const parts = Object.entries(attachments).map(([id, d]) => ({ id, kind: 'now', title: `About ${id}`, text: 'More.', turns: ['return'], attachments: [d.example] })), dir = temp(t, 'ls-page-'), s = { ...task, parts }, home = path.join(dir, 'bikes'), file = path.join(home, 'comments.json')
-  fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [s] })); const { serve } = await import('../src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() })
+  fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [s] })); const { serve } = await import('../skills/living-summary/src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() })
   const url = `http://127.0.0.1:${h.address().port}/`, p = await show(url); await usable(p); await marking(p); const part = n => `[data-part="${n}"] `
   const list = [['cost', '.cost>div:nth-child(2)', { detail: 'Storage for photos in a month' }], ['decision', 'figure:nth-child(2) li:nth-child(2) b', { detail: 'Inside the city · A photo, then the ride ends', side: 'Now' }], ['decision', 'figure:nth-child(1) .node', { detail: 'Where was the bike left?', side: 'Before' }], ['lanes', '.call.is.new .txt', { detail: 'Send photo and place', side: 'Now' }], ['moved', 'li:nth-child(2) b', { detail: 'Map · Own sum, without the fee · Uses it' }], ['relations', '[data-id="Ride.riders"] span', { detail: 'Ride.riders' }], ['relations', '[data-id="Ride.price"]>span', { detail: 'Ride.price', nth: 1 }], ['relations', 'section:nth-of-type(1) h4 span', { detail: 'Ride' }], ['states', '[data-id=pause]', { detail: 'Paused' }], ['states', '.links text.new', { detail: 'Photo sent' }], ['table', 'tbody tr:nth-child(3) th', { detail: 'Lock over Bluetooth' }], ['table', 'tbody tr:nth-child(3) td:last-child', { detail: 'Lock over Bluetooth, Android' }], ['timeline', '.track:nth-child(3)>span', { detail: 'Photo' }], ['flow', 'li:nth-child(3) p', { detail: 'Wrong photo, so back' }], ['flow', 'li:nth-child(5) .shot', { picture: 'Done' }], ['pair', 'figcaption>span', {}]]
   const saved = () => Object.values(json(file)); for (const [n, sel, want] of list) { await p.mouse.click(...await at(p, part(n) + sel)); await write(p, 'x'); assert.deepEqual(saved().at(-1).on, { part: n, draw: 0, ...want }) }
@@ -442,7 +442,7 @@ test('a box that begins beside a picture marks the picture it is on', async t =>
 })
 test('every kind of attachment takes a box, and it is there again after a reload', async t => {
   const parts = Object.entries(attachments).map(([id, d]) => ({ id, kind: 'now', title: `About ${id}`, turns: ['return'], attachments: [d.example] })), home = path.join(temp(t, 'ls-page-'), 'bikes'), file = path.join(home, 'comments.json'); fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'index.html'), page({ summaries: [{ ...task, parts, issues: undefined }] }))
-  const { serve } = await import('../src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const p = await show(`http://127.0.0.1:${h.address().port}/`); await usable(p); await marking(p)
+  const { serve } = await import('../skills/living-summary/src/serve.mjs'), h = serve(home); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close() }); const p = await show(`http://127.0.0.1:${h.address().port}/`); await usable(p); await marking(p)
   for (const { id } of parts) { const e = `[data-part="${id}"] .draw`; await drag(p, await at(p, e, 12, 14), await at(p, e, 88, 86)); await write(p, 'x'); const { on } = Object.values(json(file)).at(-1); assert.equal(on.part, id); assert.ok(on.items?.length > 1 || on.box?.[2] > 0, `${id}: ${JSON.stringify(on)}`) }
   await p.keyboard.press('Escape'); const places = () => p.$$eval('.pin', l => l.filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.key, Math.round(r.left), Math.round(r.top + scrollY)].join() }).sort()); await p.evaluate(() => scrollTo(0, 0)); await wait(200); const was = await places(); assert.equal(was.length, parts.length); await p.reload(); await usable(p); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
 })

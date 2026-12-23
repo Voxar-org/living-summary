@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { compare } from '../src/compare.mjs'
-import { magick } from '../src/magick.mjs'
+import { compare } from '../skills/living-summary/src/compare.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-')), f = n => path.join(dir, n)
 const draw = (name, ...boxes) => { magick(['-size', '400x800', 'xc:white', '-fill', 'black', ...boxes.flatMap(b => ['-fill', b === section ? '#dddddd' : 'black', '-draw', `rectangle ${b}`]), f(name)]); return f(name) }
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }))

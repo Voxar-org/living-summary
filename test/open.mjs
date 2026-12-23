@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 // Starts the browser the tests use: the one named in BROWSER, or the first of these that is installed.
-import { findBrowser } from '../src/browser.mjs'
+import { findBrowser } from '../skills/living-summary/src/browser.mjs'
 import puppeteer from 'puppeteer-core'
 // A computer without a mouse, such as a container, says that it is touched. The tests are of a page with a mouse, except where they ask for touch.
 const mouse = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'

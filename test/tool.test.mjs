@@ -5,10 +5,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openBrowser } from './open.mjs'
-import { findBrowser } from '../src/browser.mjs'
-import { page } from '../src/page.mjs'
+import { findBrowser } from '../skills/living-summary/src/browser.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 import { desk, git, start, temp } from './desk.mjs'
-import { magick } from '../src/magick.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 const begin = async (d, title = 'Rides end anywhere') => d.ok(['start', title, '--turn', 'Return', '--asked', 'End a ride anywhere.'])
 const table = (...rows) => ({ id: 'where', kind: 'tested', title: 'Where it was seen to work', attachments: [{ type: 'table', cols: ['Web', 'Phone'], rows }] })
 const png = (file, ...args) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...args, file])
@@ -151,7 +151,7 @@ test('the page is served from the data, saves what is chosen, and remembers what
   assert.equal(await see('nope'), 400); assert.equal((await fetch(new URL('/%2e%2e/%2e%2e/etc/passwd', url))).status, 404); assert.equal((await fetch(new URL('/%', url))).status, 400); assert.match(await get('/'), /Rides end anywhere/); assert.match(await get('/attachments/'), /Which attachment to use when/)
 })
 test('the server goes on with the new version when the tool is changed, at the same address, and is gone when it is stopped', async t => {
-  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = fileURLToPath(new URL('..', import.meta.url)); for (const n of ['src', 'bin', 'package.json']) fs.cpSync(path.join(root, n), path.join(own, n), { recursive: true })
+  const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); const own = temp(t, 'ls-tool-'), root = fileURLToPath(new URL('../skills/living-summary', import.meta.url)); fs.cpSync(root, own, { recursive: true })
   let said = ''; const p = start(t, ['serve', '--port', '0'], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home }, tool: own }); p.stderr.on('data', x => { said += x })
   const url = await new Promise(r => { let o = ''; p.stdout.on('data', x => { o += x; const m = o.match(/http:\S+/); if (m) r(m[0]) }) }), get = () => fetch(url).then(r => r.text(), () => ''), soon = async (re, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (re.test(await get())) return; await new Promise(r => setTimeout(r, 100)) } assert.fail(`no ${re} in time. ${said}`) }
   await soon(/Issues found/); const l = start(t, ['listen', '--port', new URL(url).port], { cwd: d.cwd, env: { LIVING_SUMMARY_HOME: d.home } }), over = new Promise(r => l.once('close', r)); let ended = false; over.then(() => { ended = true })

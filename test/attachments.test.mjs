@@ -4,13 +4,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { page } from '../src/page.mjs'
-import { serve } from '../src/serve.mjs'
-import { where } from '../src/comments.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
+import { serve } from '../skills/living-summary/src/serve.mjs'
+import { where } from '../skills/living-summary/src/comments.mjs'
 import { desk, temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
-import { magick } from '../src/magick.mjs'
+import { magick } from '../skills/living-summary/src/magick.mjs'
 
 const png = (file, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
 const begin = async t => { const d = desk(t); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); png(path.join(d.cwd, 'a.png'), '-draw', 'rectangle 20,20 200,60'); png(path.join(d.cwd, 'b.png'), '-draw', 'rectangle 20,300 200,340'); return d }
