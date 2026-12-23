@@ -143,3 +143,7 @@ npm test
 ```
 
 They need Node 22, ImageMagick 7, and a browser made from Chromium. Set `BROWSER` to its path if it is not found.
+
+## License
+
+MIT, see `LICENSE`.

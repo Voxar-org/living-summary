@@ -1,6 +1,7 @@
 {
   "name": "living-summary",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": { "living-summary": "bin/living-summary" },
   "engines": { "node": ">=22" },

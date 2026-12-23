@@ -2,5 +2,6 @@
   "name": "living-summary",
   "version": "0.1.0",
   "description": "One page for each task that shows what a coding agent changed, and holds a pull request until every issue is handled.",
-  "author": { "name": "Voxar" }
+  "author": { "name": "Voxar" },
+  "license": "MIT"
 }
