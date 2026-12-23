@@ -5,58 +5,44 @@ Remove this file before the branch is merged.
 ## What was asked
 
 - The demo page (the branch `gh-pages`) is a summary made with this tool, and at the same time the manual: each section is a feature, with short steps for how to use it.
-- It looks like the actual project's summary, from the title on. Not a course, and not about a made-up app.
+- It looks as if it is the actual summary of how this project was made, but simplified and focused on presenting the features. Not a course, and not about a made-up app.
+- Its text, and that of the steps, is what the agent would say to the original developer: what changed, and what it does for them. "I" is the agent, and "you" the one who asked.
 - No bike app in it. Its pictures are of the tool. Each picture is authored for the one thing it shows: a tiny summary, not a cut from a larger page.
 - The first section is the prompt that started the tool.
 - The turns are not in the order of the sections. Later turns light up earlier sections, and nothing new stands at the bottom. That is the living part.
 - Only the last two turns are in "New since you looked".
-- It is shown for a preview before anything goes to `main` or `gh-pages`. That yes has not been given, and neither has a yes to this plan.
+- It is shown for a preview before anything goes to `main` or `gh-pages`. The plan was answered with "Continue developing", and the yes to publish has not been given.
 
 ## The page
 
 Title: "The agent's wall of text became one page"
 
-| Section | Picture: before, now | To try there |
+| Section | Pictures and drawings | Changed again by the turns |
 |---|---|---|
 | This prompt started it | Chat with a long answer, chat with the summary's picture | |
-| A changed screen stands beside how it was | "Not tried" as an empty circle, then with an icon for the reason | Point, click, Shift, Alt, Ctrl. Then a small summary, live in the page |
-| What has no screen is drawn | Drawings of the tool's own data, and of what it costs | Point at a change |
-| Each turn lights up what it changed | The page opens with nothing marked, then with the newest change boxed and its line | Click a turn in the list |
-| Issues wait for your choice | One issue with three buttons, then with "Explain more" and a comment box | Choose on the real issues at the end |
-| Anything can be commented on | A table, then the same table with a comment and its answer | Press C, click something, write |
-| Where it was tried | Table only. Safari and a real phone were not tried | |
-| Two commands install it | The two commands | |
-
-Turns, in time order: The prompt, Turns, Your decisions, Comments, Installation, Cost and tests, Live views, Shortcuts. "Live views" changes the second section. "Shortcuts" changes the second section and the comments.
+| A changed screen stands beside how it was, and can be used | "Not tried" as an empty circle, then with an icon for the reason. A small summary, live | Ways to compare, Shift, Alt and the app |
+| What has no screen is drawn | What a summary is made of. What the picture in the chat costs in height | Your decisions, Comments, Shift, Alt and the app, Suggested fixes |
+| Each turn lights up what it changed, and you can go back to it | The page as it opens, without and with a box around what is new | Looking back |
+| Issues wait for your choice, and you can ask before you make it | An issue with three buttons, then with suggested fixes and answers. When a pull request may be opened | Comments come by themselves, Suggested fixes, Answers on issues |
+| Anything on the page can be commented on | A table, then with a comment and its answer. How a comment reaches the agent | Comments come by themselves, Answers on issues |
+| It works in claude.ai and in Claude Code | Your computer beside claude.ai | claude.ai |
+| I say where it was tried, and where it was not | The table | Shift, Alt and the app, claude.ai, Suggested fixes, Answers on issues |
 
 At the end, all true of the tool:
 
-- Question: should the tool get a browser of its own? See "Browser in the Dock".
-- Open issue: the page cannot be seen as it was at an earlier turn.
-- Fixed issue: visitors were told in red that nothing is saved.
+- Question: should one browser be kept running? See "Browser in the Dock".
+- Open issue, with two suggested fixes and an answer: a summary cannot replace an older copy of itself.
+- Fixed issue: the page could not be seen as it was after an earlier turn.
 
-Made up: the words of the prompt, and the dates of the turns.
+Told in short, and not word for word: the prompt, and what the reader wrote in the two comments. The turns have the times that the work had, and are fewer than they were.
 
-## Where the code stands
+Left out: the project's own page, until the owner has tried it.
 
-Done, each in its own commit, with tests:
+## Keep true
 
-- The attachments `quote` (exact words) and `howto` (steps, some only for a mouse or only for touch).
-- A pair or an app that is given again unchanged is not marked as changed.
-- `living-summary site <new folder>`: a copy for any website, where the live apps run.
-- `demo/manual.mjs`: the **first** version of the page. It was turned down: its title sounds like a course, and its pictures are of the bike app. Its mechanics and its test in `test/demo.test.mjs` can be kept.
-
-In the last commit, unfinished:
-
-- `demo/shoot.mjs`: a place can say the `height` where its picture ends, and gets `show()` to scroll to a section. A picture's cut counts from the top of the document, not of the window.
-- `demo/pictures.mjs` and `demo/places/`: photograph the tool as it was just before a change, and as it is. The commits to compare with are in each file (`was`), and they are the right ones. The summary they photograph is still the one about bikes: replace it with a tiny authored one for each place. `bikes()` in `demo/kit.mjs` can go then.
-- `demo/manual.draft.mjs`: the second version's text, never run. It differs from the plan: it has another title, its live view is the summary about bikes, its question is about the license (the tool has one, so that would be false), and the Dock is an issue instead of the question.
-
-Then: `demo/kit.mjs` builds the bike app for every script. Only `demo/make.mjs` needs it. `demo/chat.html` still talks about bikes.
-
-## Flaw found, not fixed
-
-From 640 to 1000 px wide, "Fix next turn" and "Explain more" have 0 to 2 px beside their words. At 1100 and wider they have 9 to 11. In `src/issues.mjs`, the rule for `(min-width:640.02px) and (max-width:1000px)` sets `repeat(4,1fr)` where the others have `repeat(4,106px)`. Write the failing test first.
+- The table of what was tried. It says "Not tried" for what has only been tested automatically or with a stand-in for claude.ai.
+- "Height of the picture in the chat", 3,846 and 935 px, was measured on 23 December 2026 with the summary about the bikes, at 760 px wide: the version before 0b8f3af, and this one.
+- The open issue, when `restore` can take a newer copy.
 
 ## Browser in the Dock
 
@@ -64,10 +50,12 @@ On a Mac an icon jumps in the Dock each time the tool starts a browser. Brave re
 
 ## Publishing the demo page, after the yes
 
-1. `node demo/manual.mjs <home>`, then `LIVING_SUMMARY_HOME=<home> bin/living-summary site <new folder> --comments --on <id>`.
+1. `node demo/manual.mjs <home>`, then `LIVING_SUMMARY_HOME=<home> sh skills/living-summary/scripts/living-summary site <new folder> --comments --on the-agents-wall-of-text-became-one-page`.
 2. Look at it at about 1400, 746 and 390 px, light and dark, with a mouse and with touch.
 3. Commit the folder, with its `.nojekyll`, on top of `gh-pages` without switching branch: a `GIT_INDEX_FILE` of its own, `git --work-tree=<folder> add -A`, `git write-tree`, `git commit-tree <tree> -p origin/gh-pages`, and push that commit to `refs/heads/gh-pages`.
 4. Wait until the page online is the same as the file, and try it there.
+
+When the tool's look has changed, take its pictures again first: `node demo/pictures.mjs <new folder>`, and put them in `demo/pictures`.
 
 ## Before every push
 

@@ -1,6 +1,6 @@
 // ---- Live views: the app itself, in a frame where its picture was. It comes when it is near, and lies on the picture once it has drawn, so nothing moves.
-const lives = $$('.live-side'), hosted = !!window.claude?.use, copied = root.hasAttribute('data-site'), served = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
-// In a copy for a website the app lies beside the page, at the same origin.
+const lives = $$('.live-side'), copied = root.hasAttribute('data-site'), hosted = !!window.claude?.use && !copied, served = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
+// In a copy for a website the app lies beside the page, at the same origin. So it does when that copy is published as an artifact.
 const originOf = s => s.dataset.copy && copied ? location.origin : s.dataset.copy ? `http://${s.dataset.copy}.localhost${location.port && ':' + location.port}` : s.dataset.address && new URL(s.dataset.address).origin
 const addressOf = s => copied ? s.dataset.copy && new URL('live/' + s.dataset.copy + s.dataset.path, document.baseURI).href : s.dataset.copy ? originOf(s) + s.dataset.path : s.dataset.address
 const FAR = 600, LONG = 20000 // How near the screen it starts, in px, and how long an app may take to load, and then to draw, in ms. One that comes later is shown all the same.
