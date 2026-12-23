@@ -2,6 +2,8 @@
 
 One page for each task that shows what a coding agent changed: screens before and now, and drawings of the logic. It grows with every turn, and marks what each turn changed.
 
+**[See one](https://voxar-org.github.io/living-summary/)**: the summary of the work on this tool itself. It is a copy on a plain website, so nothing can be commented or chosen there.
+
 ## Install
 
 It is a plugin for Claude Code, and this repository is also its marketplace. Give the folder it is cloned to, or its address:
