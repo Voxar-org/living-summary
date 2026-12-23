@@ -28,8 +28,9 @@ export function takeIn(draw, dir, cwd) {
   }
   return draw
 }
-// The pictures a summary names that are not there.
-export const lost = (s, dir) => [...new Set([...JSON.stringify(holders(s)).matchAll(/"(?:img|dark|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))].filter(i => !fs.existsSync(path.join(dir, 'img', i)))
+// The pictures a summary names, and those of them that are not there.
+export const pictures = s => [...new Set([...JSON.stringify(holders(s)).matchAll(/"(?:img|dark|before|now|diff)":"([^"]+\.jpg)"/g)].map(m => m[1]))]
+export const lost = (s, dir) => pictures(s).filter(i => !fs.existsSync(path.join(dir, 'img', i)))
 export function folders(a, b, cwd, skip) {
   const names = d => { const p = path.resolve(cwd, d); if (!fs.existsSync(p)) throw new Error(`There is no folder ${p}`); return fs.readdirSync(p).filter(f => /\.png$/i.test(f)).sort() }, A = names(a), B = names(b), both = A.filter(f => B.includes(f))
   const out = path.join(path.resolve(cwd, b), `.difference-${process.pid}.png`)

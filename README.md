@@ -18,11 +18,13 @@ claude plugin install living-summary@living-summary
 
 It needs Node 22 or later. Pictures need ImageMagick, version 7 or 6, and the picture for the chat needs a browser made from Chromium. Nothing else is installed.
 
+In claude.ai, add this repository as a marketplace under Plugins. See "In a chat on claude.ai" below.
+
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
 ## Where things are kept
 
-In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
+In `~/.living-summary`, a folder for each task, outside every repository, so nothing of it is committed by mistake. `LIVING_SUMMARY_HOME` names another place. A summary belongs to its repository and branch, in all worktrees of it. Outside every repository it belongs to its folder, and else to the chat that worked on it last, since an agent's folder may change under it. What is drawn of a project's data is remembered there too, for the next drawing. A summary made by mistake is moved to the folder `removed` there, never deleted, and never one that the reader has chosen or written in.
 
 ## Rules the page follows
 
@@ -106,6 +108,19 @@ Each copied folder has an origin of its own, `http://<name>.localhost` at the su
 **What a copied app tells the page.** A small script in each of its pages answers what is at a place (a short name and its box) and says when the address changes and where what was marked is now, for comments on a place in the app. It answers only the page around it. The values of fields are never sent, nor what comes after `?` in an address.
 
 **In an artifact** no folder or address can be reached. With the link of an artifact that is the same app, that one is shown there, for those who may open it, and else the picture. The page must be published with a runtime contract for it, and the last 44 px of the app's place are the artifact's own footer.
+
+## In a chat on claude.ai
+
+The agent runs in a container there. The reader's browser reaches no address in it, and one day it is gone. So the page is an artifact:
+
+- **What is published** is the page, its pictures, and `state.json`: what the page is made from. A picture is named after what is in it, so each is sent once. `page` prints what is new since the last time, and what is not used any more.
+- **A summary comes back from its artifact** on another computer, or in another chat, with `restore`. The files are known by what is in them, whatever they are called. It works without the pictures too: they stay in the artifact, and are needed only to compare with them again. What is where on the first computer is not in `state.json`. Everything that is on the page is, for whoever may open it.
+- **Comments and choices** are saved in the artifact's database, and the agent reads them first in every turn.
+- **Nobody listens.** The platform lets a page send a comment to Claude only when the reader presses something, so nothing goes by itself after ten seconds. "Send now" sends one message that names what waits, and stays in one thread for each visit. It shows only for the owner and editors, and only while the platform says that it can be sent. Else the page says that comments are read in the next turn, which is always true.
+- **An app** can be used on the page when it is an artifact of its own.
+- **A summary cannot be made afterwards** from a transcript, since a chat there keeps none that the agent can read. The agent makes the earlier turns from what it knows of the chat.
+
+`serve` and `listen` work in the container for the agent itself, and say that the reader does not reach them.
 
 ## Questions to the reader
 

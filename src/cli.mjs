@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { all, dirOf, here, holders, home, keep, kept, moveAway, newTo, place, renamed, seenTo, slug } from './store.mjs'
+import { all, away, dirOf, here, holders, home, keep, kept, moveAway, near, newTo, place, renamed, see, seenTo, session, slug } from './store.mjs'
 import { putIn, timeOf } from './turns.mjs'
 import { choiceOf, choices, choicesOf, read, save, sorted } from './issues.mjs'
 import * as comments from './comments.mjs'
@@ -12,7 +12,8 @@ import { page } from './page.mjs'
 import { attachments } from './attachments/index.mjs'
 import { fill, known, remember } from './data.mjs'
 import { stamp } from './stamp.mjs'
-import { folders, takeIn } from './pictures.mjs'
+import { folders, lost, takeIn } from './pictures.mjs'
+import * as artifact from './artifact.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
 import { silent, takeLive, tidy } from './live.mjs'
@@ -21,22 +22,24 @@ import * as sessions from './past.mjs'
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = +(process.env.LIVING_SUMMARY_PORT || 8198), bullets = l => l.map(x => '- ' + x)
 let on
-const current = () => { const s = on ? all().find(s => s.id === on) : here(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. Begin with: start "<title>" --turn "<name>"`) }
+const current = () => { const s = on ? all().find(s => s.id === on) : near(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. Begin with: start "<title>" --turn "<name>"`) }
 const now = s => s.turns.at(-1), only = (s, picture) => page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(dirOf(s)), comments: comments.read(dirOf(s)), picture })
 // Draws it all before it is saved, so that a mistake in the data is never kept.
-const commit = s => { only(s); return keep(s) }
+const commit = s => { only(s); s.session = session(); return keep(s) }
 const when = o => o.at === undefined ? new Date().toISOString() : timeOf(o.at)
 const input = file => { const t = fs.readFileSync(file ? path.resolve(cwd, file) : 0, 'utf8'); try { return JSON.parse(t) } catch (e) { return stop(`That is not JSON: ${e.message}`) } }
 const named = (s, name) => { if (!/\p{L}/u.test(name || '') || /^(turn|step|part)?\s*#?\d+$/i.test(name.trim())) stop('A turn has a name that says what it did, never a number: "Photo", "All screens"'); if (s.turns.some(t => t.name.toLowerCase() === name.trim().toLowerCase())) stop(`There is already a turn "${name}"`); return { id: slug(name, s.turns.map(t => t.id)), name: name.trim() } }
 // The turn that is named, by its id or its name. Without a name, the latest.
 const turnOf = (s, name) => name === undefined ? now(s) : s.turns.find(t => t.id === name || t.name.toLowerCase() === name.toLowerCase()) || stop(`There is no turn "${name}". There are: ${s.turns.map(t => t.id).join(', ')}`)
+// A branch has one summary, unless another is asked for.
+const free = o => { const was = here(at)[0]; if (was && !o.another) stop(`This branch already has "${was.title}" (${was.id}). Go on with: turn "<name>", or start one more with --another`) }
 // Only the latest turn has to say what is left.
 const told = (s, t) => { if (t === now(s)) s.told = t.id }
 const issue = (s, id) => (s.issues || []).find(i => i.id === id) || stop(`There is no issue or question "${id}". There are: ${(s.issues || []).map(i => i.id).join(', ') || 'none'}`)
 const comment = (s, id) => { const all = comments.read(dirOf(s)), key = `${s.id}.${id}`; return Object.hasOwn(all, key) && all[key].text !== null ? { key, id, ...all[key] } : stop(`There is no comment "${id}". Open: ${comments.open(s, dirOf(s)).map(c => c.id).join(', ') || 'none'}`) }
 const local = port => `http://127.0.0.1:${port}/`, running = port => fetch(local(port) + 'living-summary', { signal: AbortSignal.timeout(1000) }).then(r => r.text(), () => '').then(t => t === home())
 // Forgetting to listen is easy, and then the reader writes to nobody.
-const deaf = async s => { if (!await running(PORT)) return ''; const { listening } = await fetch(`${local(PORT)}${s.id}/comments.json`, { signal: AbortSignal.timeout(1000) }).then(r => r.json()).catch(() => ({ listening: true })); return listening ? '' : `Nobody listens for the reader's comments. Run this in the background now, and again each time it ends: living-summary listen --on ${s.id}` }
+const deaf = async s => { if (away() || !await running(PORT)) return ''; const { listening } = await fetch(`${local(PORT)}${s.id}/comments.json`, { signal: AbortSignal.timeout(1000) }).then(r => r.json()).catch(() => ({ listening: true })); return listening ? '' : `Nobody listens for the reader's comments. Run this in the background now, and again each time it ends: living-summary listen --on ${s.id}` }
 const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { answer: [], decide: [], next: [], explain: [], later: [] }, names = l => bullets(l.map(i => `${i.title} (${i.id})`))
 
 // Those that are not there come last, so that the page can name them as wrong.
@@ -77,7 +80,7 @@ async function found(title, o, asks) {
 }
 export const commandsOf = {
   start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>]', run: ([title], o) => {
-    const was = here(at)[0]; if (was && !o.another) stop(`This branch already has "${was.title}" (${was.id}). Go on with: turn "<name>", or start one more with --another`)
+    free(o)
     if (!title || !o.turn) stop('start needs a title and --turn "<name>"')
     const others = all(), s = { id: slug(title, [...kept, ...others.map(x => x.id)]), title, repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
     putIn(s.turns, { ...named(s, o.turn), at: when(o) }); commit(s); const later = others.filter(x => x.repo === at.repo).flatMap(x => waiting(x).later)
@@ -90,7 +93,7 @@ export const commandsOf = {
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
     putIn(s.turns, { ...named(s, name), at: when(o) }); commit(s); const w = waiting(s)
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), ...comments.explained(w.explain), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its collections choices and comments with: take <file>`, await deaf(s))
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), ...comments.explained(w.explain), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its database's collections choices, comments and seen with: take <file>`, await deaf(s))
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
@@ -133,10 +136,10 @@ export const commandsOf = {
     let got = await ask(); while (got !== 'sent') { const end = Date.now() + 5000; let back = false; while (!back && Date.now() < end) { await new Promise(r => setTimeout(r, 200)); back = await running(port) } if (!back) break; got = await ask().catch(() => '') }
     if (got !== 'sent') stop('The local server stopped. Start it again with serve, then listen'); say(comments.give(current(), dirOf(s), true) || 'No comment waits', `This was the reader, on the page. Listen again now, before you begin: living-summary listen --on ${s.id}`)
   } },
-  take: { use: '<file>   choices and comments from an artifact\'s database, one JSON object { id, data } on each line', run: ([file]) => {
-    const s = current(), l = fs.readFileSync(path.resolve(cwd, file || stop('take needs a file')), 'utf8').split('\n').filter(x => x.trim()).map(x => JSON.parse(x)), of = k => l.filter(d => d.data && k in d.data).map(d => [d.id, d.data]), chosen = of('choice'), said = of('text')
-    const odd = l.find(d => !d.data || ('choice' in d.data) === ('text' in d.data)); if (odd) stop(`"${odd.id}" is neither a choice nor a comment`)
-    if (chosen.length) save(dirOf(s), chosen); if (said.length) comments.save(dirOf(s), said); say(`Took in ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} and ${said.length} ${said.length === 1 ? 'comment' : 'comments'}`)
+  take: { use: '<file>...   choices, comments and what the reader has seen, from an artifact\'s database, one JSON object { id, data } on each line', run: files => {
+    if (!files.length) stop('take needs a file'); const s = current(), l = files.flatMap(f => fs.readFileSync(path.resolve(cwd, f), 'utf8').split('\n')).filter(x => x.trim()).map(x => JSON.parse(x)), of = k => l.filter(d => d.data && k in d.data).map(d => [d.id, d.data]), chosen = of('choice'), said = of('text'), looked = of('turn').filter(([id]) => id === s.id)
+    const odd = l.find(d => !d.data || (d.id === s.id && 'turn' in d.data ? 0 : ('choice' in d.data) === ('text' in d.data))); if (odd) stop(`"${odd.id}" is neither a choice nor a comment`)
+    if (chosen.length) save(dirOf(s), chosen); if (said.length) comments.save(dirOf(s), said); for (const [, x] of looked) see(s, x.turn); say(`Took in ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} and ${said.length} ${said.length === 1 ? 'comment' : 'comments'}${looked.length ? ', and what the reader has seen' : ''}`)
   } },
   show: { use: '[part]   the outline, or one part in full', run: ([id]) => {
     const s = current(); if (id) return say(JSON.stringify(s.parts.find(p => p.id === id) || (s.issues || []).find(i => i.id === id) || stop(`There is no part "${id}"`)))
@@ -158,16 +161,34 @@ export const commandsOf = {
     const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname.replace(/\.\w+$/, '').split('/').slice(u.protocol === 'file:' ? shared.length : -2).join('/') + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file, await deaf(s)) } },
   check: { use: '   may a pull request be opened? Ends with 1 when not', run: async () => { const s = current(), { wait, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.', ...(await silent(s)).map(a => `${a} does not answer, so its live view shows only the picture.`)) } },
-  page: { use: '   the page as files, for an artifact', run: () => { const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); say(f, 'Its pictures are in img/ beside it.') } },
+  page: { use: '[folder] [--all]   the page as files, for an artifact, and which of them to publish: what is not there yet, or all. With a folder they are copied there', run: ([folder], o) => {
+    const s = current(), f = path.join(dirOf(s), 'index.html'); fs.writeFileSync(f, only(s)); const to = folder ? path.resolve(cwd, folder) : away() && path.join(beside(), '.living-summary', s.id), { files, remove } = artifact.pack(s, { ...o, to }), old = s.artifact && !o.all
+    say(!to && f, `Publish these ${files.length} files${old ? ` to ${s.artifact}` : ` as a new artifact with the title "${s.title}"`}:`, JSON.stringify(files), files.length > artifact.MOST && `One publish takes ${artifact.MOST} files, so begin with index.html and state.json, and send the rest after them.`, remove.length && `Remove: ${JSON.stringify(remove)}`, !old && `Then declare its capabilities, all at once: ${JSON.stringify(may)}`, 'When it is there: published <its address>')
+  } },
+  published: { use: '<address>   the files that page named last are in the artifact at this address now', run: ([address]) => { const s = current(); if (!/^https:\/\//.test(address || '')) stop('published needs the address of the artifact'); s.there = artifact.packed(s); s.artifact = address; commit(s); say(`Saved. ${s.there.length} ${s.there.length === 1 ? 'picture is' : 'pictures are'} there.`) } },
+  restore: { use: '<file or folder>... [--another]   a summary from the files of its artifact, on a computer that does not have it: state.json and what there is of img/, under any names. Again with more pictures: adds them', run: (from, o) => {
+    if (!from.length) stop('restore needs the files, or the folder they are in')
+    const got = artifact.unpack(from.map(f => path.resolve(cwd, f))), has = all().find(s => s.id === got.summary.id), more = s => { const l = lost(s, dirOf(s)); return l.length && `Not on this computer: ${l.map(i => 'img/' + i).join(', ')}. The page does without them. To compare with one, or to put it in the picture for the chat, get it from the artifact and restore again.` }
+    if (has) { artifact.putBack(got, has); return say(`${has.id} is here already, and stays as it is. Pictures added: ${got.found.length}`, more(has)) }
+    free(o); if (kept.includes(got.summary.id)) stop(`A summary cannot be named "${got.summary.id}"`)
+    // Drawn before it is saved, so that nothing is kept that cannot be shown. It belongs to the branch that is worked on here.
+    const s = { ...got.summary, repo: at.repo, branches: [...new Set([...(got.summary.branches || []), at.branch])], there: Object.keys(got.pictures) }; page({ summaries: [s], choices: got.choices, comments: got.comments })
+    artifact.putBack(got, s); artifact.keepState(got, s); save(dirOf(s), Object.entries(got.choices)); comments.save(dirOf(s), Object.entries(got.comments)); commit(s); for (const p of holders(s)) drawn(s, p.attachments)
+    say(`Restored ${s.id}: ${s.title}`, more(s), 'What the reader wrote since is in the artifact\'s database. Go on with: turn "<name>"')
+  } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
-    if (port && await running(port)) return say(url(port), 'It is already running.', pane)
-    say(url(await keepServing(port)), pane)
+    if (port && await running(port)) return say(url(port), 'It is already running.', pane())
+    say(url(await keepServing(port)), pane())
   } },
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
-const pane = 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat. Then run listen in the background, so that what the reader writes on the page reaches you.'
-const flags = ['another', 'dark', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const pane = () => away() ? 'Only you reach this address: the reader\'s browser is on another computer. Show them the artifact: page' : 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat. Then run listen in the background, so that what the reader writes on the page reaches you.'
+// A container's own folders may not be published from, only the one that is worked in. Beside the repository, so that nothing of it is committed.
+const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '.git' ? path.dirname(at.repo) : at.repo)
+// What the page needs in an artifact: a place for what the reader writes, where only the owner and editors write, and a way to send it.
+const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
+const flags = ['all', 'another', 'dark', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

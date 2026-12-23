@@ -2,7 +2,7 @@
 // comments.json is the reader's: { "<summary>.<id>": { text, on, at } }, and text is null when it was taken back. The answers are the agent's, in summary.json, so the two never write the same file: { "<summary>.<id>": { text, turn, at } }, where at is the time of what was answered.
 import fs from 'node:fs'
 import path from 'node:path'
-import { readJson, saveLatest, timed, writeJson } from './store.mjs'
+import { comments as file, readJson, saveLatest, timed, writeJson } from './store.mjs'
 import { bubble, esc } from './html.mjs'
 import { key, read as chosen, sorted } from './issues.mjs'
 import { magick } from './magick.mjs'
@@ -15,7 +15,7 @@ const known = { items: v => Array.isArray(v) && v.length > 0 && v.length <= 60 &
 const place = on => !!on && typeof on === 'object' && !Array.isArray(on) && JSON.stringify(on).length <= 12000 && Object.entries(known).every(([k, fits]) => on[k] === undefined || fits(on[k]))
 export const valid = (k, c) => key.test(k) && timed(c?.at) && place(c.on) && (c.text === null || (word(c.text, 2000) && !!c.text.trim()))
 
-const file = dir => path.join(dir, 'comments.json'), sentFile = dir => path.join(dir, 'sent.json'), readFile = dir => path.join(dir, 'read.json')
+const sentFile = dir => path.join(dir, 'sent.json'), readFile = dir => path.join(dir, 'read.json')
 export const read = dir => readJson(file(dir), {})
 export const save = (dir, list) => saveLatest(file(dir), list.map(([k, { text, on, at }]) => { if (!valid(k, { text, on, at })) throw new Error(`"${k}" is not a comment: ${JSON.stringify({ text, on, at })?.slice(0, 200)}`); return [k, { text, on, at }] }))
 // An answer counts for what was written when it was given. Written again, a comment is open again.

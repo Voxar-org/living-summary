@@ -118,9 +118,9 @@ test('listening needs the local server, and says so in one line', async t => {
 // ---- On the page
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
-const show = async (url, width = 1280, first) => {
+const show = async (url, width = 1280, first, ...told) => {
   const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
-  await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first); await p.goto(url, { waitUntil: 'load' }); return p
+  await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first, ...told); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
 const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
@@ -254,6 +254,22 @@ test('in an artifact a comment is saved in its database, and what else is there 
   await p.evaluate(() => { window.elsewhere('comments', 'rides-end-anywhere.zzzz', { text: 'Another reader', on: { part: 'bill' }, at: '2026-01-01T10:00:00.000Z' }); window.elsewhere('comments', 'rides-end-anywhere.yyyy', { text: 7, on: null, at: 'x' }); window.elsewhere('comments', 'rides-end-anywhere.xxxx', { text: 'No box', on: { part: 'bill', picture: 'Now', box: 'x' }, at: '2026-01-01T10:00:00.000Z' }) }); assert.equal((await pins(p)).length, 3); assert.equal(await p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), '2 comments wait | Saved. Read in the next turn.')
   const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id, data: x })); await d.ok(['take', 'got.txt']); assert.match(await d.ok(['comments']), /From afar/); assert.deepEqual(p.errors, [])
 })
+test('in an artifact the reader can send what waits, one thread for each visit, and is told when it did not go', async t => {
+  const d = await bill(t); await d.ok(['page']); const shown = can => show(pathToFileURL(path.join(d.dir(), 'index.html')).href, 1280, can => {
+    const all = {}, hear = {}, tell = c => (hear[c] || []).forEach(f => f({ docs: Object.entries(all[c] || {}).map(([id, x]) => ({ id, data: () => x })), metadata: { fromCache: false } })); window.saved = all; window.can = can; window.calls = []
+    const db = { collection: c => ({ onSnapshot: f => { (hear[c] ||= []).push(f); setTimeout(tell, 20, c) }, doc: id => ({ get: async () => ({ exists: false }), set: async x => { (all[c] ||= {})[id] = x; tell(c) } }) }) }
+    const comments = { canSendToClaude: async () => window.can, anchorFor: async e => ({ path: e.className, x: 0, y: 0 }), sendToClaude: async o => { if (window.refuse) throw { code: window.refuse }; window.calls.push(o); return { threadId: 't1' } } }
+    window.claude = { use: async n => n === 'db' ? db : n === 'comments' ? comments : null }
+  }, can), says = p => p.$eval('.wait', e => e.innerText.replace(/\s*\n\s*/g, ' | ')), note = async (p, text) => { await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, text); await p.keyboard.press('Escape') }
+  const p = await shown('available'); await usable(p); await note(p, 'Larger'); await becomes(() => says(p), '1 comment waits | Saved. Read in the next turn. | Send now'); assert.deepEqual(await p.evaluate(() => window.calls), [])
+  await p.click('[data-send]'); await becomes(() => says(p), '1 comment waits | Sent to the agent'); const [one] = await p.evaluate(() => window.calls), id = await p.evaluate(() => Object.keys(window.saved.comments)[0].split('.')[1]); assert.match(one.text, new RegExp(`1 comment waits.*rides-end-anywhere.*${id}`)); assert.doesNotMatch(one.text, /Larger/); assert.equal(one.anchor.path, 'talk')
+  assert.match(await p.evaluate(() => window.saved.sent['rides-end-anywhere'].at), /^\d{4}-/)
+  // One more: there is something to send again, in the same thread.
+  await p.evaluate(() => { window.refuse = 'consent_required' }); await note(p, 'And bold'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Not allowed. Read in the next turn. | Send now')
+  await p.evaluate(() => { window.refuse = null }); await p.click('[data-send]'); await becomes(() => says(p), '2 comments wait | Sent to the agent'); await note(p, 'Third'); await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), 3); assert.equal((await p.evaluate(() => window.calls[2])).threadId, 't1'); assert.deepEqual(p.errors, [])
+  // Where it cannot be sent, nothing says that it can.
+  for (const can of ['no_session', 'writers_only', 'off']) { const q = await shown(can); await usable(q); await note(q, 'Larger'); await becomes(() => says(q), '1 comment waits | Saved. Read in the next turn.') }
+})
 test('a mark at the edge of a phone stays on the page, does not widen it, and covers no word beside a title', async t => {
   const d = await bill(t); d.said('aaaa', 'At the edge', photo(d.img, [90, 10, 10, 10])); d.said('bbbb', 'All of it', { part: 'where', draw: 0 }); d.said('cccc', 'The title', { part: 'where' }); const { url } = await served(t, d), p = await show(url, 390); await usable(p); await wait(300)
   const r = await p.evaluate(() => ({ wide: [innerWidth, document.documentElement.scrollWidth], out: [...document.querySelectorAll('.pin')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > 390 }).length })); assert.deepEqual(r, { wide: [390, 390], out: 0 })
@@ -272,7 +288,7 @@ test('each issue has a comment box in its row, and what is written there is a co
   const { d, p, all } = await listed(t); assert.equal(await p.$$eval('.issue .own textarea', l => l.filter(e => e.checkVisibility() && !e.disabled).length), 3)
   await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await p.keyboard.press('Enter'); await becomes(() => all().length, 1); const [one] = all(); assert.deepEqual([one.text, one.on], ['Is it the phone?', { issue: 'slow-photo' }])
   // It says its words in the box, so nothing lies over the row.
-  assert.deepEqual(await pins(p), []); assert.match(await p.$eval('.talk .wait', e => e.innerText), /1 comment waits/); assert.match(await d.ok(['comments']), /Is it the phone\?[\s\S]*The issue “Slow photo”/)
+  assert.deepEqual(await pins(p), []); await becomes(() => p.$eval('.talk .wait', e => /1 comment waits/.test(e.innerText)), true); assert.match(await d.ok(['comments']), /Is it the phone\?[\s\S]*The issue “Slow photo”/)
   await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await value(p, 'old-lock'), '')
   // Going somewhere else saves as well. Escape puts back what was there.
   await p.click(own('slow-photo')); await p.keyboard.press('End'); await p.keyboard.type(' Or the net?'); await p.click(own('old-lock')); await becomes(() => all(), [{ ...one, text: 'Is it the phone? Or the net?' }]); await p.keyboard.type('Never mind'); await p.keyboard.press('Escape'); assert.equal(await value(p, 'old-lock'), ''); await wait(200); assert.equal(all().length, 1)

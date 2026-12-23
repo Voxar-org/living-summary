@@ -9,8 +9,12 @@ import { asAdded, since } from './turns.mjs'
 export const home = () => process.env.LIVING_SUMMARY_HOME || path.join(os.homedir(), '.living-summary')
 export const dirOf = s => path.join(home(), s.id)
 export const ask = (cwd, args, input) => { try { return execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 28, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'] }).trim() } catch { return null /* Not a repository, or no branch: said by who asks. */ } }, git = (cwd, ...args) => ask(cwd, args)
-// The repository is the same one in all its worktrees. Outside a repository the folder counts.
-export const place = cwd => ({ repo: git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir') || cwd, branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null })
+// The repository is the same one in all its worktrees. Outside a repository the folder counts (folder: true).
+export const place = cwd => { const repo = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return { repo: repo || cwd, branch: git(cwd, 'symbolic-ref', '--short', '-q', 'HEAD') || null, folder: !repo } }
+// Whether the agent runs in a container of claude.ai, which the reader's browser does not reach and which is gone one day.
+export const away = () => process.env.CLAUDE_CODE_REMOTE === 'true'
+// The chat, by the name that stays the same in it.
+export const session = () => process.env.CLAUDE_CODE_REMOTE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || undefined
 
 export const readJson = (file, none) => { if (!fs.existsSync(file)) return none; try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) { throw new Error(`${file} cannot be read: ${e.message}`) } }
 // Written beside and moved, so that a reader never gets half a file.
@@ -27,12 +31,16 @@ export const timed = at => typeof at === 'string' && !isNaN(Date.parse(at)) && n
 export function saveLatest(file, list) { const all = readJson(file, {}); for (const [k, v] of list) if (!all[k] || all[k].at < v.at) all[k] = v; writeJson(file, all); return all }
 
 export const all = () => (fs.existsSync(home()) ? fs.readdirSync(home()) : []).map(d => path.join(home(), d, 'summary.json')).filter(f => fs.existsSync(f)).map(load).sort((a, b) => a.at < b.at ? 1 : -1)
+// Where the reader's choices and comments of a summary are.
+export const choices = dir => path.join(dir, 'choices.json'), comments = dir => path.join(dir, 'comments.json')
 // The folders beside the summaries. No summary has one of these names.
 export const kept = ['data', 'past', 'removed']
 // Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
 export function moveAway(s) { const to = path.join(home(), 'removed'); fs.mkdirSync(to, { recursive: true }); const dir = path.join(to, slug(s.id, fs.readdirSync(to))); fs.renameSync(dirOf(s), dir); return dir }
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.
 export const here = ({ repo, branch }) => all().filter(s => s.repo === repo && s.branches.includes(branch))
+// The same, and outside every repository the one that this chat worked on last: an agent's folder changes under it, and then says nothing.
+export const near = at => { const l = here(at), id = session(); return l.length || !at.folder || !id ? l : all().filter(s => s.session === id).slice(0, 1) }
 export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(dirOf(s), 'summary.json'), s); return s }
 
 export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }

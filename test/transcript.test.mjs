@@ -10,7 +10,7 @@ import { magick } from '../src/magick.mjs'
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111', B = 'bbbbbbbb-2222-4222-8222-222222222222'
 // A repository, a home, and a place for transcripts of its own.
-const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
+const room = (t, more = {}) => { const config = temp(t, 'ls-config-'), env = { CLAUDE_CONFIG_DIR: config, TZ: 'UTC', ...more }, d = desk(t, env); return { ...d, config, env, in: f => path.join(d.cwd, f), talk: (id = A, o) => session(config, d.cwd, id, o) } }
 const lineOf = (out, re) => out.split('\n').find(l => re.test(l)) || assert.fail(`no line ${re} in:\n${out}`)
 const commit = (d, file, text, message, at, cwd = d.cwd) => { fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true }); fs.writeFileSync(path.join(cwd, file), text); git(cwd, 'add', '-A'); process.env.GIT_COMMITTER_DATE = at; try { git(cwd, 'commit', '-q', '-m', message) } finally { delete process.env.GIT_COMMITTER_DATE } return String(execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd })).trim() }
 

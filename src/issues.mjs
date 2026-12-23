@@ -1,6 +1,5 @@
 // The issues found and left, the questions to the reader (asks: true), and what the reader chose for each. The page, the server and the check before a pull request use it.
-import path from 'node:path'
-import { readJson, saveLatest, timed } from './store.mjs'
+import { choices as file, readJson, saveLatest, timed } from './store.mjs'
 import { bubble, esc, by, shape, shapes } from './html.mjs'
 import { draw } from './attachments/index.mjs'
 export const choices = {
@@ -21,7 +20,6 @@ export const choiceOf = (s, i, chosen) => { const c = chosen[keyOf(s, i)]; retur
 // What a choice looks like where it is saved: { choice, at }. No choice is null, so that taking one back also has a time.
 export const valid = (k, c) => key.test(k) && (c?.choice === null || (typeof c?.choice === 'string' && Object.hasOwn(choices, c.choice))) && timed(c.at)
 
-const file = dir => path.join(dir, 'choices.json')
 export const read = dir => readJson(file(dir), {})
 // Saves a list of [key, choice]. The latest choice counts. said: the words of a reader who chose in the chat.
 export const save = (dir, list) => saveLatest(file(dir), list.map(([k, { choice, at, said }]) => {

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { all, ask, home, place } from './store.mjs'
+import { all, ask, away, home, place } from './store.mjs'
 import { bytesOf, copied, fromFile, hunksOf, inFolder, mainOf, ofProject, read, rootOf, sessions } from './transcript.mjs'
 import { magick } from './magick.mjs'
 
@@ -57,7 +57,7 @@ function find(id, cwd) {
   const none = name => new Error(`There is no transcript of ${name}. See: sessions`)
   if (!id) throw new Error(wants)
   if (id === 'this') {
-    const own = process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID, s = own ? sessions().find(s => s.id === own) : inFolder(cwd)[0]; if (!s) throw none(own ? `this session, ${own}` : 'a session in this folder')
+    const own = process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID, s = own ? sessions().find(s => s.id === own) : inFolder(cwd)[0]; if (!s && away()) throw new Error('A chat on claude.ai keeps no transcript where the agent can read it. Make the earlier turns from what you know of this chat, and check them against git and the code'); if (!s) throw none(own ? `this session, ${own}` : 'a session in this folder')
     return [s, own ? 'this session' : 'the latest one in this folder, since the environment names none']
   }
   const file = path.resolve(cwd, id); if (id.endsWith('.jsonl') && fs.existsSync(file)) { const s = fromFile(file); return [sessions().find(x => x.files.includes(file)) || s] }
