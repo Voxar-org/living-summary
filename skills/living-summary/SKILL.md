@@ -30,7 +30,7 @@ The page never replaces your answer in the chat.
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
-- `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or blue.
+- `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
 

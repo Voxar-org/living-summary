@@ -68,7 +68,7 @@ test('a line goes only to what is on the screen; the rest is counted on the turn
   const more = () => p.$eval('[data-turn="phone"] small', s => s.textContent)
   // One to what is there, and one to the edge that there is more beyond.
   assert.equal(await lines(p), 2); assert.equal(await more(), '1 below')
-  await p.evaluate(() => document.querySelector('td[data-on]').scrollIntoView({ block: 'center' }))
+  await p.evaluate(() => document.querySelector('.draw[data-on] td[data-t~=phone]').scrollIntoView({ block: 'center' }))
   await becomes(more, '1 above'); await becomes(() => lines(p), 2)
 })
 test('on a phone the turns do not overlap, and the full size buttons are in one row', async () => {
@@ -77,9 +77,11 @@ test('on a phone the turns do not overlap, and the full size buttons are in one 
   await p.keyboard.press('Escape')
   assert.ok(await p.$$eval('.view:not([hidden]) .rail button', x => x.filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect()).every((r, i, a) => !i || r.left >= a[i - 1].right - 1)))
 })
-test('the turn’s line goes to the detail, when the detail names the turn', async () => {
+test('a drawing gets one box, however many details in it the turn changed, and the line goes to the detail', async () => {
   const p = await open(); await p.click('.rail [data-turn="phone"]'); await wait()
-  assert.equal(await p.$$eval('td[data-on]', x => x.length), 1)
+  const boxes = () => p.$$eval('.view:not([hidden]) .draw:has([data-t~=phone])', l => l.map(d => [d.matches('[data-on]') && d.style.boxShadow !== '', d.querySelectorAll('[data-on]').length, (d.style.boxShadow.match(/0 0 0 /g) || []).length]))
+  const one = await boxes(); assert.ok(one.length); for (const b of one) assert.deepEqual(b, [true, 0, 2])
+  await p.evaluate(() => { document.querySelectorAll('.view:not([hidden]) .table tbody :is(th,td)').forEach(e => { e.dataset.t = 'phone' }) }); for (let i = 0; i < 2; i++) await p.click('.rail [data-turn="phone"]'); await wait(); for (const b of await boxes()) assert.deepEqual(b, [true, 0, 2])
 })
 test('pointing at a turn shows it, and pointing at a part shows its turns', async () => {
   const p = await open()
@@ -193,9 +195,9 @@ test('the slider uncovers one picture over the other, and a press without a drag
   await p.focus('.pair input[type=range]'); for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowRight'); await wait(); assert.notEqual(await cut(), a)
   await p.click('.pair input[type=range]'); await wait(400); assert.ok(await p.$eval('#full', d => d.open))
 })
-test('a removed call is outlined where it was, and where it is drawn when there is one drawing', async () => {
-  const p = await open(), was = () => p.$$eval('.call.gone[data-on]', x => x.map(e => e.classList.contains('was')))
-  await p.evaluate(() => document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }))
+test('a removed call is pointed at where it was, and where it is drawn when there is one drawing', async () => {
+  const p = await open(), was = () => p.evaluate(() => { const dots = [...document.querySelectorAll('#lines circle')].map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]); return [...document.querySelectorAll('.view:not([hidden]) .call.gone')].filter(e => { const r = e.getBoundingClientRect(); return dots.some(([x, y]) => Math.abs(x - r.left) < 1 && y > r.top && y < r.bottom) }).map(e => e.classList.contains('was')) })
+  await p.evaluate(() => { document.querySelectorAll('.call.gone').forEach(e => { e.dataset.t = 'photo' }); document.querySelector('.view:not([hidden]) .call.gone').scrollIntoView({ block: 'center', behavior: 'instant' }) })
   await p.click('.rail [data-turn="photo"]'); await becomes(was, [true]); await choose(p, 'diff'); await becomes(was, [false])
 })
 test('no card lies in another card, and a card stands out from the page', async () => {
@@ -360,7 +362,7 @@ test('the dot on what a turn changed stays level with the turn’s own dot while
 })
 test('a line to something that changed in a row of a table stops at the row, once for each row, and crosses no word in it', async () => {
   const p = await open(); await p.evaluate(() => { document.querySelectorAll('.rail [aria-pressed=true]').forEach(b => b.click()) }); const turn = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-t]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const t = c.dataset.t.split(' ')[0]; c.parentElement.querySelectorAll('td').forEach(d => { d.dataset.t = t }); return t }); await p.click(`.view:not([hidden]) .rail [data-turn="${turn}"]`); await wait(500)
-  const r = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-on]').parentElement.getBoundingClientRect(); return { left: c.left, dots: [...document.querySelectorAll('#lines circle')].map(d => [+d.getAttribute('cx'), +d.getAttribute('cy')]).filter(([, y]) => y > c.top && y < c.bottom).map(([x]) => x) } }); assert.deepEqual(r.dots, [r.left])
+  const r = await p.evaluate(() => { const c = document.querySelector('.view:not([hidden]) .table tbody td[data-t]').parentElement.getBoundingClientRect(); return { left: c.left, dots: [...document.querySelectorAll('#lines circle')].map(d => [+d.getAttribute('cx'), +d.getAttribute('cy')]).filter(([, y]) => y > c.top && y < c.bottom).map(([x]) => x) } }); assert.deepEqual(r.dots, [r.left])
 })
 test('with the keyboard, the list is open while it has the focus', async () => {
   const p = await open(765); await p.keyboard.press('Tab'); await p.evaluate(() => document.querySelector('.rail [data-turn="photo"]').focus({ focusVisible: true })); const names = async want => { for (const end = Date.now() + 4000; (await list(p)).names !== want && Date.now() < end;) await wait(50); assert.equal((await list(p)).names, want) }; await names(true)
@@ -376,20 +378,21 @@ test('the colours: a ground without a tint, words and marks that stand out, ligh
       const need = (a, b, least) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m), r = (x + .05) / (y + .05); if (r < least) bad.push(a + ' on ' + b + ' ' + r.toFixed(2)) }
       for (const v of ['--bg', '--card', '--line', '--mute', '--ink']) { const q = rgb('var(' + v + ')'); if (Math.max(...q) - Math.min(...q) > 6) bad.push(v + ' has a tint') }
       for (const a of ['--ink', '--mute', '--new', '--gone', '--changed']) for (const b of ['--bg', '--card']) need('var(' + a + ')', 'var(' + b + ')', 4.5)
-      for (const [v, i] of [['--new', 1], ['--gone', 0], ['--changed', 2]]) { need('var(--bg)', 'var(' + v + ')', 4.5); const q = rgb('var(' + v + ')'); if (q.some((x, j) => j !== i && x >= q[i])) bad.push(v + ' has the wrong colour') }
+      { const q = rgb('var(--changed)'), far = (a, b) => Math.hypot(...rgb(a).map((x, i) => x - rgb(b)[i])); need('var(--bg)', 'var(--changed)', 4.5); if (!(q[0] >= q[1] && q[1] > q[0] * .75 && q[2] < q[1] * .4)) bad.push('changed is not yellow: ' + q); if (far('var(--part)', 'var(--changed)') < 50) bad.push('orange looks like yellow') }
+      for (const [v, i] of [['--new', 1], ['--gone', 0]]) { need('var(--bg)', 'var(' + v + ')', 4.5); const q = rgb('var(' + v + ')'); if (q.some((x, j) => j !== i && x >= q[i])) bad.push(v + ' has the wrong colour') }
       const b = document.querySelector('.rail [data-turn]'); b.click()
       for (const t of document.querySelectorAll('[data-turn]')) { const v = t.style.getPropertyValue('--c'); need(v, 'var(--bg)', 3); need(getComputedStyle(b).color, v, 4.5); for (const k of ['--new', '--gone', '--changed']) { const d = Math.hypot(...rgb(v).map((x, i) => x - rgb('var(' + k + ')')[i])); if (d < 60) bad.push('a turn ' + v + ' looks like ' + k + ' ' + Math.round(d)) } }
       return bad
     }), [], scheme)
   }
 })
-test('green is new, red is gone and blue is changed, wherever a change is marked', async () => {
+test('green is new, red is gone and yellow is changed, wherever a change is marked', async () => {
   const p = await open(); await p.click('[data-go="attachments"]'); await wait(400)
   // One of every kind of mark that the examples do not have.
   await p.evaluate(() => { const v = document.querySelector('.view:not([hidden])'); v.insertAdjacentHTML('beforeend', ['new', 'gone', 'changed'].map(k => '<em class="tag ' + k + '">x</em><p class="node ' + k + '">x</p><ol class="steps"><li class="hot ' + k + '"><button class="shot"></button><p>x</p></li></ol>').join('') + '<em class="kind new">x</em><em class="kind removed">x</em><em class="kind changed">x</em>') })
   const r = await p.evaluate(() => {
     const v = document.querySelector('.view:not([hidden])'), probe = v.appendChild(document.createElement('i')), is = c => { probe.style.color = c; return getComputedStyle(probe).color }, said = {}, bad = []
-    const look = (name, where, prop, pick = x => x) => { for (const k of ['new', 'gone', 'changed']) for (const e of v.querySelectorAll(where.replaceAll('KIND', k))) { const [style, pseudo] = prop.split('::'); const got = pick(getComputedStyle(e, pseudo && '::' + pseudo)[style]); said[name + ' ' + k] = 1; if (got !== is('var(--' + k + ')')) bad.push(name + ' ' + k + ' ' + got) } }
+    const look = (name, where, prop, pick = x => x) => { for (const k of ['new', 'gone', 'changed']) for (const e of v.querySelectorAll(where.replaceAll('KIND', k))) { const [style, pseudo] = prop.split('::'); const got = pick(getComputedStyle(e, pseudo && '::' + pseudo)[style]); said[name + ' ' + k] = 1; if (got !== is(k === 'changed' && prop === 'backgroundColor' ? 'var(--yellow)' : 'var(--' + k + ')')) bad.push(name + ' ' + k + ' ' + got) } }
     look('label', '.tag.KIND', 'backgroundColor'); look('box', '.node.KIND', 'borderTopColor'); look('step', '.hot.KIND .shot', 'boxShadow', s => s.match(/^(rgb\([^)]*\))/)?.[1]); look('step words', '.hot.KIND p', 'color')
     look('call', '.call.is.KIND>i', 'borderTopColor'); look('call words', '.call.is.KIND .txt', 'color'); look('field', '.graph li.KIND>span', 'color'); look('line', '.links path.KIND', 'stroke'); look('line words', '.links text.KIND', 'fill'); look('time', '.track.KIND>div>i', 'backgroundColor')
     for (const [k, c] of [['new', 'new'], ['removed', 'gone'], ['changed', 'changed']]) if (getComputedStyle(v.querySelector('.kind.' + k)).color !== is('var(--' + c + ')') && getComputedStyle(v.querySelector('.kind.' + k)).backgroundColor !== is('var(--' + c + ')')) bad.push('part ' + k)
@@ -398,7 +401,7 @@ test('green is new, red is gone and blue is changed, wherever a change is marked
   assert.deepEqual(r.bad, []); assert.ok(r.said >= 20, String(r.said))
   // On pictures the three keep one colour in light and dark, and are told apart as well.
   const c = await p.evaluate(() => ['new', 'gone', 'changed'].map(k => { const i = document.querySelector('.shot').appendChild(Object.assign(document.createElement('i'), { className: 'circle ' + k })); return getComputedStyle(i).borderTopColor.match(/\d+/g).map(Number) }))
-  assert.ok(c[0][1] > c[0][0] && c[0][1] > c[0][2] && c[1][0] > c[1][1] + 80 && c[1][0] > c[1][2] + 80 && c[2][2] > c[2][0] + 60 && c[2][2] > c[2][1] + 60, JSON.stringify(c))
+  assert.ok(c[0][1] > c[0][0] && c[0][1] > c[0][2] && c[1][0] > c[1][1] + 80 && c[1][0] > c[1][2] + 80 && c[2][0] > c[2][2] + 120 && c[2][1] > c[2][2] + 120 && c[2][0] >= c[2][1], JSON.stringify(c))
 })
 test('with the difference chosen, every call still has its words', async () => {
   const p = await open(); await choose(p, 'diff')

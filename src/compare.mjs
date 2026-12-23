@@ -1,4 +1,4 @@
-// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in blue.
+// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in yellow.
 // Needs ImageMagick 7 (magick). Give it the photographs as they were taken (PNG): rows that only moved are found by being exactly alike.
 import { execFileSync } from 'node:child_process'
 const magick = (args, input) => execFileSync('magick', args, { input, maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -114,7 +114,7 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     y = b1
   }
   // What is the same fades; the rest keeps its colours under a tint, so it can still be read. What is gone is drawn where it was.
-  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182], changed: [170, 206, 255] }
+  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182], changed: [255, 232, 130] }
   rows.slice(0, H).forEach(({ p, y, tint }, i) => { for (let x = 0; x < W; x++) {
     const spot = Array.isArray(tint) && tint.find(s => x >= s.l && x < s.r), t = typeof tint === 'string' ? tint : spot?.how, q = spot?.from != null ? a : p, v = spot?.from ?? y
     for (let c = 0; c < 3; c++) { const k = q.px[v * row + x * 3 + c]; pic[i * row + x * 3 + c] = t ? k * tints[t][c] / 255 : 153 + k * .4 }

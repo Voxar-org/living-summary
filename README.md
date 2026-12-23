@@ -25,14 +25,14 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 ## Rules the page follows
 
 - Everything is clear at first glance. Nobody has to keep one thing in mind while looking for another: a change is marked where it is, with what it was beside what it is. An icon is used where one says it: a green tick, a red cross, a half circle for partly, a dashed ring for not tried, with why in it. A word is added only where it says more.
-- Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page.
+- Turns have names and colours, never numbers. Their list floats and never takes width from the page: names in the margin where there is room, else a pill of dots that unfolds over the page. What a turn changed gets one box in its colour, around the whole section or drawing, and a line to each detail in it.
 - Turns stand in the order they happened, also one that is written down long after, and show their date when they are pointed at. New to the reader is what came to the page after they looked, whenever it happened: they have not read it.
 - Every attachment is one card, directly on the page. A card never lies in another card, and nothing is framed twice.
 - Nothing on the page moves or resizes when something is pressed, pointed at or chosen. What has to move, glides, and stands still for whoever asked their computer for less motion.
 - How to compare before and now (side by side, with the difference, through a hole in the new picture that shows the old one, or with a slider) is one setting for the whole page, and it is remembered. For one look in another way, a key is held over a picture, also over one that is open: Shift looks through it to the other one, Alt divides it at the pointer, with before to the left, and Ctrl shows the difference. In the difference picture the first two show the old one. When the key is let go, all is as it was.
 - A part that came or went is about the page, not the part. A pair of pictures shows the page from its top, never a cut-out.
 - A title and the line above a pair say what happened, never only how it is, which would leave the reader to work out the change: "Home depot removed from the user page", not "The user page has no home depot".
-- What changed has the same three colours wherever it is marked: green is new, red is gone, and blue is the same thing, different. A change says which it is (`new`, `gone` or `changed`), in words too, and nothing else is a change.
+- What changed has the same three colours wherever it is marked: green is new, red is gone, and yellow is the same thing, different. A change says which it is (`new`, `gone` or `changed`), in words too, and nothing else is a change.
 - What changed gets a circle when what shows it is pointed at, and always on touch. Around nearly everything there is no circle, since it would point at nothing.
 - What more there is to read opens when it is pointed at. On touch and with the keyboard it is pressed.
 - A picture has the same size however it is compared, so nothing is left empty beside it.
