@@ -283,6 +283,29 @@ test('the words on the lines between states never meet each other, a line or the
     }), [], String(w))
   }
 })
+test('long words on the lines between states go on more lines, so that no box and no edge of the card hides them', async t => {
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'living-summary-')); t.after(() => fs.rmSync(own, { recursive: true, force: true }))
+  const states = [{ id: 'none', name: 'No copy here', at: [1, 2] }, { id: 'newest', name: 'Newest copy', at: [1, 1] }, { id: 'older', name: 'Older copy', at: [3, 1] }, { id: 'gone', name: 'Copy lost', at: [3, 2] }]
+  const moves = [{ from: 'none', to: 'newest', text: 'Restore' }, { from: 'newest', to: 'older', text: 'Work goes on elsewhere' }, { from: 'older', to: 'newest', text: 'Restore: not possible yet', change: 'new' }, { from: 'older', to: 'gone', text: 'Disk is wiped', change: 'gone' }]
+  const d = { type: 'states', states, moves }, [one, ...rest] = task.issues
+  fs.writeFileSync(path.join(own, 'index.html'), html({ summaries: [{ ...task, parts: [{ id: 'copies', kind: 'changed', title: 'Copies', turns: [task.turns[0].id], attachments: [d] }], issues: [{ ...one, attachments: [d] }, ...rest] }] }))
+  for (const w of [1280, 765, 390, 360]) {
+    const p = await open(w); await p.goto(pathToFileURL(path.join(own, 'index.html')).href); await p.waitForSelector('.issue .states text')
+    assert.deepEqual(await p.$$eval('.states', l => l.flatMap(s => {
+      const box = e => e.getBoundingClientRect(), card = box(s.closest('.card')), of = s.closest('.issue') ? 'issue: ' : 'part: ', words = [...s.querySelectorAll('text')], bad = []
+      const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+      if (words.length !== 4) bad.push(of + words.length + ' words')
+      words.forEach((t, i) => { const lines = [...t.children].map(box), say = of + t.textContent
+        if (lines.some(r => r.left < card.left || r.right > card.right || r.top < card.top)) bad.push(say + ' is outside')
+        for (const b of s.querySelectorAll('.node')) if (lines.some(r => meet(r, box(b)))) bad.push(say + ' is behind ' + b.textContent)
+        for (const u of words.slice(i + 1)) if ([...u.children].some(r => lines.some(q => meet(q, box(r))))) bad.push(say + ' meets ' + u.textContent) })
+      for (const l of s.querySelectorAll('.links>path')) { const o = box(s), n = l.getTotalLength(); for (let i = 0; i <= n; i += 2) { const q = l.getPointAtLength(i), x = q.x + o.left, y = q.y + o.top, t = words.find(t => [...t.children].map(box).some(r => x > r.left && x < r.right && y > r.top + 2 && y < r.bottom - 2)); if (t) { bad.push(of + 'a line through ' + t.textContent); break } } }
+      return bad
+    })), [], String(w)); assert.deepEqual(p.errors, [])
+    // What a comment on them is saved with is the same however many lines they are on.
+    assert.deepEqual(await p.$$eval('.issue .states text', l => l.map(t => t.dataset.says)), moves.map(m => m.text))
+  }
+})
 test('with the difference chosen, the calls say Difference, and the pictures stay right under their words', async () => {
   const p = await open(), gap = () => p.$eval('.pair', x => Math.round(x.querySelector('[data-cap=Now]').getBoundingClientRect().top - x.querySelector('figcaption').getBoundingClientRect().bottom))
   const said = () => p.$$eval('.lanes figcaption span', x => x.filter(s => s.checkVisibility({ visibilityProperty: true })).map(s => s.textContent))
