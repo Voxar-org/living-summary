@@ -1,4 +1,4 @@
-import test, { before, after } from 'node:test'
+import test, { before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,8 +17,10 @@ before(async () => {
 })
 after(async () => { await browser?.close(); fs.rmSync(dir, { recursive: true, force: true }) })
 
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const open = async (width = 1280, touch = false) => {
-  const p = await (await browser.createBrowserContext()).newPage()
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c)
   await p.setViewport({ width, height: 860, hasTouch: touch, isMobile: touch })
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.goto(url, { waitUntil: 'load' })

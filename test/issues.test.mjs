@@ -1,4 +1,4 @@
-import test, { before, after } from 'node:test'
+import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -9,6 +9,8 @@ import { page } from '../src/page.mjs'
 import { glided, openBrowser, website } from './open.mjs'
 import { task } from './fixture.mjs'
 
+// A page that is left open goes on moving, and slows down every test after it.
+let opened = []; afterEach(async () => { const l = opened; opened = []; await Promise.all(l.map(c => c.close())) })
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms))
 const becomes = async (read, want) => { const end = Date.now() + 3000; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(50) } } while (Date.now() < end); assert.deepEqual(is, want) }
 const early = '2026-01-01T10:00:00.000Z', late = '2026-01-02T10:00:00.000Z'
@@ -74,7 +76,7 @@ test('another website cannot make a choice', async t => {
 let browser
 before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const open = async (url, width = 1280, first) => {
-  const p = await (await browser.createBrowserContext()).newPage(), touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
+  const c = await browser.createBrowserContext(), p = await c.newPage(); opened.push(c); const touch = width < 500; p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.setViewport({ width, height: 800, hasTouch: touch, isMobile: touch }); if (first) await p.evaluateOnNewDocument(first); await p.goto(url, { waitUntil: 'load' }); return p
 }
 const row = '.issue[data-issue="bikes.old-locks"]', pick = c => `${row} [data-choose="${c}"]`
