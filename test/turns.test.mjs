@@ -81,3 +81,8 @@ test('a summary made by mistake is moved away, not deleted, and never one the re
 test('a step that a turn puts in between others is the only one marked', () => {
   const how = (...l) => [{ type: 'howto', steps: l.map(x => ({ by: 'click', do: x })) }], marked = l => l[0].steps.filter(s => s.turns).map(s => s.do); assert.deepEqual(marked(stamp(how('One', 'Two'), how('One', 'New', 'Two'), 'b')), ['New'])
 })
+test('a pair or an app that is given again as it was is not a change, though what is made from it has a new name', () => {
+  const pair = (now, diff) => [{ type: 'pair', before: 'a.jpg', now, diff }], live = (copy, img) => [{ type: 'live', now: { copy, path: '/', img, dark: img } }], at = (img) => [{ type: 'live', now: { address: 'http://localhost:1/', img } }], turns = (a, b) => stamp(a, b, 'two')[0].turns
+  assert.equal(turns(pair('b.jpg', '1.jpg'), pair('b.jpg', '2.jpg')), undefined); assert.equal(turns(live('x', '1.jpg'), live('x', '2.jpg')), undefined)
+  assert.deepEqual(turns(pair('b.jpg', '1.jpg'), pair('c.jpg', '2.jpg')), ['two']); assert.deepEqual(turns(live('x', '1.jpg'), live('y', '2.jpg')), ['two']); assert.deepEqual(turns(at('1.jpg'), at('2.jpg')), ['two'], 'of an app at an address only its picture says that it changed')
+})
