@@ -11,7 +11,8 @@ export function fits(d) {
   if (!Array.isArray(d.size) || d.size.length !== 2 || !d.size.every(n => Number.isInteger(n) && n >= 100 && n <= 4000)) throw new Error(`live "${d.what}": "size" is the width and the height that the app is made for, such as [390, 844]`)
 }
 const picture = (s, [w, h]) => `<picture>${s.dark ? `<source srcset="${src(s.dark)}" media="(prefers-color-scheme:dark)">` : ''}<img src="${src(s.img)}" alt="" width="${w}" height="${h}" loading="lazy"></picture>`
-const side = (d, k, two) => { const s = d[k], cap = k === 'now' ? 'Now' : 'Before', where = s.address ? ` data-address="${esc(s.address)}" data-wait="${+s.wait || 0}"` : s.copy ? ` data-copy="${esc(s.copy)}" data-path="${esc(s.path)}"` : ''
+// The address is opened by the page and by a link on it, and may come from a file that somebody else made.
+const side = (d, k, two) => { const s = d[k], cap = k === 'now' ? 'Now' : 'Before', where = /^https?:\/\//i.test(s.address || '') ? ` data-address="${esc(s.address)}" data-wait="${+s.wait || 0}"` : s.copy ? ` data-copy="${esc(s.copy)}" data-path="${esc(s.path)}"` : ''
   return `<section class="live-side" data-side="${k}" data-state="wait"${where}${k === 'now' && d.artifact ? ` data-artifact="${esc(d.artifact)}"` : ''} aria-label="${esc(`${two ? cap + ': ' : ''}${d.what} ${d.page || ''}`.trim())}"><p class="live-top">${two ? `<b>${cap}</b>` : ''}<span class="live-is" role="status" data-live="${kinds[d.shows]}">${kinds[d.shows]}</span></p>
 <div class="live-window"><button type="button" class="shot" data-cap="${cap}" aria-label="${cap}: ${esc(d.what)}. Open the picture" inert>${picture(s, d.size)}</button><span class="live-tap" aria-hidden="true">Tap to use</span></div>
 <p class="live-acts"><button type="button" data-again>Start over</button><a data-tab target="_blank" rel="noopener">Open full size</a></p></section>` }

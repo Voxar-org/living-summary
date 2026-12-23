@@ -33,6 +33,18 @@ export function dropSource(id) {
   for (const p of fs.readdirSync(root)) { const f = path.join(root, p, 'sources', id + '.json'); if (fs.existsSync(f)) { fs.rmSync(f); out.push(readJson(path.join(root, p, 'project.json'), {}).name || p) } } return out
 }
 
+// What a project's artifact holds of a session: nothing that is about another project. Of a session that belongs to another one, only the parts that are about this one, and the turns that these were made in.
+export function share({ s, chosen }, name) {
+  const ours = p => same(p.project || projectOf(s), name), parts = s.parts.filter(ours), of = l => new Set(l.flatMap(p => [p, ...(p.was || [])]).flatMap(p => [...p.turns, p.made, p.gone, p.fixed]))
+  if (same(projectOf(s), name)) {
+    // The name of a turn that did nothing but work on another project tells of that one.
+    const every = [...s.parts, ...(s.removed || [])], mine = of([...every.filter(ours), ...(s.issues || [])]), theirs = of(every.filter(p => !ours(p)))
+    return { s: { ...s, parts, turns: s.turns.filter(t => mine.has(t.id) || !theirs.has(t.id)), ...(s.removed && { removed: s.removed.filter(ours) }) }, chosen }
+  }
+  const used = of(parts)
+  return { s: { ...Object.fromEntries(['id', 'title', 'at', 'repo', 'project', 'from', 'artifact'].filter(k => s[k] !== undefined).map(k => [k, s[k]])), turns: s.turns.filter(t => used.has(t.id)).map(({ id, name, at }) => ({ id, name, at })), parts }, chosen: {} }
+}
+
 // ---- All of it as one summary, whose turns are the sessions
 const shows = ['kind', 'title', 'text', 'attachments']
 // Which turn of its session changed a detail says nothing here.

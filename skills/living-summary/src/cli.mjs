@@ -50,7 +50,7 @@ const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { answer: [], decide
 // Those that are not there come last, so that the page can name them as wrong.
 // Work outside every repository belongs to the project of the summary that this chat works on.
 const projectHere = () => { const s = at.folder && (on ? all().find(s => s.id === on) : near(at)[0]); return s ? project.projectOf(s) : project.projectAt(at) }
-// A search among artifacts finds a page by its title only, so the project is in it.
+// The turns in the order that they happened.
 const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all.filter(t => ids.includes(t)), ...new Set(ids.filter(t => !all.includes(t)))] }
 // What is attached, with its pictures taken in and what the turn changed in it marked.
 function attach(s, was, list, turn) {

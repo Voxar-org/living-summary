@@ -30,7 +30,9 @@ const spans = ({ v, from, until, known }) => ` data-from="${from}"${until === un
 // A part in all its versions: the one that stands now, and those that are only shown when the page is as it was.
 const whole = (p, s) => { for (const t of p.turns) if (!s.turns.some(x => x.id === t)) throw new Error(`"${p.title}" in "${s.title}": there is no turn "${t}"`); return s.turns.length < 2 ? (p.gone ? '' : part(p, s)) : versions(s, p).reverse().map(x => part(x.v, s, spans(x))).join('\n') }
 // In a project: where it is, what else it belongs to, and the session that it comes from. That one has the whole story, and is where it can be commented on.
-const linkTo = t => { const to = t.href || t.artifact; return to ? `<a href="${esc(to)}">${esc(t.name)}</a>` : esc(t.name) }
+// Only to a website, or to a page of the local server. An address may come from a file that somebody else made.
+const goes = to => typeof to === 'string' && /^(https:\/\/|\/(projects\/)?[a-z0-9-]+\/$)/.test(to)
+const linkTo = t => { const to = [t.href, t.artifact].find(Boolean); return goes(to) ? `<a href="${esc(to)}">${esc(t.name)}</a>` : esc(t.name) }
 const origin = (x, s) => { const where = (x.tags || []).filter(isPlace), also = (x.tags || []).filter(t => !isPlace(t)).slice(1); return `<p class="origin">${where.length ? `<b>${esc(where.map(label).join(', '))}</b>` : ''}${also.length ? `<span>Also ${esc(also.join(', '))}</span>` : ''}<span>From ${linkTo(s.turns.find(t => t.id === x.session))}</span></p>` }
 function part(p, s, more = '') {
   const say = `"${p.title}" in "${s.title}"`

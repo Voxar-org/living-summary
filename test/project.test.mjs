@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { desk, git, temp } from './desk.mjs'
 import { glided, openBrowser } from './open.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
+import { page } from '../skills/living-summary/src/page.mjs'
 import { serve } from '../skills/living-summary/src/serve.mjs'
 let browser; before(async () => { browser = await openBrowser() }); after(() => browser?.close())
 const wait = ms => new Promise(r => setTimeout(r, ms)), becomes = async (read, want, ms = 4000) => { const end = Date.now() + ms; let is; do { is = await read(); try { return assert.deepEqual(is, want) } catch { await wait(40) } } while (Date.now() < end); assert.deepEqual(is, want) }
@@ -87,5 +88,23 @@ test('what is taken out for good, and a session that is removed, is out of the p
   await a(['start', 'Paying', '--turn', 'Pay']); await a(['add'], { id: 'pay', kind: 'new', title: 'Pay by card' }); await a(['gather', ...listed(await a(['page', '--project', '--all'])).map(f => f.path)]); assert.match(await a(['remove', '--summary', 'paying']), /project's artifact/); assert.doesNotMatch(await a(['project']), /Pay by card/)
   // And one that is only gathered.
   const { b } = await story(t), files = listed(await b(['page'])).map(f => f.path); await a(['project', '--name', 'bikes']); await a(['gather', ...files]); assert.match(await a(['project']), /half the time/); assert.match(await a(['remove', '--summary', 'faster-maps']), /Removed "faster-maps"|Removed "Faster maps"/); assert.match(await a(['project']), /^bikes: 1 session\n/)
+})
+test('what is published of a project holds nothing that is about another one', async t => {
+  const { d, a, b } = await story(t), on = ['--on', 'bill-with-a-photo']; await a(['describe', ...on], { details: { Asked: ['Secretask'] } }); await a(['add', ...on], { id: 'gone', kind: 'new', title: 'Secretgone' }); await a(['turn', 'Secretturn', ...on]); await a(['remove', 'gone', ...on]); await a(['choose', 'slow-photo', 'later', '--said', 'Secretlater', ...on])
+  await a(['turn', 'Streets', ...on]); await a(['add', ...on], { id: 'fix', kind: 'changed', title: 'Maps have streets', tags: ['Map'], project: 'maps' }); await a(['turn', 'Names', ...on]); await a(['add', ...on], { id: 'fix', title: 'Maps have street names' })
+  const out = listed(await b(['page', '--project'])).map(f => f.path), read = f => fs.readFileSync(out.find(x => x.endsWith(f)), 'utf8'), text = read('state.json') + read('index.html'); for (const x of ['Secret', 'Bill shows', 'Map shows', 'low photo', 'slow-photo']) assert.ok(!text.includes(x), x); assert.ok(!out.some(f => /img/.test(f)))
+  // It is a whole project all the same, with how the part was, when it is taken in elsewhere.
+  const e = desk(t), at = repo(t, 'maps'); await e.ok(['gather', ...out], null, at); assert.match(await e.ok(['project'], null, at), /^maps: 2 sessions[\s\S]*bill-with-a-photo\/fix  Maps have street names/); assert.match(text, /Maps have streets/)
+  // And the session's own project does not have the part that it gave away.
+  await a(['page', '--project']); assert.doesNotMatch(fs.readFileSync(path.join(d.home, 'projects', 'bikes', 'state.json'), 'utf8'), /street/)
+})
+test('an address that is not one of a website is not taken in, and is never a link', async t => {
+  const { a, b } = await story(t), e = desk(t), at = repo(t, 'maps'), one = JSON.parse(fs.readFileSync(listed(await b(['page'])).map(f => f.path).find(f => f.endsWith('state.json')), 'utf8')), all = JSON.parse(fs.readFileSync(listed(await b(['page', '--project'])).map(f => f.path).find(f => f.endsWith('state.json')), 'utf8')), dir = temp(t, 'ls-bad-')
+  for (const bad of ['javascript:alert(1)', ' javascript:alert(1)', 'data:text/html,x', '//example.com', ['https://x'], null]) for (const [cmd, o] of [['gather', { ...one, summary: { ...one.summary, artifact: bad } }], ['restore', { ...one, summary: { ...one.summary, artifact: bad } }], ['gather', { ...all, project: { ...all.project, artifact: bad } }], ['gather', { ...all, sources: all.sources.map(x => ({ ...x, summary: { ...x.summary, artifact: bad } })) }]]) {
+    const f = path.join(dir, 'x'); fs.writeFileSync(f, JSON.stringify(o)); const r = await e.run([cmd, f], null, at); assert.equal(r.code, 1, cmd + bad); assert.match(r.err, /not the address of an artifact/)
+  }
+  for (const [to, is] of [['javascript:alert(1)', false], ['http://localhost:8081/bill', true]]) assert.equal(page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], parts: [{ id: 'a', kind: 'new', title: 'A', turns: ['a'], attachments: [{ type: 'live', what: 'Bill', shows: 'app', size: [390, 780], now: { address: to, img: 'a.jpg' } }] }] }] }).includes(`data-address="${to}"`), is, to)
+  const turn = { id: 's', name: 'Bill', at: undefined }, part = { id: 's.a', session: 's', kind: 'new', title: 'A', turns: ['s'], tags: [] }, hrefs = html => [...html.matchAll(/<a href="([^"]*)"/g)].map(m => m[1])
+  for (const [to, is] of [['javascript:alert(1)', false], ['JAVASCRIPT:alert(1)', false], ['//example.com/', false], ['https://claude.ai/artifact/x', true], ['/bill/', true]]) { assert.equal(hrefs(page({ project: { id: 'project.x', title: 'X', turns: [{ ...turn, artifact: to }], parts: [part], left: [] } })).includes(to), is, to); assert.equal(hrefs(page({ summaries: [{ id: 's', title: 'S', turns: [{ id: 'a', name: 'A' }], parts: [], within: { name: 'X', href: to } }] })).includes(to), is, to) }
 })
 for (const width of [1280, 765, 390]) test('a project fits the page at ' + width, async t => { const { d, a } = await story(t); await a(['page', '--project']); const p = await open(t, pathToFileURL(path.join(d.home, 'projects', 'bikes', 'index.html')).href, width); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width); assert.deepEqual(p.errors, []) })
