@@ -94,7 +94,7 @@ Every session has its own summary, in the order that things happened. The page o
 
 **One repository or several.** A project is a repository, until several are given the same name with `project --name`. Each of them is then a place, by itself, called as `--place` says. A repository is known by the name it was cloned from, or that of its folder when it was not, so two that are not related and have the same name need a `--name` each. So a product in five repositories looks the same as one in a monorepo.
 
-**On different computers, or in chats on claude.ai,** the project is an artifact that has every session's summary in its `state.json`. `gather` takes them in, and also single sessions'. Of a session that is there twice, the one that was changed last counts. Comments are never in it: they stay with the session, which the page links to.
+**On different computers, or in chats on claude.ai,** the project is an artifact that has every session's summary in its `state.json`. `gather` takes them in, and also single sessions'. The pictures of the project need not be downloaded: they stay in the artifact, and `page` names only the new ones. Of a session that is there twice, the one that was changed last counts. Comments are never in it: they stay with the session, which the page links to.
 
 ## A summary made afterwards
 

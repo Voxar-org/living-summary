@@ -7,6 +7,7 @@ import { choices, comments, dirOf, projectName, readJson, writeJson } from './st
 import { lost, pictures } from './pictures.mjs'
 import { about, folderOf, fromOf, gatherPictures, projectOf, sessions, share } from './project.mjs'
 const VERSION = 1, sum = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex'), stateIn = dir => path.join(dir, 'state.json')
+const PICTURE = /^\w+\.jpg$/ // The only names that a picture gets here.
 const fail = m => { throw new Error(m) }
 // The most files that one publish takes.
 export const MOST = 256
@@ -45,7 +46,7 @@ export function unpack(places) {
   const states = files.map(f => { try { const o = fs.statSync(f).size < 5e7 && JSON.parse(fs.readFileSync(f, 'utf8')); return o && o.state && (o.summary || o.sources) ? o : null } catch { return null /* A picture, or another file. */ } }).filter(Boolean)
   if (!states.length) fail(`There is no state.json of a summary in ${places.join(', ')}`)
   for (const o of states) { if (o.state !== VERSION) fail(`This summary was written by another version of the tool (${o.state}, and this one reads ${VERSION})`); goodLink(o.project); for (const s of o.sources ? o.sources.map(x => x.summary) : [o.summary]) { goodId(s); goodLink(s) } }
-  const names = new Map(states.flatMap(o => Object.entries(o.pictures || {})).filter(([n]) => /^\w+\.jpg$/.test(n)).map(([n, h]) => [h, n])), found = files.map(f => [names.get(sum(f)), f]).filter(([n]) => n); return { states, found }
+  const names = new Map(states.flatMap(o => Object.entries(o.pictures || {})).filter(([n]) => PICTURE.test(n)).map(([n, h]) => [h, n])), found = files.map(f => [names.get(sum(f)), f]).filter(([n]) => n); return { states, found }
 }
 // The one summary that is among them, for restore.
 export function unpackOne(places) {
@@ -54,4 +55,6 @@ export function unpackOne(places) {
 // Puts the pictures that were found in the img of a folder.
 export function putBack(found, dir) { const img = path.join(dir, 'img'); fs.mkdirSync(img, { recursive: true }); for (const [n, f] of found) fs.copyFileSync(f, path.join(img, n)) }
 // The state itself, so that the names of the pictures that are not here are still known when the page is written again.
-export const keepState = ({ found, ...state }, s) => writeJson(stateIn(dirOf(s)), state)
+export const keepState = ({ found, ...state }, dir) => writeJson(stateIn(dir), state)
+// The pictures that a project's artifact has, by the states of it that were downloaded. Where there are several, only what all of them name: what is wrongly thought to be there would never be sent.
+export const thereIn = states => { const l = states.filter(o => o.sources).map(o => Object.keys(o.pictures || {}).filter(n => PICTURE.test(n))); return l.length ? l[0].filter(n => l.every(x => x.includes(n))) : undefined }

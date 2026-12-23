@@ -70,7 +70,7 @@ test('the page is shown as it was after a turn: older versions, what was removed
 })
 test('no suggested fix can be accepted in an earlier turn', async t => {
   const d = await story(t); await d.ok(['suggest', 'old-lock', 'A new lock', '--text', 'It costs an hour.']); const p = await show(t, d), fixes = () => p.$$eval('.fixes', l => l.filter(e => e.checkVisibility()).length)
-  assert.equal(await fixes(), 1); await p.select('.after', 'phone'); await becomes(() => issues(p), ['Slow photo', 'Old lock']); assert.equal(await fixes(), 0); await p.select('.after', ''); await becomes(fixes, 1); assert.deepEqual(p.errors, [])
+  assert.equal(await fixes(), 1); await p.select('.after', 'phone'); await becomes(() => issues(p), ['Slow photo', 'Old lock']); await becomes(fixes, 0); await p.select('.after', ''); await becomes(fixes, 1); assert.deepEqual(p.errors, [])
 })
 test('an earlier turn stays chosen after a reload, and not when a turn has come since', async t => {
   const d = await story(t), p = await show(t, d); await p.select('.after', 'photo'); await becomes(() => titles(p), ['Bill in kronor', 'Map of bikes']); await p.reload(); await wait(300); assert.deepEqual(await titles(p), ['Bill in kronor', 'Map of bikes'])
