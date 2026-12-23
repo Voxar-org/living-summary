@@ -1,10 +1,10 @@
 // What the reader marked on the page and wrote, and what the agent answered. The page, the server, the command and the check before a pull request use it.
-// comments.json is the reader's: { "<summary>.<id>": { text, on, at } }, and text is null when it was taken back. The answers are the agent's, in summary.json, so the two never write the same file: { "<summary>.<id>": { text, turn, at } }, where at is the time of what was answered.
+// comments.json is the reader's: { "<summary>.<id>": { text, on, at } }, and text is null when it was taken back. The answers are the agent's, in summary.json, so the two never write the same file: { "<summary>.<id>": { text, turn, at, short, explained } }, where at is the time of what was answered, short says in one line where the talk about an issue stands, and explained is when it gave the explanation that the reader had asked for.
 import fs from 'node:fs'
 import path from 'node:path'
 import { comments as file, readJson, saveLatest, timed, writeJson } from './store.mjs'
 import { bubble, esc } from './html.mjs'
-import { choices, key, read as chosen, sorted } from './issues.mjs'
+import { choiceOf, choices, key, read as chosen, sorted } from './issues.mjs'
 import { magick } from './magick.mjs'
 import { sizeOf } from './pictures.mjs'
 
@@ -67,17 +67,25 @@ export const line = (c, s, dir) => {
   return `${c.id}  ${c.text.trim().replace(/\s*\n\s*/g, '\n      ')}\n      ${[where(c.on, s), look].filter(Boolean).join('. ')}`
 }
 export const waiting = n => `${n} ${n === 1 ? 'comment waits' : 'comments wait'}`
+// What was said about an issue before, all of it, since an agent in another chat knows nothing of it.
+const talkOn = (s, dir, issue) => Object.entries(read(dir)).filter(([k, c]) => c.text !== null && c.on.issue === issue && answered(c, s.answers?.[k])).sort(([, a], [, b]) => a.at < b.at ? -1 : 1).map(([k, c]) => [c.text, s.answers[k]])
+export const before = (s, dir, issue, pad = '      ') => { const l = issue ? talkOn(s, dir, issue) : [], flat = t => t.trim().replace(/\s*\n\s*/g, `\n${pad}  `); return l.length ? `\n${pad}Said about it before:${l.map(([text, a]) => `\n${pad}Reader: ${flat(text)}\n${pad}You: ${flat([a.short, a.text].filter(Boolean).join(' '))}`).join('')}` : '' }
+// Whether the reader's wish to have an issue explained was given to the agent. One that it does not know of, it has not answered.
+export const askedFor = (s, i, dir) => { const key = `${s.id}.${i.id}`, c = chosen(dir)[key]; return choiceOf(s, i, chosen(dir)) === 'explain' && readJson(readFile(dir), {}).given?.[key] === c.at }
 const bullets = l => l.map(i => `- ${i.title} (${i.id})`)
-export const explained = l => [[l.filter(i => !i.asks), 'issue'], [l.filter(i => i.asks), 'question']].filter(([l]) => l.length).map(([l, what]) => [`To explain first, as the reader asked. Give more with: ${what} "<title>" --change <${what}> --text "<more>" --attach <file>`, ...bullets(l)].join('\n'))
+// talk: what was said about one, by its id.
+export const explained = (l, talk = () => '') => [[l.filter(i => !i.asks), 'issue'], [l.filter(i => i.asks), 'question']].filter(([l]) => l.length).map(([l, what]) => [`To explain first, as the reader asked. Give more with: ${what} "<title>" --change <${what}> --text "<more>" --attach <file>`, ...l.map(i => bullets([i])[0] + talk(i.id))].join('\n'))
 // A suggested fix that was accepted is given in full, since it is what the reader agreed to.
 const way = ({ accepted: f }) => !f ? '' : `\n  ${f.title ? `The reader accepted this fix${f.withdrawn ? ', which you withdrew. Ask them before you do it' : ', so do it in this way'}: ${f.title} (${f.id}). ${f.text}` : `The reader accepted a suggested fix that is not known here: ${f.id}. Ask them which they meant`}`
-export const toFix = l => l.length ? [['To fix first, as the reader chose. When one is fixed: fixed <issue>', ...l.map(i => bullets([i])[0] + way(i))].join('\n')] : []
+export const toFix = (l, talk = () => '') => l.length ? [['To fix first, as the reader chose. When one is fixed: fixed <issue>', ...l.map(i => bullets([i])[0] + way(i) + talk(i.id))].join('\n')] : []
 // All the open ones, given to the agent with what to explain and to fix: they are read from now on. So is what was skipped or taken back since it read last. fresh: only what is new to it, and the rest of the comments by name.
 export function give(s, dir, fresh) {
   // Before they are read, so that one that is saved meanwhile is never taken for read.
   const at = new Date().toISOString(), every = open(s, dir), { said, asked, back } = news(s, dir), some = fresh && said.length + asked.length + back.length > 0, list = some ? said : every, all = asks(s, dir), of = (c, l = some ? asked : all) => l.filter(i => i.choice === c), skipped = of('skip', asked), rest = every.filter(c => !list.some(x => x.key === c.key)).map(c => c.id)
+  // Once for each issue, however much there is on it, and what was answered before the reader wrote it anew.
+  const told = new Set(), talk = pad => id => { if (!id || told.has(id)) return ''; told.add(id); return before(s, dir, id, pad) }, stale = c => { const a = s.answers?.[c.key]; return a ? `\n      You answered this before the reader changed it: ${a.text}` : '' }
   writeJson(readFile(dir), { at, given: Object.fromEntries([...every, ...all].map(x => [x.key, x.at])) })
-  return [list.length && `${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir)), some && rest.length && `Not answered yet: ${rest.join(', ')}`, ...explained(of('explain')), ...toFix(of('next')), back.length && ['The reader took these back. Do not go on with them, and say what you had done already:', ...back.map(i => `- ${i.title} (${i.id}): ${choices[i.choice]?.name || 'not decided'}`)].join('\n'), skipped.length && ['The reader skipped these questions. Do not ask them again. Go on as you find best, and say what you did:', ...bullets(skipped)].join('\n')].filter(Boolean).join('\n')
+  return [list.length && `${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir) + stale(c) + talk('      ')(c.on.issue)), some && rest.length && `Not answered yet: ${rest.join(', ')}`, ...explained(of('explain'), talk('  ')), ...toFix(of('next'), talk('  ')), back.length && ['The reader took these back. Do not go on with them, and say what you had done already:', ...back.map(i => `- ${i.title} (${i.id}): ${choices[i.choice]?.name || 'not decided'}`)].join('\n'), skipped.length && ['The reader skipped these questions. Do not ask them again. Go on as you find best, and say what you did:', ...bullets(skipped)].join('\n')].filter(Boolean).join('\n')
 }
 export const forget = (id, dir) => fs.rmSync(path.join(marks(dir), id + '.png'), { force: true })
 
