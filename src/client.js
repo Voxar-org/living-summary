@@ -122,11 +122,13 @@ function put(r, { choice, at }) {
   for (const b of $$('[data-choose]', r)) b.setAttribute('aria-pressed', b.dataset.choose === choice)
   tally(r.closest('.view'))
 }
+// What waits for the reader, or that they gave the agent to do. An answer that is written is out of their hands.
+const waitsFor = Object.fromEntries(Object.entries({ answer: '[data-asks][data-choice=""]:not([data-written])', decide: ':not([data-asks])[data-choice=""]', next: '[data-choice=next]', explain: '[data-choice=explain]' }).map(([k, s]) => [k, `[data-issue]${s}:not([hidden])`]))
 function tally(v) {
   const t = $('.tally', v); if (!t) return
-  const n = c => $$(`[data-issue][data-choice="${c}"]:not([hidden])`, v).length
-  t.dataset.now = n('') ? 'decide' : n('next') ? 'next' : n('explain') ? 'explain' : 'done'
-  $('b', t).textContent = n('') ? many(n(''), 'to decide') : n('next') ? many(n('next'), 'to fix') : n('explain') ? many(n('explain'), 'to explain') : 'All issues handled'
+  const q = $$(waitsFor.answer, v).length, n = c => $$(waitsFor[c], v).length, only = !$('.issue:not([data-asks])', v)
+  t.dataset.now = q ? 'answer' : n('decide') ? 'decide' : n('next') ? 'next' : n('explain') ? 'explain' : 'done'
+  $('b', t).textContent = q ? `${q} ${q === 1 ? 'question waits' : 'questions wait'}` : n('decide') ? many(n('decide'), 'to decide') : n('next') ? many(n('next'), 'to fix') : n('explain') ? ($(waitsFor.explain + '[data-asks]', v) ? `${n('explain')} to explain` : many(n('explain'), 'to explain')) : only ? 'All answered' : 'All issues handled'
 }
 // To have it explained was the choice until it was.
 const unasked = (r, c) => c?.choice === 'explain' && r.dataset.explained > c.at ? { ...c, choice: null } : c
@@ -193,7 +195,7 @@ if (!$('[data-replay]')) {
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
-for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = $(`[data-issue][data-choice="${{ decide: '', next: 'next', explain: 'explain' }[t.dataset.now] ?? 'none'}"]`, v) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = (waitsFor[t.dataset.now] && $(waitsFor[t.dataset.now], v)) || $('.issue', v); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
 
 // ---- Several summaries on one page, and playing the turns
 function go(id) {
@@ -214,7 +216,7 @@ if (replay) replay.onclick = () => {
     for (const t of list) by[t].parentElement.hidden = !now.includes(t)
     group(view, [last])
     for (const p of $$('.part,.issue', view)) p.hidden = !now.some(t => has(p, t))
-    const left = $('.tally', view); if (left) { left.hidden = $('.issues', view).hidden; tally(view) }
+    const left = $('.tally', view); if (left) { left.hidden = $$('.issues', view).every(e => e.hidden); tally(view) }
     label()
   }).then(() => { on = new Set([last]); mark(); find([last]) })
 }

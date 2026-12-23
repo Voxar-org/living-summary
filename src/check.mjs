@@ -1,15 +1,16 @@
 // What a pull request waits for in one summary, and what to remind the reader of after it. The command and the block before a pull request both ask here.
 import path from 'node:path'
 import { read, sorted } from './issues.mjs'
-import { explain as toExplain, open } from './comments.mjs'
+import { explained, open } from './comments.mjs'
 import { dirOf } from './store.mjs'
 import { lost } from './pictures.mjs'
 export function waits(s) {
-  const { decide, next, explain, later } = sorted(s, read(dirOf(s))), last = s.turns.at(-1), line = i => `- ${i.title} (${i.id})`, wait = [], list = (title, l) => { if (l.length) wait.push([title, ...l.map(line)].join('\n')) }
+  const { answer, decide, next, explain, later } = sorted(s, read(dirOf(s))), last = s.turns.at(-1), line = i => `- ${i.title} (${i.id})`, wait = [], list = (title, l) => { if (l.length) wait.push([title, ...l.map(line)].join('\n')) }
   // A comment is a request, so it comes first.
-  list('Comments to answer first:', open(s, dirOf(s)).map(c => ({ title: c.text.trim().split('\n')[0], id: c.id })))
+  const said = open(s, dirOf(s)); list('Comments to answer first:', said.map(c => ({ title: c.text.trim().split('\n')[0], id: c.id })))
+  list('To answer, by the reader, on the page:', answer.filter(i => !said.some(c => c.on.issue === i.id)))
   if (s.told !== last.id) wait.push(`The turn "${last.name}" says nothing about issues. Add what was found and left with "issue", or say that there is none with "no-issues".`)
-  list(toExplain, explain); list('To decide, by the reader, on the page:', decide); list('To fix first:', next)
+  wait.push(...explained(explain)); list('To decide, by the reader, on the page:', decide); list('To fix first:', next)
   const gone = lost(s, dirOf(s)); if (gone.length) wait.push(`Missing pictures in ${path.join(dirOf(s), 'img')}: ${gone.join(', ')}`)
   return { wait, later: later.map(line) }
 }

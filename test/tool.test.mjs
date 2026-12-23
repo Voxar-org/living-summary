@@ -72,7 +72,7 @@ test('a pull request waits until the last turn says what is left, and each issue
   const d = desk(t); await begin(d); await d.no(/"Return" says nothing about issues/, ['check']); await d.ok(['no-issues']); assert.match(await d.ok(['check']), /tested/i)
   await d.ok(['issue', 'Slow photo', '--text', 'It takes a minute.']); await d.no(/To decide[\s\S]*Slow photo/, ['check']); await d.no(/no-issues/, ['no-issues'])
   await d.no(/said/, ['choose', 'slow-photo', 'later']); await d.no(/next, later, no/, ['choose', 'slow-photo', 'maybe', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix it']); await d.no(/To fix first[\s\S]*Slow photo/, ['check'])
-  await d.ok(['turn', 'Faster']); await d.no(/"Faster" says nothing/, ['check']); await d.ok(['fixed', 'slow-photo']); assert.equal(d.saved().issues[0].fixed, 'faster'); await d.ok(['check']); await d.no(/no issue "slow"/, ['fixed', 'slow'])
+  await d.ok(['turn', 'Faster']); await d.no(/"Faster" says nothing/, ['check']); await d.ok(['fixed', 'slow-photo']); assert.equal(d.saved().issues[0].fixed, 'faster'); await d.ok(['check']); await d.no(/no issue or question "slow"/, ['fixed', 'slow'])
 })
 test('what is for later comes back when the next task starts in the same project', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'later', '--said', 'later']); assert.match(await d.ok(['check']), /Remind[\s\S]*Slow photo/)
@@ -158,4 +158,21 @@ test('a table is not saved until each place that was not tried says why, and one
 test('a cell that changed in one turn, and is given again as it is in the next, stays as it is', async t => {
   const d = desk(t); await begin(d); const give = v => d.ok(['add'], { id: 'where', kind: 'tested', title: 'Where', attachments: [{ type: 'table', cols: ['Web'], rows: [{ name: 'Pay', cells: [v] }] }] }), cell = () => d.saved().parts[0].attachments[0].rows[0].cells[0]
   await give('yes'); await d.ok(['turn', 'Photo']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] }); await d.ok(['turn', 'Third']); await give('no'); assert.deepEqual(cell(), { v: 'no', turns: ['photo'] })
+})
+
+// ---- Questions to the reader
+const ask = ['question', 'Should a ride end without a photo?', '--text', 'Now the rider is stuck when the camera fails. With yes they pay at once, with no they call support.']
+test('a question is saved only with what the reader has to know to answer it, and asks for something to look at', async t => {
+  const d = desk(t); await begin(d); await d.no(/context[\s\S]*--text/, ask.slice(0, 2)); await d.no(/ends with "\?"/, ['question', 'The photo', '--text', 'x']); assert.equal(d.saved().issues, undefined)
+  assert.match(await d.ok(ask), /should-a-ride-end-without-a-photo[\s\S]*Nothing is attached/); const [q] = d.saved().issues; assert.equal(q.asks, true); assert.deepEqual(q.turns, ['return']); await d.no(/already such a question/, ask)
+  fs.writeFileSync(path.join(d.cwd, 'way.json'), JSON.stringify({ type: 'table', cols: ['Web'], rows: [{ name: 'Pay', cells: ['yes'] }] })); assert.doesNotMatch(await d.ok(['question', 'Which price?', '--text', 'x', '--attach', 'way.json']), /Nothing is attached/)
+  // It is not an issue: that has to be said by itself.
+  await d.ok(['no-issues']); assert.match(await d.ok(['show']), /question should-a-ride-end-without-a-photo  \[not answered\]/)
+})
+test('a pull request waits for a question until it is answered, in the chat too, or skipped', async t => {
+  const d = desk(t); await begin(d); await d.ok(['add'], table({ name: 'Pay', cells: ['yes', 'yes'] })); await d.ok(['no-issues']); await d.ok(['check']); await d.ok(ask); const id = 'should-a-ride-end-without-a-photo'
+  assert.match((await d.run(['check'])).out, /To answer, by the reader[\s\S]*without a photo/); assert.match(await d.ok(['turn', 'Photo']), /Not answered by the reader[\s\S]*without a photo/); await d.ok(['no-issues'])
+  await d.no(/words/, ['answered', id]); await d.no(/answered/, ['fixed', id]); await d.no(/skip, explain/, ['choose', id, 'next', '--said', 'x']); await d.ok(['issue', 'Slow photo']); await d.no(/next, later, no, explain/, ['choose', 'slow-photo', 'skip', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'no', '--said', 'x'])
+  await d.ok(['answered', id, '--said', 'Yes, let them go']); const q = d.saved().issues[0]; assert.equal(q.fixed, 'photo'); assert.equal(q.said, 'Yes, let them go'); await d.ok(['check'])
+  await d.ok(['question', 'Which price?', '--text', 'x']); assert.equal((await d.run(['check'])).code, 1); await d.ok(['choose', 'which-price', 'skip', '--said', 'Not important']); await d.ok(['check'])
 })

@@ -105,6 +105,12 @@ Each copied folder has an origin of its own, `http://<name>.localhost` at the su
 
 **In an artifact** no folder or address can be reached. With the link of an artifact that is the same app, that one is shown there, for those who may open it, and else the picture. The page must be published with a runtime contract for it, and the last 44 px of the app's place are the artifact's own footer.
 
+## Questions to the reader
+
+A question that is asked only in the chat gets lost: more is written after it, and what it was about is far above. So it stands on the page, over the issues, with its context and the same attachments as a part, and can be answered from there alone. The tool saves none without context, and reminds the agent when nothing is attached.
+
+The reader answers in the box of the question, and can point at a part of what is attached. The answer reaches the agent as a comment does, and stands under the question when the agent has acted on it. "Skip" says that it does not matter, or that the reader does not want to answer: the agent is told once, and goes on as it finds best. "Explain more" gives the question back to the agent, and it is the reader's again when it has more to go on. A pull request waits for each question that is neither answered nor skipped.
+
 ## Issues, and the block before a pull request
 
 Everything the agent found and did not fix is an issue. It takes the same attachments as a part. The reader chooses for each with one click: fix next turn, fix later, don't fix, or explain more. When the agent has explained, it is the reader's to choose for again. There is no choice until they do, and pressing the same one again takes it back. The agent never chooses for them. A choice made in the chat is saved with the reader's words.

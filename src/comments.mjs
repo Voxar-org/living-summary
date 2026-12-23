@@ -25,8 +25,8 @@ export const open = (s, dir) => Object.entries(read(dir)).filter(([k, c]) => c.t
 const stamp = f => writeJson(f, { at: new Date().toISOString() }), when = f => readJson(f, {}).at || ''
 export const send = dir => stamp(sentFile(dir))
 export const unread = dir => when(sentFile(dir)) > when(readFile(dir))
-// The issues that the reader wants explained, each with when they asked.
-const asks = (s, dir) => { const all = chosen(dir); return s.issues ? sorted(s, all).explain.map(i => { const key = `${s.id}.${i.id}`; return { key, title: i.title, id: i.id, at: all[key].at } }) : [] }
+// What the reader chose that the agent has to know at once: the issues and questions to explain, and the questions that they skipped. Each with when.
+const asks = (s, dir) => { const all = chosen(dir), { explain, skip } = sorted(s, all); return [...explain, ...skip].map(i => { const key = `${s.id}.${i.id}`; return { key, ...i, at: all[key].at, skipped: skip.includes(i) } }) }
 // What of both the agent was not given as it is now. at: when the latest was written.
 export function news(s, dir) {
   const { given = {} } = readJson(readFile(dir), {}), [said, asked] = [open(s, dir), asks(s, dir)].map(l => l.filter(x => given[x.key] !== x.at)); return { said, asked, at: [...said, ...asked].map(x => x.at).sort().at(-1) }
@@ -38,7 +38,7 @@ export function where(on, s) {
   const issue = on.issue && s.issues?.find(i => i.id === on.issue), p = s.parts.find(x => x.id === on.part), d = (issue || p)?.attachments?.[on.draw]
   const live = on.live && [on.live.label && `“${on.live.label}”`, `${on.live.route ? `at ${on.live.route} ` : ''}in the live app`, on.live.side, d?.page, !on.img && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top`]
   const inside = (live || [on.items?.map(x => `“${x.detail}”${x.side ? `, ${x.side}` : ''}`).join(', '), on.detail && `“${on.detail}”`, !on.img && !on.items && !on.detail && on.box && `${Math.round(on.box[0] + on.box[2] / 2)}% from the left and ${Math.round(on.box[1] + on.box[3] / 2)}% from the top of what is attached`, on.side, on.picture, on.picture && d?.type === 'pair' && d.page]).filter(Boolean).join(', ')
-  return (issue ? `The issue “${issue.title}”` : p ? p.title : on.part || on.issue ? `${on.part || on.issue}, which is gone` : 'The page') + (inside ? `: ${inside}` : '')
+  return (issue ? `The ${issue.asks ? 'question' : 'issue'} “${issue.title}”` : p ? p.title : on.part || on.issue ? `${on.part || on.issue}, which is gone` : 'The page') + (inside ? `: ${inside}` : '')
 }
 // The picture with the mark on it, and enough around it to know the place. Its colour is the one the page gives a comment that waits.
 const marks = dir => path.join(dir, 'marks')
@@ -60,13 +60,14 @@ export const line = (c, s, dir) => {
   return `${c.id}  ${c.text.trim().replace(/\s*\n\s*/g, '\n      ')}\n      ${[where(c.on, s), look].filter(Boolean).join('. ')}`
 }
 export const waiting = n => `${n} ${n === 1 ? 'comment waits' : 'comments wait'}`
-export const explain = 'To explain first, as the reader asked. Give more with: issue "<title>" --change <issue> --text "<more>" --attach <file>'
-// All the open ones, given to the agent: they are read from now on. fresh: only what is new to it, the issues to explain as well, and the rest by name.
+const bullets = l => l.map(i => `- ${i.title} (${i.id})`)
+export const explained = l => [[l.filter(i => !i.asks), 'issue'], [l.filter(i => i.asks), 'question']].filter(([l]) => l.length).map(([l, what]) => [`To explain first, as the reader asked. Give more with: ${what} "<title>" --change <${what}> --text "<more>" --attach <file>`, ...bullets(l)].join('\n'))
+// All the open ones, given to the agent: they are read from now on, with the questions that were skipped since it read last. fresh: only what is new to it, what to explain as well, and the rest by name.
 export function give(s, dir, fresh) {
   // Before they are read, so that one that is saved meanwhile is never taken for read.
-  const at = new Date().toISOString(), every = open(s, dir), { said, asked } = news(s, dir), some = fresh && said.length + asked.length > 0, list = some ? said : every, rest = every.filter(c => !list.some(x => x.key === c.key)).map(c => c.id)
+  const at = new Date().toISOString(), every = open(s, dir), { said, asked } = news(s, dir), some = fresh && said.length + asked.length > 0, list = some ? said : every, skipped = asked.filter(i => i.skipped), rest = every.filter(c => !list.some(x => x.key === c.key)).map(c => c.id)
   writeJson(readFile(dir), { at, given: Object.fromEntries([...every, ...asks(s, dir)].map(x => [x.key, x.at])) })
-  return [list.length && `${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir)), some && rest.length && `Not answered yet: ${rest.join(', ')}`, some && asked.length && [explain, ...asked.map(i => `- ${i.title} (${i.id})`)].join('\n')].filter(Boolean).join('\n')
+  return [list.length && `${waiting(list.length)}. Do what each asks for, then: answer <id> "<what was done, or why not>"`, ...list.map(c => line(c, s, dir)), some && rest.length && `Not answered yet: ${rest.join(', ')}`, some && explained(asked.filter(i => !i.skipped)).join('\n'), skipped.length && ['The reader skipped these questions. Do not ask them again. Go on as you find best, and say what you did:', ...bullets(skipped)].join('\n')].filter(Boolean).join('\n')
 }
 export const forget = (id, dir) => fs.rmSync(path.join(marks(dir), id + '.png'), { force: true })
 
