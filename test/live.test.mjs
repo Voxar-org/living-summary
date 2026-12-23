@@ -123,7 +123,8 @@ const at = (n, side = 'now') => `.part:nth-of-type(${n}) .live-side[data-side="$
 const state = (p, s) => p.$eval(s, e => e.dataset.state), live = (p, s) => soon(() => state(p, s), 'live')
 const near = (p, s) => p.$eval(s, e => e.querySelector('.live-window').scrollIntoView({ block: 'center', behavior: 'instant' }))
 const inside = async (p, s) => (await p.$(s + ' iframe')).contentFrame()
-const places = p => p.$$eval(':is(.part,.part h2,.draw,.live-side,.live-side p,.live-window,.live-side img,.live-side button)', x => x.filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(n => Math.round(n * 10) / 10).join() }))
+// Where everything stands, without what is in the app's own frame, which comes and goes.
+const places = p => p.$$eval(':is(.part,.part h2,.draw,.live-side,.live-side p,.live-window,.live-side img:not(.live-in img),.live-side button)', x => x.filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(n => Math.round(n * 10) / 10).join() }))
 // Where something in the app is on the page, which shows the app smaller.
 const on = async (p, s, f, q) => { const i = await f.$eval(q, e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }); return p.$eval(s + ' iframe', (e, [x, y]) => { const r = e.getBoundingClientRect(), k = r.width / e.offsetWidth; return [r.left + x * k, r.top + y * k] }, i) }
 const middle = (p, s) => p.$eval(s + ' .live-window', e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })

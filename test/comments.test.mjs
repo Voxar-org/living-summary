@@ -123,7 +123,8 @@ const show = async (url, width = 1280, first) => {
 }
 const usable = p => becomes(() => p.$eval('.talk [data-mark]', b => b.disabled), false)
 const begin = async (t, width) => { const d = await bill(t), s = await served(t, d), p = await show(s.url, width); await usable(p); return { d, s, p, all: () => Object.values(json(d.file)), last: () => Object.values(json(d.file)).at(-1) } }
-const marking = async p => { await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
+// On a phone the bar fades in again when a box is left, and takes no press until then.
+const marking = async p => { await becomes(() => p.$eval('.talk [data-mark]', e => e.checkVisibility({ visibilityProperty: true })), true); await p.click('.talk [data-mark]'); assert.equal(await p.evaluate(() => document.documentElement.classList.contains('marking')), true) }
 // The middle of something, or a place in it in %, after it has come into view.
 const at = async (p, sel, x = 50, y = 50) => { await p.$eval(sel, e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(120); return p.$eval(sel, (e, x, y) => { const r = e.getBoundingClientRect(); return [r.left + r.width * x / 100, r.top + r.height * y / 100] }, x, y) }
 const rect = (p, sel) => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })
@@ -292,7 +293,8 @@ test('where comments cannot be saved, the box of an issue cannot be written in, 
 for (const w of [1280, 390]) test('in a copy to look at, comments can be tried, and each place says then that nothing is saved, at ' + w, async t => {
   const copy = 'This is a copy. Nothing is saved here.', d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['page']); const p = await show(await website(t, d.dir(), 404), w); await usable(p); const line = () => p.$eval('.issues [role=status]', e => e.textContent), size = () => p.$eval('.issues', e => e.offsetHeight), was = await size(); assert.equal(await line(), '')
   await p.click(own('slow-photo')); await p.keyboard.type('Is it the phone?'); await enter(p); await becomes(line, copy); assert.equal(await size(), was); assert.equal(await value(p, 'slow-photo'), 'Is it the phone?'); assert.equal(await p.$eval('[data-about="slow-photo"] .own small', e => e.textContent), '')
-  await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
+  // On a phone the bar is away while a box has the keyboard, so the reader leaves the box first.
+  await p.$eval(own('slow-photo'), e => e.blur()); await marking(p); await p.mouse.click(...await at(p, cell)); await write(p, 'Larger'); assert.equal((await pins(p)).length, 1); assert.equal(await p.$eval('.wait b', e => e.textContent), '2 comments wait'); assert.equal(await p.$eval('.wait small', e => e.textContent), copy)
   const r = await rect(p, '.wait'); assert.ok(r.l >= 0 && r.r <= w, JSON.stringify(r)); assert.deepEqual(await p.$$eval('.wait,.wait *', x => x.filter(e => !e.closest('svg') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.outerHTML.slice(0, 80))), [])
   await p.reload(); await usable(p); assert.equal(await value(p, 'slow-photo'), ''); assert.deepEqual(await pins(p), []); assert.equal(await line(), ''); assert.deepEqual(p.errors, [])
 })
