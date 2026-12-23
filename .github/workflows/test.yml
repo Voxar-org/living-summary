@@ -8,8 +8,9 @@ on:
 permissions:
   contents: read
 
+# A push stops the run before it. Drafts are apart: a draft pushed to and marked as ready at once gives two runs, and the one that is skipped must not stop the other.
 concurrency:
-  group: tests-${{ github.event.pull_request.number }}
+  group: tests-${{ github.event.pull_request.number }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 jobs:
