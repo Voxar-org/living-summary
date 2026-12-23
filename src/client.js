@@ -5,8 +5,8 @@ const shown = e => e.checkVisibility({ visibilityProperty: true })
 const still = matchMedia('(prefers-reduced-motion:reduce)')
 const wide = matchMedia('(min-width:641px)')
 // Whatever has to move, glides: the browser goes from the old page to the new one.
-// A glide that a newer one takes over from is skipped, which is no error.
-const glide = f => { if (still.matches || !document.startViewTransition) return Promise.resolve(f()); const t = document.startViewTransition(f); t.ready.catch(() => {}); return t.finished }
+// One that begins before the last is over takes its place, which is no mistake.
+const glide = f => { if (still.matches || !document.startViewTransition) return Promise.resolve(f()); const t = document.startViewTransition(f); t.ready.catch(e => { if (e.name !== 'AbortError') console.warn(e) }); return t.finished }
 // Between a phone and a page with room beside it, the turn list is a pill of dots.
 const slim = matchMedia('(min-width:641px) and (max-width:1239.98px)'), PILL = 42
 

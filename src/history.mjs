@@ -12,6 +12,14 @@ export function grown(s, was, part, turn) {
 }
 // Takes a part away. It stays where the page is shown as it was, unless this turn made it.
 export function takeOut(s, i, turn) { const [p] = s.parts.splice(i, 1); const kept = at(s, p.turns.find(t => at(s, t) >= 0)) < at(s, turn); if (kept) (s.removed ||= []).push({ ...p, gone: turn }); return kept }
+// Forgets what a part was, wherever it stands: all of it (whole), also when it was removed already, or only its earlier versions. Whether there was anything to forget.
+export function forget(s, id, whole) {
+  if (whole) { const n = s.parts.length + (s.removed || []).length, rest = l => l.filter(p => p.id !== id); s.parts = rest(s.parts); if (s.removed) s.removed = rest(s.removed); return s.parts.length + (s.removed || []).length < n }
+  // From when it says what it does now stays known, so that the page says that what was before is not.
+  // One that was removed before a new one got the same id is an earlier one too.
+  const here = s.parts.some(p => p.id === id), n = (s.removed || []).length; if (here && n) s.removed = s.removed.filter(p => p.id !== id)
+  const old = [...s.parts, ...(s.removed || [])].filter(p => p.id === id && p.was); for (const p of old) delete p.was; return old.length > 0 || (s.removed || []).length < n
+}
 // Every version of a part with the turns that it stands in, by their numbers: [from, until). known: from which on it is sure that it was so, since what was before was not kept by an older version of the tool.
 export function versions(s, p) {
   const l = [...(p.was || []).map(v => ({ ...v, id: p.id, tags: p.tags, old: true })), { ...p, made: madeOf(s, p), old: !!p.gone }].map(v => ({ v, known: Math.max(0, at(s, v.made)) })).sort((a, b) => a.known - b.known)

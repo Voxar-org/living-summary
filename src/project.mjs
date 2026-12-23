@@ -27,6 +27,12 @@ export function sessions(name) {
 }
 export const keepSource = (name, { summary, choices }) => { const f = path.join(sourcesIn(name), summary.id + '.json'), was = readJson(f); if (was && was.summary.at >= summary.at) return false; writeJson(f, { summary, choices }); return true }
 
+// Forgets a session that was gathered, in every project here. The names of the ones that had it.
+export function dropSource(id) {
+  const root = path.join(home(), 'projects'), out = []; if (!/^[a-z0-9-]+$/.test(id) || !fs.existsSync(root)) return out
+  for (const p of fs.readdirSync(root)) { const f = path.join(root, p, 'sources', id + '.json'); if (fs.existsSync(f)) { fs.rmSync(f); out.push(readJson(path.join(root, p, 'project.json'), {}).name || p) } } return out
+}
+
 // ---- All of it as one summary, whose turns are the sessions
 const shows = ['kind', 'title', 'text', 'attachments']
 // Which turn of its session changed a detail says nothing here.
