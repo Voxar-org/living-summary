@@ -76,6 +76,18 @@ test('a pull request waits until the last turn says what is left, and each issue
   await d.no(/said/, ['choose', 'slow-photo', 'later']); await d.no(/next, later, no/, ['choose', 'slow-photo', 'maybe', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix it']); await d.no(/To fix first[\s\S]*Slow photo/, ['check'])
   await d.ok(['turn', 'Faster']); await d.no(/"Faster" says nothing/, ['check']); await d.ok(['fixed', 'slow-photo']); assert.equal(d.saved().issues[0].fixed, 'faster'); await d.ok(['check']); await d.no(/no issue or question "slow"/, ['fixed', 'slow'])
 })
+test('fixes are suggested on an issue with what they cost, and the one that is accepted is given to the agent in full', async t => {
+  const d = desk(t), give = (choice, fix, at) => { const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id: 'rides-end-anywhere.slow-photo', data: { choice, at, ...(fix && { fix }) } })); return d.ok(['take', 'got.txt']) }
+  await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['turn', 'Later']); await d.no(/costs or risks/, ['suggest', 'slow-photo', 'Send it smaller']); await d.no(/what to do/, ['suggest', 'slow-photo']); await d.no(/no issue or question "x"/, ['suggest', 'x', 'Y', '--text', 'z'])
+  await d.ok(['suggest', 'slow-photo', 'Send it smaller', '--text', 'A tenth of the time, and less sharp.']); await d.ok(['suggest', 'slow-photo', 'Send it afterwards', '--text', 'The rider waits for nothing.']); await d.no(/suggested already/, ['suggest', 'slow-photo', 'send it smaller', '--text', 'x'])
+  assert.deepEqual(d.saved().issues[0].turns, ['return', 'later'], 'it is new to the reader'); assert.match(await d.ok(['show']), /not decided, suggested: send-it-smaller, send-it-afterwards/)
+  await d.no(/goes with next/, ['choose', 'slow-photo', 'later', '--fix', 'send-it-smaller', '--said', 'x']); await d.no(/no suggested fix "x".*send-it-smaller/, ['choose', 'slow-photo', 'next', '--fix', 'x', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--fix', 'send-it-smaller', '--said', 'the first'])
+  await d.no(/To fix first[\s\S]*Slow photo \(slow-photo\)\n.*accepted this fix.*Send it smaller \(send-it-smaller\)\. A tenth of the time/, ['check']); await d.no(/accepted this/, ['suggest', 'slow-photo', '--withdraw', 'send-it-smaller'])
+  // One that was withdrawn keeps its id, and is asked about when it was accepted meanwhile.
+  await d.ok(['suggest', 'slow-photo', '--withdraw', 'send-it-afterwards']); assert.match(await d.ok(['suggest', 'slow-photo', 'Send it afterwards', '--text', 'In another way.']), /send-it-afterwards-2/); await give('next', 'send-it-afterwards', '2099-01-01T00:00:00.000Z'); assert.match(await d.ok(['turn', 'More']), /which you withdrew\. Ask them[\s\S]*The rider waits for nothing/)
+  await give('next', 'nobody-knows', '2099-01-02T00:00:00.000Z'); await d.no(/not known here: nobody-knows/, ['check']); await give('no', '', '2099-01-03T00:00:00.000Z'); await d.no(/left as it is/, ['suggest', 'slow-photo', 'Y', '--text', 'z'])
+  await d.ok(['fixed', 'slow-photo']); await d.no(/is fixed/, ['suggest', 'slow-photo', 'Y', '--text', 'z']); await d.ok(['question', 'Which?', '--text', 'This or that.']); await d.no(/is a question/, ['suggest', 'which', 'Y', '--text', 'z'])
+})
 test('what is for later comes back when the next task starts in the same project', async t => {
   const d = desk(t); await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['choose', 'slow-photo', 'later', '--said', 'later']); assert.match(await d.ok(['check']), /Remind[\s\S]*Slow photo/)
   git(d.cwd, 'checkout', '-q', '-b', 'next'); assert.match(await d.ok(['start', 'Next', '--turn', 'One thing']), /later[\s\S]*Slow photo/i)

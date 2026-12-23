@@ -155,3 +155,37 @@ for (const w of [1280, 390]) test('what is left to decide is always in sight, be
   assert.deepEqual(await at(), { seen: true, clear: true, row: false })
   await p.click('.tally'); await becomes(at, { seen: true, clear: true, row: true })
 })
+
+// ---- Fixes that the agent suggests
+const fixes = [{ id: 'ask-again', title: 'Ask the lock again', text: 'Three times. It takes ten seconds more.' }, { id: 'by-phone', title: 'Open it over the phone network', text: 'Always works, and costs a cent each time.' }, { id: 'old-idea', title: 'Old idea', text: 'No longer.', withdrawn: true }]
+const withFixes = [{ ...task.issues[0], suggestions: fixes }, ...task.issues.slice(1)], accept = f => `${row} [data-accept="${f}"]`
+const suggested = p => p.$eval(row, r => ({ choice: r.dataset.choice, fix: r.dataset.fix || '', says: r.querySelector('.fixes small').textContent, on: [...r.querySelectorAll('.fixes [aria-pressed=true]')].map(b => b.dataset.accept + ' ' + b.textContent) }))
+test('an issue says how many fixes are suggested, only where there are any, and shows a withdrawn one only when it was accepted', () => {
+  const of = (choices, issues = withFixes) => rows(page({ summaries: [{ ...task, issues }], choices })), [one, none] = of(); assert.match(one, /<summary>.*<b>2 suggested fixes<\/b>/); assert.doesNotMatch(one, /Old idea|<details[^>]* open/); assert.doesNotMatch(none, /class="fixes"/)
+  assert.match(of({}, [{ ...withFixes[0], suggestions: fixes.slice(0, 1) }])[0], /1 suggested fix</)
+  const on = fix => ({ 'bikes.old-locks': { choice: 'next', fix, at: early } }); assert.match(of(on('ask-again'))[0], /data-fix="ask-again"[\s\S]*Accepted: Ask the lock again/); assert.match(of(on('old-idea'))[0], /3 suggested fixes[\s\S]*Accepted: Old idea/)
+  assert.doesNotMatch(of({}, [{ ...withFixes[0], fixed: 'phone' }])[0], /class="fixes"/); assert.doesNotMatch(of({}, [{ ...withFixes[0], suggestions: [{ id: 'x', title: '<img src=x>', text: '<b>"' }] }])[0], /<img|<b>"/)
+  for (const [bad, re] of [[[{ id: 'A"b', title: 'X', text: 'x' }], /needs an id/], [[fixes[0], fixes[0]], /two suggested fixes "ask-again"/], [[{ id: 'x', title: 'X' }], /a text/]]) assert.throws(() => of({}, [{ ...withFixes[0], suggestions: bad }]), re)
+})
+test('the server saves which suggested fix was accepted, and refuses one that is not an id or goes with another choice', async t => {
+  const dir = folder(t), { port } = await listen(t, dir), one = { id: 'bikes.old-locks', choice: 'next', fix: 'ask-again', at: late }
+  for (const b of [{ ...one, fix: '<b>' }, { ...one, fix: 7 }, { ...one, choice: 'no' }, { ...one, choice: null }]) assert.equal(await put(port, b), 400)
+  assert.equal(await put(port, one), 200); assert.deepEqual(saved(dir), { 'bikes.old-locks': { choice: 'next', at: late, fix: 'ask-again' } })
+})
+test('a suggested fix is opened and accepted with a click, is there next time, and another choice takes its place', async t => {
+  const dir = folder(t, { issues: withFixes }), { url } = await listen(t, dir), choices = () => { const f = path.join(dir, 'choices.json'), c = saved(dir)['bikes.old-locks']; if (c) fs.writeFileSync(path.join(dir, 'index.html'), page({ summaries: [{ ...task, issues: withFixes }], choices: JSON.parse(fs.readFileSync(f)) })); return c && [c.choice, c.fix] }
+  const p = await open(url); await usable(p); assert.equal(await p.$eval(accept('by-phone'), b => b.checkVisibility()), false); await p.$eval(row, e => e.scrollIntoView({ block: 'center' })); await p.click(row + ' .fixes summary'); await p.click(accept('by-phone'))
+  const second = { choice: 'next', fix: 'by-phone', says: 'Accepted: Open it over the phone network', on: ['by-phone Accepted'] }; await becomes(() => suggested(p), second); await becomes(choices, ['next', 'by-phone']); assert.equal((await state(p)).tally, '1 issue to decide'); await p.reload(); await usable(p); await becomes(() => suggested(p), second)
+  const press = s => p.$eval(s, b => b.click()), none = { choice: '', fix: '', says: '', on: [] }; await press(accept('ask-again')); await becomes(choices, ['next', 'ask-again']); await press(accept('ask-again')); await becomes(() => suggested(p), none); await becomes(choices, [null, undefined])
+  await press(accept('ask-again')); await press(pick('later')); await becomes(() => suggested(p), { ...none, choice: 'later' }); await becomes(choices, ['later', undefined]); await press(pick('next')); await becomes(choices, ['next', undefined]); assert.deepEqual(p.errors, [])
+})
+test('where choices cannot be saved, no suggested fix can be accepted', async t => {
+  const p = await open(await website(t, folder(t, { issues: withFixes }), 500)); await becomes(() => line(p), ['Your choices cannot be saved here.', 'red']); assert.ok(await p.$$eval('[data-accept]', x => x.length === 2 && x.every(b => b.disabled)))
+})
+for (const w of [1280, 765, 390]) test('suggested fixes fit, open or not, and to accept one moves nothing, at ' + w, async t => {
+  const long = [{ ...fixes[0], title: 'Ask the lock again, and tell the rider meanwhile that it can take some more seconds than it usually does' }, fixes[1]], { url } = await listen(t, folder(t, { issues: [{ ...withFixes[0], suggestions: long }, ...task.issues.slice(1)] })), p = await open(url, w); await usable(p)
+  const over = () => p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.fixes *')].filter(e => e.checkVisibility() && !e.matches('small') && e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.outerHTML.slice(0, 80))])
+  const places = () => p.$$eval('.issue,.issue *', x => x.filter(e => e.checkVisibility() && !e.matches('summary>*')).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join() }))
+  assert.deepEqual(await over(), [0]); await p.$eval(row, e => e.scrollIntoView({ block: 'center' })); await p.click(row + ' .fixes summary'); await wait(250); assert.deepEqual(await over(), [0]); const was = await places()
+  await p.$eval(accept('ask-again'), b => b.click()); await wait(250); assert.deepEqual(await places(), was); assert.deepEqual(await over(), [0]); assert.ok(await p.$$eval('.fixes button,.fixes summary', l => l.every(e => e.offsetHeight >= 40)))
+})

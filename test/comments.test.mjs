@@ -254,6 +254,19 @@ test('"Fix" on the page reaches the agent that listens without a word in the cha
   const { d, s, listen } = await chooses(t), p = await show(s.url); await usable(p); const l = await listen(), fix = '[data-about="slow-photo"] [data-choose=next]'; await becomes(() => p.$eval(fix, b => b.disabled), false)
   assert.equal(await p.$eval(fix, b => b.textContent), 'Fix'); await p.$eval(fix, b => b.scrollIntoView({ block: 'center' })); await p.click(fix); const { code, out } = await atOnce(l); assert.equal(code, 0, out); assert.match(out, /To fix first[\s\S]*Slow photo/); assert.match(await d.ok(['show']), /slow-photo {2}\[Fix\]/); assert.deepEqual(p.errors, [])
 })
+test('a suggested fix that is accepted on the page reaches the agent that listens, in its own words, and so does another one after it', async t => {
+  const { d, s, listen } = await chooses(t); for (const f of ['Send it smaller', 'Send it afterwards']) await d.ok(['suggest', 'slow-photo', f, '--text', 'It takes a second.']); const p = await show(s.url), press = f => p.$eval(`[data-accept="${f}"]`, b => b.click()); await usable(p); await becomes(() => p.$eval('[data-accept]', b => b.disabled), false)
+  let l = await listen(); await press('send-it-smaller'); assert.match((await atOnce(l)).out, /To fix first[\s\S]*Slow photo[\s\S]*do it in this way: Send it smaller \(send-it-smaller\)\. It takes a second/)
+  l = await listen(); await press('send-it-afterwards'); const { out } = await atOnce(l); assert.match(out, /Send it afterwards/); assert.doesNotMatch(out, /smaller/); assert.deepEqual(p.errors, [])
+})
+test('in an artifact, a suggested fix that is accepted is saved in its database and named to the agent, and so is another one after it', async t => {
+  const d = await bill(t); await d.ok(['issue', 'Slow photo']); for (const f of ['Send it smaller', 'Send it afterwards']) await d.ok(['suggest', 'slow-photo', f, '--text', 'It takes a second.']); await d.ok(['page'])
+  const { shown, says } = byHand(d), p = await shown('available'), press = f => p.$eval(`[data-accept="${f}"]`, b => b.click()), send = async n => { await becomes(() => p.$eval('[data-send]', b => b.checkVisibility()), true); await p.click('[data-send]'); await becomes(() => p.evaluate(() => window.calls.length), n); return p.evaluate(() => window.calls.at(-1).text) }
+  await usable(p); await becomes(() => p.$eval('[data-accept]', b => b.disabled), false); await press('send-it-smaller'); await becomes(() => p.evaluate(() => window.saved.choices?.['rides-end-anywhere.slow-photo']?.fix), 'send-it-smaller'); assert.match(await send(1), /To fix: slow-photo \(as suggested: send-it-smaller\)\.$/)
+  await press('send-it-afterwards'); assert.match(await send(2), /as suggested: send-it-afterwards/); await becomes(() => says(p), '1 choice waits | Sent to the agent'); const got = await p.evaluate(() => window.saved), q = await shown('available'); await usable(q)
+  // In a later visit the page knows what was sent.
+  await q.evaluate(got => { for (const c of ['choices', 'sent']) for (const [id, x] of Object.entries(got[c])) window.elsewhere(c, id, x) }, got); await becomes(() => says(q), '1 choice waits | Sent to the agent'); assert.equal(await q.$eval('.fixes small', e => e.textContent), 'Accepted: Send it afterwards'); assert.deepEqual([...p.errors, ...q.errors], [])
+})
 test('Cmd+Enter in the box of an issue or a question sends what it says then, and what was saved in it before', async t => {
   const d = await bill(t); await d.ok(['issue', 'Slow photo']); await d.ok(['question', 'Is it large enough?', '--text', 'The photo.']); const s = await served(t, d), p = await show(s.url); await usable(p); let l = listens(t, d, s.port); await heard(s); const box = id => `[data-about="${id}"] .own textarea`
   // Saved a moment ago, and more was written since: both in one go.
