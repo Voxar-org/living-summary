@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { all, dirOf, here, holders, home, keep, kept, moveAway, newTo, place, renamed, seenTo, slug } from './store.mjs'
 import { putIn, timeOf } from './turns.mjs'
-import { choiceOf, choices, read, save, sorted } from './issues.mjs'
+import { choiceOf, choices, choicesOf, read, save, sorted } from './issues.mjs'
 import * as comments from './comments.mjs'
 import { waits } from './check.mjs'
 import { page } from './page.mjs'
@@ -32,12 +32,12 @@ const named = (s, name) => { if (!/\p{L}/u.test(name || '') || /^(turn|step|part
 const turnOf = (s, name) => name === undefined ? now(s) : s.turns.find(t => t.id === name || t.name.toLowerCase() === name.toLowerCase()) || stop(`There is no turn "${name}". There are: ${s.turns.map(t => t.id).join(', ')}`)
 // Only the latest turn has to say what is left.
 const told = (s, t) => { if (t === now(s)) s.told = t.id }
-const issue = (s, id) => (s.issues || []).find(i => i.id === id) || stop(`There is no issue "${id}". There are: ${(s.issues || []).map(i => i.id).join(', ') || 'none'}`)
+const issue = (s, id) => (s.issues || []).find(i => i.id === id) || stop(`There is no issue or question "${id}". There are: ${(s.issues || []).map(i => i.id).join(', ') || 'none'}`)
 const comment = (s, id) => { const all = comments.read(dirOf(s)), key = `${s.id}.${id}`; return Object.hasOwn(all, key) && all[key].text !== null ? { key, id, ...all[key] } : stop(`There is no comment "${id}". Open: ${comments.open(s, dirOf(s)).map(c => c.id).join(', ') || 'none'}`) }
 const local = port => `http://127.0.0.1:${port}/`, running = port => fetch(local(port) + 'living-summary', { signal: AbortSignal.timeout(1000) }).then(r => r.text(), () => '').then(t => t === home())
 // Forgetting to listen is easy, and then the reader writes to nobody.
 const deaf = async s => { if (!await running(PORT)) return ''; const { listening } = await fetch(`${local(PORT)}${s.id}/comments.json`, { signal: AbortSignal.timeout(1000) }).then(r => r.json()).catch(() => ({ listening: true })); return listening ? '' : `Nobody listens for the reader's comments. Run this in the background now, and again each time it ends: living-summary listen --on ${s.id}` }
-const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { decide: [], next: [], explain: [], later: [] }, names = l => bullets(l.map(i => `${i.title} (${i.id})`))
+const waiting = s => s.issues ? sorted(s, read(dirOf(s))) : { answer: [], decide: [], next: [], explain: [], later: [] }, names = l => bullets(l.map(i => `${i.title} (${i.id})`))
 
 // Those that are not there come last, so that the page can name them as wrong.
 const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all.filter(t => ids.includes(t)), ...new Set(ids.filter(t => !all.includes(t)))] }
@@ -63,6 +63,18 @@ const kindsOf = p => (p.attachments || []).map(d => d.type).join(', ')
 // What --attach names: a picture, or JSON with one attachment or a list of them.
 const attached = file => /\.(png|jpe?g|webp)$/i.test(file) ? [{ type: 'picture', img: file }] : [input(file)].flat()
 
+// Something found and left, or a question to the reader (asks), or more on one.
+async function found(title, o, asks) {
+  const was = current(); if (o.change && !issue(was, o.change).asks === asks) stop(`${o.change} is ${asks ? 'an issue. Change it with: issue' : 'a question. Change it with: question'}`); try {
+  const given = o.attach && (await takeLive([{ attachments: attached(o.attach) }], holders(was), dirOf(was), cwd))[0].attachments, s = current(), t = turnOf(s, o.turn), more = (i, turn) => { if (given) i.attachments = attach(s, i.attachments, given, turn) }
+  if (o.change) { const i = issue(s, o.change); Object.assign(i, { title }, o.text && { text: o.text }, o.turn !== undefined && { turns: [t.id] }); more(i, t.id)
+    // Explained: it is the reader's to choose for again, and this turn changed it.
+    const told = (o.text || given) && choiceOf(s, i, read(dirOf(s))) === 'explain'; if (told) { i.explained = new Date().toISOString(); i.turns = inOrder(s, [...i.turns, t.id]) }
+    commit(s); drawn(s, given && i.attachments); return say(`Changed: ${o.change}${told ? (asks ? '. The reader answers it again' : '. The reader chooses for it again') : ''}`, asks && await deaf(s)) }
+  const twin = (s.issues || []).find(x => !x.fixed && x.title.toLowerCase() === title.toLowerCase()); if (twin) stop(`There is already such ${twin.asks ? 'a question' : 'an issue'}: ${twin.id}. To change it: ${twin.asks ? 'question' : 'issue'} "<title>" --change ${twin.id}`)
+  const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(asks && { asks }), ...(o.text && { text: o.text }), turns: [t.id] }; more(i, t.id); s.issues = [...(s.issues || []), i]; if (!asks) told(s, t); commit(s); drawn(s, i.attachments)
+  say(`Saved: ${i.id}`, asks && !given && `Nothing is attached. Show what it is about, so that the reader can answer from this alone: question "<question>" --change ${i.id} --attach <file>`, asks && 'Name it in the chat too, and say that it stands on the page. Go on with what does not depend on it.', asks && await deaf(s)) } finally { tidy(current(), dirOf(was)) }
+}
 export const commandsOf = {
   start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>]', run: ([title], o) => {
     const was = here(at)[0]; if (was && !o.another) stop(`This branch already has "${was.title}" (${was.id}). Go on with: turn "<name>", or start one more with --another`)
@@ -78,7 +90,7 @@ export const commandsOf = {
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
     putIn(s.turns, { ...named(s, name), at: when(o) }); commit(s); const w = waiting(s)
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.explain.length && [comments.explain, ...names(w.explain)].join('\n'), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its collections choices and comments with: take <file>`, await deaf(s))
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), ...comments.explained(w.explain), w.next.length && ['Fix first, as the reader chose:', ...names(w.next)].join('\n'), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its collections choices and comments with: take <file>`, await deaf(s))
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
@@ -98,23 +110,21 @@ export const commandsOf = {
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
     l.splice(i, 1); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}`) } },
   describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
-  issue: { use: '"<title>" [--text "<more>"] [--attach <picture or JSON file>] [--change <issue>] [--turn <turn>]   something found and left, or more on one', run: async ([title], o) => {
-    if (!title) stop('An issue needs a title'); const was = current(); if (o.change) issue(was, o.change); try {
-    const given = o.attach && (await takeLive([{ attachments: attached(o.attach) }], holders(was), dirOf(was), cwd))[0].attachments, s = current(), t = turnOf(s, o.turn), more = (i, turn) => { if (given) i.attachments = attach(s, i.attachments, given, turn) }
-    if (o.change) { const i = issue(s, o.change); Object.assign(i, { title }, o.text && { text: o.text }, o.turn !== undefined && { turns: [t.id] }); more(i, t.id)
-      // Explained: it is the reader's to choose for again, and this turn changed it.
-      const told = (o.text || given) && choiceOf(s, i, read(dirOf(s))) === 'explain'; if (told) { i.explained = new Date().toISOString(); i.turns = inOrder(s, [...i.turns, t.id]) }
-      commit(s); drawn(s, given && i.attachments); return say(`Changed: ${o.change}${told ? '. The reader chooses for it again' : ''}`) }
-    const twin = (s.issues || []).find(x => !x.fixed && x.title.toLowerCase() === title.toLowerCase()); if (twin) stop(`There is already such an issue: ${twin.id}. To change it: issue "<title>" --change ${twin.id}`)
-    const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(o.text && { text: o.text }), turns: [t.id] }; more(i, t.id); s.issues = [...(s.issues || []), i]; told(s, t); commit(s); drawn(s, i.attachments); say(`Saved: ${i.id}`) } finally { tidy(current(), dirOf(was)) } } },
-  'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: async () => { const s = current(), n = (s.issues || []).filter(i => i.turns[0] === now(s).id && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved', await deaf(s)) } },
-  fixed: { use: '<issue> [--turn <turn>]', run: ([id], o) => { const s = current(), t = turnOf(s, o.turn), i = issue(s, id); if (s.turns.findIndex(x => x.id === i.turns[0]) > s.turns.indexOf(t)) stop(`"${i.title}" was found after "${t.name}", so it was not fixed then`); i.fixed = t.id; told(s, t); commit(s); say(`Fixed: ${id}`) } },
-  choose: { use: `<issue> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(); issue(s, id); if (c !== 'none' && !choices[c]) stop(`A choice is one of: ${Object.keys(choices).join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
+  issue: { use: '"<title>" [--text "<more>"] [--attach <picture or JSON file>] [--change <issue>] [--turn <turn>]   something found and left, or more on one', run: ([title], o) => { if (!title) stop('An issue needs a title'); return found(title, o, false) } },
+  question: { use: '"<question>" --text "<context>" [--attach <picture or JSON file>] [--change <question>]   for the reader, who answers or skips it on the page', run: async ([title], o) => {
+    if (!title?.trim().endsWith('?')) stop('A question ends with "?"')
+    if (!o.text && !o.change) stop('A question needs its context. The reader sees it alone, long after: what it is about, why you ask, what each answer changes, and what you would do. Give it with --text "<context>"')
+    return found(title.trim(), o, true)
+  } },
+  'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: async () => { const s = current(), n = (s.issues || []).filter(i => !i.asks && i.turns[0] === now(s).id && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved', await deaf(s)) } },
+  fixed: { use: '<issue> [--turn <turn>]', run: ([id], o) => { const s = current(), t = turnOf(s, o.turn), i = issue(s, id); if (i.asks) stop(`"${i.title}" is a question. When the reader answered it in the chat: answered ${id} --said "<their words>"`); if (s.turns.findIndex(x => x.id === i.turns[0]) > s.turns.indexOf(t)) stop(`"${i.title}" was found after "${t.name}", so it was not fixed then`); i.fixed = t.id; told(s, t); commit(s); say(`Fixed: ${id}`) } },
+  answered: { use: '<question> --said "<the reader\'s words>"   when they answered it in the chat', run: ([id], o) => { const s = current(), i = issue(s, id); if (!i.asks) stop(`"${i.title}" is an issue, not a question`); if (!o.said) stop('Give the reader\'s words with --said'); Object.assign(i, { fixed: now(s).id, said: o.said }); commit(s); say(`Answered: ${id}`) } },
+  choose: { use: `<issue or question> ${Object.keys(choices).join('|')}|none --said "<the reader's words>"`, run: ([id, c], o) => { const s = current(), can = choicesOf(issue(s, id)).sort((a, b) => (b === 'skip') - (a === 'skip')); if (c !== 'none' && !can.includes(c)) stop(`A choice is one of: ${can.join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said }]]); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
   comments: { use: '[id]   what the reader wrote on the page and is not answered, each with a picture of the place', run: ([id]) => {
     const s = current(), dir = dirOf(s); if (!id) return say(comments.give(s, dir) || 'No comment waits')
     const c = comment(s, id), a = s.answers?.[c.key]; say(comments.line(c, s, dir), a && `      Answered${comments.answered(c, a) ? '' : ', before it was changed'}: ${a.text}`)
   } },
-  answer: { use: '<comment> "<what was done, or why not>"', run: async ([id, text]) => { const s = current(), c = comment(s, id); if (!text?.trim()) stop('answer needs what was done, or why not'); s.answers = { ...s.answers, [c.key]: { text: text.trim(), turn: now(s).id, at: c.at } }; commit(s); comments.forget(id, dirOf(s)); const n = comments.open(s, dirOf(s)).length; say(`Answered ${id}. ${n ? comments.waiting(n) : 'No comment waits'}`, await deaf(s)) } },
+  answer: { use: '<comment> "<what was done, or why not>" [--open]   on a question it closes it, or not, with --open, when the reader only asked back', run: async ([id, text], o) => { const s = current(), c = comment(s, id); if (!text?.trim()) stop('answer needs what was done, or why not'); s.answers = { ...s.answers, [c.key]: { text: text.trim(), turn: now(s).id, at: c.at } }; const q = s.issues?.find(i => i.asks && !i.fixed && i.id === c.on.issue); if (q && !o.open) Object.assign(q, { fixed: now(s).id, said: c.text.trim() }); commit(s); comments.forget(id, dirOf(s)); const n = comments.open(s, dirOf(s)).length; say(`Answered ${id}. ${n ? comments.waiting(n) : 'No comment waits'}`, await deaf(s)) } },
   listen: { use: `[--port ${PORT}]   waits until the reader has written comments on the page, or wants an issue explained, then prints them and ends. Run it in the background, and again each time it ends`, run: async (_, o) => {
     const s = current(), port = +(o.port ?? PORT); if (!await running(port)) stop('Listening needs the local server. Start it first, in the background: serve')
     // The server holds the connection until the reader has been still for a while, or sends, so nothing is asked again and again, and the page knows that somebody listens.
@@ -130,7 +140,7 @@ export const commandsOf = {
   } },
   show: { use: '[part]   the outline, or one part in full', run: ([id]) => {
     const s = current(); if (id) return say(JSON.stringify(s.parts.find(p => p.id === id) || (s.issues || []).find(i => i.id === id) || stop(`There is no part "${id}"`)))
-    const c = read(dirOf(s)), n = comments.open(s, dirOf(s)).length; say(`${s.id}: ${s.title}`, n && `${comments.waiting(n)}. See: comments`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. New to the reader: ${s.turns.filter(t => newTo(s).includes(t.id)).map(t => t.name).join(', ')}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${kindsOf(p) && ': ' + kindsOf(p)}] ${p.title}`), ...(s.issues || []).map(i => `issue ${i.id}  [${i.fixed ? 'fixed' : choices[choiceOf(s, i, c)]?.name || 'not decided'}${kindsOf(i) && ': ' + kindsOf(i)}] ${i.title}`))
+    const c = read(dirOf(s)), n = comments.open(s, dirOf(s)).length; say(`${s.id}: ${s.title}`, n && `${comments.waiting(n)}. See: comments`, `Turns: ${s.turns.map(t => t.name).join(', ')}${seenTo(s) ? `. New to the reader: ${s.turns.filter(t => newTo(s).includes(t.id)).map(t => t.name).join(', ')}` : ''}`, ...s.parts.map(p => `${p.id}  [${p.kind}${kindsOf(p) && ': ' + kindsOf(p)}] ${p.title}`), ...(s.issues || []).map(i => `${i.asks ? 'question' : 'issue'} ${i.id}  [${i.fixed ? (i.asks ? 'answered' : 'fixed') : choices[choiceOf(s, i, c)]?.name || (i.asks ? 'not answered' : 'not decided')}${kindsOf(i) && ': ' + kindsOf(i)}] ${i.title}`))
   } },
   find: { use: '[words]   in every summary', run: words => {
     const q = words.join(' ').toLowerCase().split(/\s+/).filter(Boolean), l = all(); if (!q.length) return say(...l.map(s => `${s.id}  ${s.title}  (${s.at.slice(0, 10)}, ${path.basename(path.dirname(s.repo))})`), !l.length && 'Nothing yet')
@@ -154,7 +164,7 @@ export const commandsOf = {
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
 const pane = 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat. Then run listen in the background, so that what the reader writes on the page reaches you.'
-const flags = ['another', 'dark'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['another', 'dark', 'open'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['summary'], issue: ['text', 'attach', 'change', 'turn'], fixed: ['turn'], choose: ['said'], question: ['text', 'attach', 'change', 'turn'], answered: ['said'], answer: ['open'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

@@ -119,7 +119,8 @@ function sayBox(b) {
   const kept = changed(b); if (kept || b.kept) rememberOne(b.of, 'boxes', b.row.dataset.about, kept ? { text: b.field.value, place: b.place } : undefined); b.kept = kept
   b.e.classList.toggle('waits', !!b.key); b.e.classList.toggle('dirty', changed(b)); if (!changed(b)) b.failed = false; b.e.classList.toggle('failed', !!b.failed); $('button', b.e).textContent = b.failed ? 'Not saved. Try again' : 'Save'; $('small', b.e).textContent = b.key ? 'Saved' : ''
   if (b.point) { const says = b.place ? `Marked: ${b.place.items?.map(x => x.detail).join(', ') || b.place.detail || b.place.picture || b.place.live?.label || 'a place'}. Press to remove the mark` : 'Mark what you mean in what is attached here'; b.point.disabled = !keepNote; b.point.setAttribute('aria-pressed', !!b.place); b.point.title = says; b.point.setAttribute('aria-label', says) }
-  b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty' : 'Comment on this issue'
+  const asks = 'asks' in b.row.dataset; if (asks && 'written' in b.row.dataset !== !!b.key) { b.row.toggleAttribute('data-written', !!b.key); tally(b.row.closest('.view')) }
+  b.field.disabled = !keepNote; b.field.placeholder = !keepNote ? 'Comments cannot be saved here' : b.row.dataset.choice === 'explain' ? 'What do you need to know? May be left empty' : asks ? 'Your answer' : `Comment on this ${'answered' in b.row.dataset ? 'question' : 'issue'}`
 }
 function fillBoxes() {
   for (const b of boxes) {

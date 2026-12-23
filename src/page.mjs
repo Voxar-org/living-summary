@@ -36,8 +36,8 @@ const examples = () => `<article class="view" id="attachments"><header class="ta
 
 // What is new to the reader, for a picture in the chat: no list of turns, and nothing to press. still.js makes it fit.
 function still(s, choices) {
-  const fresh = since(s.turns, s.seen).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), left = sorted({ ...s, issues: s.issues || [] }, choices).decide, parts = inOrder(s.parts.filter(isNew))
-  return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.length ? `<li>${shape('nil')}${left.length === 1 ? `To decide: ${esc(left[0].title)}` : `${left.length} issues to decide`}</li>` : ''}</ul></div></main></div></article>`
+  const fresh = since(s.turns, s.seen).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), { answer, decide } = sorted(s, choices), left = [[answer, 'To answer', 'questions to answer'], [decide, 'To decide', 'issues to decide']].filter(([l]) => l.length), parts = inOrder(s.parts.filter(isNew))
+  return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.map(([l, one, many]) => `<li>${shape('nil')}${l.length === 1 ? `${one}: ${esc(l[0].title)}` : `${l.length} ${many}`}</li>`).join('')}</ul></div></main></div></article>`
 }
 // summaries: one for each task. choices: what the reader chose for the issues. comments: what they wrote. gallery: also a page with every kind of attachment. replay: a button that plays the turns, to try the page.
 export function page({ summaries, gallery: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false }) {

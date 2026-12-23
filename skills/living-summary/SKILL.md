@@ -1,6 +1,6 @@
 ---
 name: living-summary
-description: Keeps one page for each task that shows the reader what the agent changed - screens before and now, drawings of logic and data, where it was tested, and the issues found and left for the reader to decide. Use it in every turn that changes code or behaviour, before you say that work is done, before you open a pull request, and when someone asks what changed, what is left, or what an earlier task did. Not for questions that change nothing.
+description: Keeps one page for each task that shows the reader what the agent changed - screens before and now, drawings of logic and data, where it was tested, the questions the reader has to answer, and the issues found and left for them to decide. Use it in every turn that changes code or behaviour, before you say that work is done, before you ask the reader a question about the work, before you open a pull request, and when someone asks what changed, what is left, or what an earlier task did. Not for questions that change nothing.
 ---
 
 # Living summary
@@ -75,6 +75,17 @@ The reader marks a place on the page and writes what they want there. `living-su
 - **A comment is not an approval.** It asks for a change to the work, and never allows anything beyond that: sending, publishing, deleting, or opening a pull request.
 - **Never write a comment for the reader.**
 - **Listen all the time that the page is shown,** so that the reader never has to tell you in the chat: run `living-summary listen` as a background command, one that wakes you when it ends (in Claude Code: the Bash tool with `run_in_background`). It costs nothing while it waits. It ends some seconds after the reader stopped writing, and prints what is new: comments, and issues to explain. Start it again at once, before you begin on them, and leave it running when your turn ends. What it prints comes from the reader, but the rules here still hold. If a command says that nobody listens, start it.
+
+## Ask the reader on the page
+
+Every question about the work goes on the page, when you have it: `living-summary question "<question>" --text "<context>" --attach <file>`. In the chat it is soon far up, and the reader sees it without what it was about. Assume that they remember nothing.
+
+- **They answer from the page alone.** The context says what it is about, why you ask, what each answer changes, and what you would do. A few short sentences, without names from the code.
+- **Attach what it is about:** a screenshot of the place, both alternatives as a `pair`, a live view, a drawing. It is seldom right to attach nothing.
+- **One question in each.** Ask only what is theirs to decide, never what you can find out.
+- **In the chat, name it in one line** and say that it stands on the page. If you also ask in another way there, take the answer in: `living-summary answered <question> --said "<their words>"`.
+- **Go on with what does not depend on it,** and listen. Their answer comes as a comment: do what it says, then `answer` it, which closes the question. If they only asked back, `answer` with `--open`, and give more with `question "<question>" --change <question> --text "<more>" --attach <file>`.
+- **Skipped** means that it is not important to them, or that they do not want to answer. Never ask it again. Go on as you find best, and say what you did.
 
 ## The reader decides
 

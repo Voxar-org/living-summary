@@ -48,6 +48,11 @@ test('playing the turns shows an issue first in the turn that found it, and coun
   await p.click('[data-replay]'); await becomes(look, '1, All issues handled'); await glided(p); await p.click('[data-replay]'); await becomes(look, '3, 2 issues to decide')
 })
 
+test('the picture for the chat names a question that waits, or says how many, before the issues', () => {
+  const q = n => ({ id: 'q' + n, title: `Is ${n} right?`, asks: true, turns: ['phone'] }), rest = issues => page({ summaries: [{ ...task, issues }], picture: true }).match(/<li class="more" hidden><\/li>([\s\S]*?)<\/ul>/)[1].replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<\/li><li>/g, ' | ').replace(/<[^>]+>/g, '')
+  assert.equal(rest([task.issues[0], q(1)]), 'To answer: Is 1 right? | To decide: Two old locks never answer'); assert.equal(rest([q(1), q(2)]), '2 questions to answer'); assert.equal(rest([]), '')
+})
+
 // ---- The server saves
 const listen = async (t, dir) => { const { serve } = await import('../src/serve.mjs'), s = serve(dir); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close() }); return { port: s.address().port, url: `http://127.0.0.1:${s.address().port}/` } }
 const put = (port, body, headers = {}) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path: '/choices.json', method: 'PUT', headers: { 'content-type': 'application/json', ...headers } }, a => { a.resume(); a.on('end', () => r(a.statusCode)) }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)) })
