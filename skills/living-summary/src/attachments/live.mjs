@@ -3,6 +3,9 @@ import { screen } from '../screen.mjs'
 // What is live, in the order of what a reader would rather have.
 const kinds = { app: 'Live app', page: 'Live page', component: 'Live component', design: 'Live design' }
 export const sides = d => ['before', 'now'].filter(k => d[k])
+// The name of a copied app is that of a folder, and its path is put after an address. Both may come from a file that somebody else made.
+export const COPY = /^[0-9a-f]{16}$/, PATH = /^\/(?![/\\])/
+export function goodCopy({ copy, path = '/' }) { if (typeof copy !== 'string' || !COPY.test(copy)) throw new Error(`${JSON.stringify(copy)} is not the name of a copied app`); if (typeof path !== 'string' || !PATH.test(path)) throw new Error(`The path ${JSON.stringify(path)} is not one that begins with "/"`) }
 // Said before anything is copied, and again when it is drawn.
 export function fits(d) {
   if (!d.what) throw new Error('A live view needs "what": what happened, as in a pair')

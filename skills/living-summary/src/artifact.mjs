@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { choices, comments, dirOf, projectName, readJson, writeJson } from './store.mjs'
 import { lost, pictures } from './pictures.mjs'
+import { goodCopy } from './attachments/live.mjs'
 import { about, folderOf, fromOf, gatherPictures, projectOf, sessions, share } from './project.mjs'
 const VERSION = 1, sum = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex'), stateIn = dir => path.join(dir, 'state.json')
 const PICTURE = /^\w+\.jpg$/ // The only names that a picture gets here.
@@ -43,12 +44,14 @@ const filesIn = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: tru
 // An address becomes a link on the page, so it may be nothing but one of a website.
 const goodLink = x => { if (x?.artifact !== undefined && !(typeof x.artifact === 'string' && x.artifact.startsWith('https://'))) fail(`${JSON.stringify(x.artifact)} is not the address of an artifact`) }
 const goodId = s => { if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s?.id)) fail(`"${s?.id}" is not the id of a summary`) }
+// Wherever a live view is: in a part, in an issue, or in an earlier turn of one.
+const goodLives = x => { if (!x || typeof x !== 'object') return; if (x.type === 'live') for (const k of ['before', 'now']) if (x[k]?.copy !== undefined) goodCopy(x[k]); for (const v of Object.values(x)) goodLives(v) }
 // places: files, and folders with them in. Every state among them, and the pictures of any of them: [name, file].
 export function unpack(places) {
   const files = [...new Set(places.flatMap(p => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ? filesIn(p) : fs.existsSync(p) ? [p] : fail(`There is no file or folder ${p}`)))]
   const states = files.map(f => { try { const o = fs.statSync(f).size < 5e7 && JSON.parse(fs.readFileSync(f, 'utf8')); return o && o.state && (o.summary || o.sources) ? o : null } catch { return null /* A picture, or another file. */ } }).filter(Boolean)
   if (!states.length) fail(`There is no state.json of a summary in ${places.join(', ')}`)
-  for (const o of states) { if (o.state !== VERSION) fail(`This summary was written by another version of the tool (${o.state}, and this one reads ${VERSION})`); goodLink(o.project); for (const s of o.sources ? o.sources.map(x => x.summary) : [o.summary]) { goodId(s); goodLink(s) } }
+  for (const o of states) { if (o.state !== VERSION) fail(`This summary was written by another version of the tool (${o.state}, and this one reads ${VERSION})`); goodLink(o.project); for (const s of o.sources ? o.sources.map(x => x.summary) : [o.summary]) { goodId(s); goodLink(s); goodLives(s) } }
   const names = new Map(states.flatMap(o => Object.entries(o.pictures || {})).filter(([n]) => PICTURE.test(n)).map(([n, h]) => [h, n])), found = files.map(f => [names.get(sum(f)), f]).filter(([n]) => n); return { states, found }
 }
 // The one summary that is among them, for restore.

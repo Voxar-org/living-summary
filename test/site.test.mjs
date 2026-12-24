@@ -8,6 +8,7 @@ import path from 'node:path'
 import { openBrowser } from './open.mjs'
 import { desk, temp } from './desk.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
+import { publish } from '../skills/living-summary/src/live.mjs'
 import { typeOf } from '../skills/living-summary/src/types.mjs'
 import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
 
@@ -24,7 +25,7 @@ before(async () => {
   fs.writeFileSync(path.join(d.dir(), 'comments.json'), JSON.stringify({ [d.saved().id + '.abcd']: { text: 'Only for the agent', at: new Date().toISOString(), on: { part: 'pic' } } })); await d.ok(['site', out]); web = await website(t0, out)
 })
 after(async () => { for (const f of ends) await f() })
-const open = async (t, { width = 1280, touch = false, at = '' } = {}) => { const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.setViewport({ width, height: 860, hasTouch: touch, isMobile: touch }); await p.goto(web.url + at, { waitUntil: 'load' }); return p }
+const open = async (t, { width = 1280, touch = false, at = '', url = web.url } = {}) => { const c = await browser.createBrowserContext(), p = await c.newPage(); t.after(() => c.close()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.setViewport({ width, height: 860, hasTouch: touch, isMobile: touch }); await p.goto(url + at, { waitUntil: 'load' }); return p }
 const S = '.live-side', near = p => p.$eval(S, e => e.querySelector('.live-window').scrollIntoView({ block: 'center', behavior: 'instant' })), runs = async p => { await near(p); await soon(() => p.$eval(S, e => e.dataset.state), 'live'); return (await p.$(S + ' iframe')).contentFrame() }
 
 test('the copy has the page, the pictures and the apps that it uses, and nothing else', async () => {
@@ -34,6 +35,21 @@ test('the copy has the page, the pictures and the apps that it uses, and nothing
 })
 test('it is written to a new folder only, and the comments go along only when they are asked for', async t => {
   await d.no(/there already/, ['site', out]); await d.no(/needs a new folder/, ['site']); const to = path.join(temp(t, 'ls-site-'), 'with'); await d.ok(['site', to, '--comments']); assert.match(fs.readFileSync(path.join(to, 'index.html'), 'utf8'), /Only for the agent/)
+})
+test('an app is only taken from the folder of the summary, by a name that the tool gives', async t => {
+  const e = temp(t, 'ls-out-'), secret = path.join(e, 'secret'), to = path.join(e, 'site'); fs.mkdirSync(secret); fs.writeFileSync(path.join(secret, 'index.html'), 'x'); assert.throws(() => publish('../../secret', path.join(e, 'a', 'b'), to), /not the name of a copied app/); assert.ok(!fs.existsSync(to))
+  // Also when it is in the summary already.
+  const f = d.file(), was = fs.readFileSync(f, 'utf8'); t.after(() => fs.writeFileSync(f, was)); fs.writeFileSync(f, was.replace(/"copy":\s*"[0-9a-f]{16}"/g, '"copy":"../../secret"')); await d.no(/not the name of a copied app/, ['site', to]); assert.ok(!fs.existsSync(to))
+})
+test('what is not on this computer is said before anything is written, and an app that is not here is its picture', async t => {
+  const files = JSON.parse((await d.ok(['page', '--all'])).split('\n').find(l => l.startsWith('[{'))).map(f => f.path), e = desk(t), to = path.join(temp(t, 'ls-site-'), 'copy'); await e.ok(['restore', files.find(f => f.endsWith('state.json'))])
+  await e.no(/Not on this computer: img\/\w+\.jpg, /, ['site', to]); assert.ok(!fs.existsSync(to))
+  await e.ok(['restore', ...files]); assert.match(await e.ok(['site', to]), /and 0 apps[\s\S]*Not on this computer: 1 apps/); assert.ok(!fs.existsSync(path.join(to, 'live')))
+  const w = await website(t, to), p = await open(t, { url: w.url }); await near(p); await soon(() => p.$eval(S, e => e.dataset.state), 'picture'); assert.equal(await p.$(S + ' iframe'), null); assert.ok(await p.$eval(S + ' img', i => i.decode().then(() => i.naturalWidth))); assert.deepEqual(p.errors, [])
+})
+test('a copy that fails halfway leaves no folder', async t => {
+  const live = path.join(d.dir(), 'live'), id = fs.readdirSync(live)[0], app = path.join(live, id), kept = path.join(d.home, 'kept'); fs.renameSync(app, kept); fs.writeFileSync(app, ''); t.after(() => { fs.rmSync(app, { recursive: true, force: true }); fs.renameSync(kept, app) })
+  const to = path.join(temp(t, 'ls-site-'), 'copy'), r = await d.run(['site', to]); assert.equal(r.code, 1, r.out); assert.ok(!fs.existsSync(to))
 })
 test('the app runs on a plain website, its back button works, and it can start over and be opened alone', async t => {
   const p = await open(t), f = await runs(p), says = f => f.$eval('main', e => e.innerText); assert.match(await says(f), /End ride/); await f.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End ride').click()); assert.match(await says(f), /photo/i); await f.evaluate(() => history.back()); await soon(async () => /End ride/.test(await says(f)), true)

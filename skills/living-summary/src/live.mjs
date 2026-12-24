@@ -10,7 +10,7 @@ import { everything } from './history.mjs'
 import { holders, home, replace, slashed } from './store.mjs'
 import { keepPicture, oneColour, sizeOf } from './pictures.mjs'
 import { photograph } from './browser.mjs'
-import { fits, sides } from './attachments/live.mjs'
+import { COPY, PATH, fits, goodCopy, sides } from './attachments/live.mjs'
 import { typeOf } from './types.mjs'
 const LIMIT = 100e6, MANY = 10000, PHONE = [390, 844], stop = m => { throw new Error(m) }, mb = n => Math.round(n / 1e6) + ' MB'
 const foldersIn = dir => path.join(dir, 'live')
@@ -85,7 +85,7 @@ export async function takeLive(parts, was, dir, cwd) {
       if (!s.folder && !s.address && !s.copy) stop(`live "${d.what}": "${k}" needs a "folder" or an "address"`)
       if (s.copy && !copied(s)) stop(`live "${d.what}": the copy ${s.copy} is not kept any longer. Give the "folder" again`)
       const out = s.address ? { address: s.address } : { copy: s.folder ? copy(s.folder, dir, cwd) : s.copy, path: s.path || '/' }
-      if (out.path && !/^\/(?![/\\])/.test(out.path)) stop(`live "${d.what}": the path "${out.path}" is not one that begins with "/"`)
+      if (out.path && !PATH.test(out.path)) stop(`live "${d.what}": the path "${out.path}" is not one that begins with "/"`)
       if (s.address) await answers(s.address)
       for (const scheme of ['light', 'dark']) shots.push({ url: s.address || originOf(out.copy, server.address().port) + out.path, file: path.join(tmp, `${shots.length}.png`), width: d.size[0], height: d.size[1], scheme, drawn: f => !oneColour(f), of: out, from: s })
       return out
@@ -112,9 +112,15 @@ const page = html => {
 const isFile = f => { try { return fs.statSync(f).isFile() } catch { return false /* Not there, or no name for a file: there is nothing to serve. */ } }
 // A copied app as files for a website: what is served, written down.
 export function publish(id, dir, to) {
+  goodCopy({ copy: id })
   fs.cpSync(path.join(foldersIn(dir), id), to, { recursive: true }); for (const f of fs.readdirSync(to, { recursive: true }).map(f => path.join(to, f))) if (isFile(f) && typeOf(f).startsWith('text/html')) fs.writeFileSync(f, page(fs.readFileSync(f, 'utf8')))
 }
 export const copiesIn = s => [...new Set(livesOf(holders(s)).map(x => x.copy).filter(Boolean))]
+// The summary with only the apps that are on this computer, since a restored one has none. Of the others the picture is left.
+export function withApps(s, dir) {
+  const gone = copiesIn(s).filter(id => { goodCopy({ copy: id }); return !fs.existsSync(path.join(foldersIn(dir), id)) }), own = structuredClone(s); for (const x of livesOf(holders(own))) if (gone.includes(x.copy)) delete x.copy
+  return { own, gone }
+}
 function fileAt(dir, at) {
   const inDir = f => f.startsWith(dir + path.sep) && isFile(f) ? f : null, f = path.join(dir, at), found = inDir(at.endsWith('/') ? path.join(f, 'index.html') : f) || inDir(f.replace(/[\\/]+$/, '') + '.html') || inDir(path.join(f, 'index.html')); if (found) return found
   if (!path.extname(at)) return path.join(dir, 'index.html')
@@ -126,7 +132,7 @@ function fileAt(dir, at) {
 export function answer(q, r, root) {
   const name = /^([^.]+)\.localhost(:\d+)?$/i.exec(q.headers.host || '')?.[1]; if (!name) return false
   const end = (code, head, body) => { r.writeHead(code, { 'x-content-type-options': 'nosniff', ...head }); r.end(body) }, no = (code, why) => end(code, { 'content-type': 'text/plain', 'cache-control': 'no-store' }, why)
-  const dir = /^[0-9a-f]{16}$/.test(name) && fs.existsSync(root) && fs.readdirSync(root).map(d => path.join(foldersIn(path.join(root, d)), name)).find(d => fs.existsSync(d)); if (!dir) { no(404, 'This app is not kept any longer'); return true }
+  const dir = COPY.test(name) && fs.existsSync(root) && fs.readdirSync(root).map(d => path.join(foldersIn(path.join(root, d)), name)).find(d => fs.existsSync(d)); if (!dir) { no(404, 'This app is not kept any longer'); return true }
   if (!['GET', 'HEAD'].includes(q.method)) { no(405, 'Only files are here'); return true }
   let u, at; try { u = new URL(q.url, 'http://x'); at = path.posix.normalize(decodeURIComponent(u.pathname)) } catch { no(400, 'Not an address'); return true }
   // From the very beginning: what the app has kept in the browser goes too.
