@@ -7,7 +7,8 @@ function is(s, state, text) {
   s.dataset.state = state; const again = $('[data-again]', s), tab = $('[data-tab]', s), play = $('[data-play]', s), runs = state === 'load' || state === 'live', stopped = state === 'stop'
   $('.live-is', s).textContent = text || (state === 'load' ? 'Loading' : state === 'live' ? $('.live-is', s).dataset.live : 'Picture'); $('.shot', s).inert = runs
   again.textContent = runs || stopped ? 'Start over' : 'Try again'; again.toggleAttribute('data-off', !s.url || stopped); tab.toggleAttribute('data-off', !tab.href || (state === 'picture' && !hosted))
-  const does = runs ? 'Stop' : 'Play'; play.dataset.play = does; play.title = does; play.setAttribute('aria-label', `${does}: ${s.getAttribute('aria-label')}`); play.toggleAttribute('data-off', !runs && !stopped)
+  // One that is late is a picture meanwhile, and still loads: it has a frame, and can be stopped.
+  const does = runs || s.frame ? 'Stop' : 'Play'; play.dataset.play = does; play.title = does; play.setAttribute('aria-label', `${does}: ${s.getAttribute('aria-label')}`); play.toggleAttribute('data-off', !runs && !stopped && !s.frame)
   if (state !== 'live') use(s, false); if (s.frame) s.frame.tabIndex = state === 'live' ? 0 : -1
 }
 const drop = s => { clearTimeout(s.late); s.frame?.remove(); s.frame = null }
