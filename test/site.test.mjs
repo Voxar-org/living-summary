@@ -9,6 +9,7 @@ import { openBrowser } from './open.mjs'
 import { desk, temp } from './desk.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
 import { publish } from '../skills/living-summary/src/live.mjs'
+import { slashed } from '../skills/living-summary/src/store.mjs'
 import { typeOf } from '../skills/living-summary/src/types.mjs'
 import { attachments } from '../skills/living-summary/src/attachments/index.mjs'
 
@@ -29,9 +30,9 @@ const open = async (t, { width = 1280, touch = false, at = '', url = web.url } =
 const S = '.live-side', near = p => p.$eval(S, e => e.querySelector('.live-window').scrollIntoView({ block: 'center', behavior: 'instant' })), runs = async p => { await near(p); await soon(() => p.$eval(S, e => e.dataset.state), 'live'); return (await p.$(S + ' iframe')).contentFrame() }
 
 test('the copy has the page, the pictures and the apps that it uses, and nothing else', async () => {
-  const files = fs.readdirSync(out, { recursive: true }).map(String), html = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), pics = files.filter(f => /^img\/./.test(f)); assert.ok(files.includes('.nojekyll'))
+  const files = fs.readdirSync(out, { recursive: true }).map(slashed), html = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), pics = files.filter(f => /^img\/./.test(f)); assert.ok(files.includes('.nojekyll'))
   for (const f of pics) assert.ok(html.includes(f), f); for (const [f] of html.matchAll(/img\/[0-9a-f]+\.\w+/g)) assert.ok(files.includes(f), f); assert.ok(fs.readdirSync(path.join(d.dir(), 'img')).length > pics.length, 'an old picture is left out')
-  assert.deepEqual(files.filter(f => /json$/.test(f)), []); assert.equal(files.filter(f => /^live\/[0-9a-f]{16}\/index\.html$/.test(f)).length, 1); assert.doesNotMatch(html, /Only for the agent/); assert.doesNotMatch(html, new RegExp(d.home))
+  assert.deepEqual(files.filter(f => /json$/.test(f)), []); assert.equal(files.filter(f => /^live\/[0-9a-f]{16}\/index\.html$/.test(f)).length, 1); assert.doesNotMatch(html, /Only for the agent/); assert.ok(!html.includes(d.home) && !html.includes(slashed(d.home)))
 })
 test('it is written to a new folder only, and the comments go along only when they are asked for', async t => {
   await d.no(/there already/, ['site', out]); await d.no(/needs a new folder/, ['site']); const to = path.join(temp(t, 'ls-site-'), 'with'); await d.ok(['site', to, '--comments']); assert.match(fs.readFileSync(path.join(to, 'index.html'), 'utf8'), /Only for the agent/)
