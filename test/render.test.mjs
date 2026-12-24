@@ -59,6 +59,15 @@ test('a change says New, Removed or Changed in words, and nothing else is a chan
   assert.match(t, /New/); assert.match(t, /Removed/); assert.match(step('changed'), /Changed/); assert.match(step('gone'), /Removed/); assert.match(step('new'), /New/)
   assert.throws(() => step('modified'), /"modified" is not new, gone or changed/)
 })
+test('words are shown exactly as they were, with who said them', () => {
+  const html = draw({ type: 'quote', who: 'What was asked', text: 'I can\'t see <b>what</b> you did.\n\nShow me.' }); assert.match(words(html), /What was asked/); assert.equal(count(html, /<p>/g), 2); assert.match(html, /I can't see &lt;b&gt;what&lt;\/b&gt; you did\./)
+  assert.throws(() => draw({ type: 'quote', text: 'Show me.' }), /quote.*"who"/)
+})
+test('a step says with what, what to do, and what happens then', () => {
+  const step = x => draw({ type: 'howto', steps: [x] }), html = step({ keys: ['Ctrl', 'Enter'], do: 'In a comment', then: 'It is sent' }); assert.deepEqual([...html.matchAll(/<kbd>(.*?)<\/kbd>/g)].map(m => m[1]), ['Ctrl', 'Enter']); assert.match(words(html), /In a comment.*It is sent/)
+  for (const by of ['point', 'click', 'draw', 'scroll', 'tap', 'write']) assert.match(step({ by, do: 'The picture', then: 'It opens' }), /<svg[^>]*role="img"[^>]*aria-label="\w/, by); assert.match(step({ run: 'a <b>', do: 'Get it' }), /<code>a &lt;b&gt;<\/code>/)
+  assert.throws(() => step({ by: 'wave', do: 'x' }), /"wave" is not one of point, click/); assert.throws(() => step({ do: 'x' }), /"by", "keys" or "run"/); assert.throws(() => step({ by: 'tap' }), /"do"/); assert.throws(() => step({ by: 'tap', do: 'x', on: 'tv' }), /"mouse" or "touch"/)
+})
 test('a cost says whether it was counted, measured or estimated', () => {
   assert.match(words(draw(attachments.cost.example)), /Counted|Measured|Estimated/)
   assert.throws(() => draw({ type: 'cost', items: [{ what: 'Calls', unit: 'calls', before: 2, now: 1 }] }), /counted, measured or estimated/)

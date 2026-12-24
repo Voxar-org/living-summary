@@ -44,6 +44,10 @@ test('what comes into view because something above it went is not new', () => {
   const r = compare(draw('a.png', top, section, '40,240 200,700', '40,760 360,799'), draw('b.png', top, '40,120 200,580', '40,640 360,690', '40,720 200,790'), f('d.png'))
   assert.deepEqual(r.circles.now, []); assert.equal(r.circles.before.length, 1)
 })
+test('what is new down to the edge is marked, also when what stood above it became lower', () => {
+  const line = y => `20,${y} 380,${y + 8}`, r = compare(draw('a.png', top, '40,100 360,188', line(200)), draw('b.png', top, line(112), ...Array.from({ length: 679 }, (_, i) => `40,${121 + i} ${200 + i * 37 % 151},${121 + i}`)), f('d.png'))
+  assert.ok(r.circles.now.some(([, y, , h]) => y <= 16 && y + h >= 95), JSON.stringify(r.circles))
+})
 test('a line between rows is not circled, and nor is a clock that is left out', () => {
   assert.deepEqual(compare(draw('a.png', top, '40,100 360,101'), draw('b.png', top), f('d.png')).circles, { before: [], now: [] })
   assert.deepEqual(compare(draw('a.png', '20,20 60,40', section), draw('b.png', '30,20 70,40', section), f('d.png'), { skip: 50 }).circles, { before: [], now: [] })

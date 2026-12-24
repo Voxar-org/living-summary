@@ -58,6 +58,12 @@ test('without its pictures it is restored all the same, says which are missing, 
 test('a file from elsewhere can put nothing outside the summaries', async t => {
   const d = desk(t), put = (summary, more) => { const dir = temp(t, 'ls-bad-'); fs.writeFileSync(path.join(dir, 'x'), JSON.stringify({ state: 1, summary: { title: 'X', turns: [{ id: 'a', name: 'A' }], parts: [], ...summary }, choices: {}, comments: {}, pictures: {}, ...more })); return dir }
   await d.no(/not the id/, ['restore', put({ id: '../../x' })]); await d.no(/cannot be named "data"/, ['restore', put({ id: 'data' })]); await d.no(/another version/, ['restore', put({ id: 'x' }, { state: 2 })]); await d.no(/not a choice/, ['restore', put({ id: 'x' }, { choices: { 'x.y': { choice: 'odd', at: 'z' } } })])
+  // A copied app is a folder, so its name is only ever one that the tool gives. Its path is put after an address.
+  const live = now => ({ type: 'live', what: 'A', shows: 'app', size: [390, 844], now: { img: 'a.jpg', path: '/', ...now } }), part = (now, more) => ({ id: 'p', kind: 'new', title: 'P', turns: ['a'], made: 'a', attachments: [live(now)], ...more }), clean = { id: 'p', kind: 'new', title: 'P', turns: ['a'], made: 'a' }
+  for (const copy of ['../../../secret', '..', '', 5, null, '0123456789ABCDEF', '0123456789abcdef/..']) await d.no(/not the name of a copied app/, ['restore', put({ id: 'x', parts: [part({ copy })] })])
+  const bad = { copy: '../../../secret' }; for (const s of [{ issues: [part(bad)] }, { removed: [part(bad)] }, { parts: [{ ...clean, was: [part(bad)] }] }, { parts: [{ ...clean, attachments: [{ ...live({}), before: { img: 'a.jpg', ...bad } }] }] }]) for (const cmd of ['restore', 'gather']) await d.no(/not the name of a copied app/, [cmd, put({ id: 'x', ...s })])
+  await d.no(/not the name of a copied app/, ['gather', put({}, { summary: undefined, project: { name: 'x' }, sources: [{ summary: { id: 'x', turns: [], parts: [part(bad)] } }] })])
+  for (const p of ['@example.com/', '//example.com', 5]) await d.no(/is not one that begins with/, ['restore', put({ id: 'x', parts: [part({ copy: '0123456789abcdef', path: p })] })])
   await d.no(/There is no summary/, ['show'])
 })
 test('a branch that has a summary keeps it, unless another is asked for', async t => {

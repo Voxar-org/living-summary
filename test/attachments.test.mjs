@@ -11,6 +11,8 @@ import { desk, temp } from './desk.mjs'
 import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
+import { attachments, draw } from '../skills/living-summary/src/attachments/index.mjs'
+import { takeIn } from '../skills/living-summary/src/pictures.mjs'
 
 const png = (file, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
 const begin = async t => { const d = desk(t); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); png(path.join(d.cwd, 'a.png'), '-draw', 'rectangle 20,20 200,60'); png(path.join(d.cwd, 'b.png'), '-draw', 'rectangle 20,300 200,340'); return d }
@@ -75,4 +77,14 @@ test('what is attached to an issue can be opened and commented on, and the comme
   // The one on the issue itself has a mark too, and its box is still empty.
   assert.equal(await p.$eval('.issue .own textarea', e => e.value), '')
   await p.reload(); await p.waitForSelector('.talk [data-mark]:not([disabled])'); await wait(500); assert.deepEqual(await places(), was); assert.deepEqual(p.errors, [])
+})
+test('any drawing takes a line above it, which says what it shows, and a kind that has one of its own writes it once', () => {
+  const table = { ...attachments.table.example, what: 'Where <it> works' }; assert.match(draw(table), /^<p class="what">Where &lt;it&gt; works<\/p><div class="draw/)
+  assert.doesNotMatch(draw(attachments.table.example), /class="what"/); assert.doesNotMatch(draw(attachments.pair.example), /class="what"/)
+})
+test('what matters in a pair can be circled by whoever makes it, also when nearly all of it differs', async t => {
+  const pair = { ...attachments.pair.example, share: .9, circles: { before: [], now: [[1, 1, 98, 98]] } }; assert.doesNotMatch(draw(pair), /class="circle/); assert.match(draw({ ...pair, mark: { now: [[10, 40, 80, 20]] }, circles: { now: [[10, 40, 80, 20]] } }), /class="circle new" style="left:10%;top:40%/)
+  assert.throws(() => draw({ ...pair, mark: { now: [[10, 40]] } }), /a mark is/)
+  const dir = temp(t, 'ls-mark-'), f = n => path.join(dir, n); for (const [n, c] of [['a.png', 'white'], ['b.png', 'black']]) magick(['-size', '60x60', 'xc:' + c, f(n)])
+  const d = takeIn({ type: 'pair', what: 'White replaced by black', page: 'on the page', before: 'a.png', now: 'b.png', mark: { now: [[5, 5, 20, 20]] } }, f('s'), dir); assert.deepEqual(d.circles, { before: [], now: [[5, 5, 20, 20]] })
 })

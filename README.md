@@ -2,7 +2,7 @@
 
 One page for each task that shows what a coding agent changed: screens before and now, and drawings of the logic. It grows with every turn, and marks what each turn changed.
 
-**[See one](https://voxar-org.github.io/living-summary/)**: the summary of the work on this tool itself. It is a copy on a plain website, so comments and choices can be tried there, and are not saved.
+**[Learn it by using it](https://voxar-org.github.io/living-summary/)**: a manual that is itself a summary. Each section is a feature, says how to use it, and can be tried there. It is a copy on a plain website, so comments and choices are not saved.
 
 ## Install
 
@@ -136,6 +136,8 @@ Each copied folder has an origin of its own, `http://<name>.localhost` at the su
 
 **What a copied app tells the page.** A small script in each of its pages answers what is at a place (a short name and its box) and says when the address changes and where what was marked is now, for comments on a place in the app. It answers only the page around it. The values of fields are never sent, nor what comes after `?` in an address.
 
+**In a copy for a website** the app lies beside the page and runs there, at the same origin as the page. Its addresses must be relative, since the copy is rarely at the top of a website, and "Start over" only loads it again. An app at an address shows its picture.
+
 **In an artifact** no folder or address can be reached. With the link of an artifact that is the same app, that one is shown there, for those who may open it, and else the picture. The page must be published with a runtime contract for it, and the last 44 px of the app's place are the artifact's own footer.
 
 ## In a chat on claude.ai
@@ -185,16 +187,21 @@ A mistake in the data throws an error that names it.
 
 Commands are one list in `skills/living-summary/src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
 
+## A copy for a website
+
+`living-summary site <new folder>` writes the page with the pictures and the apps that it uses, as files that any website can show. Nothing on it can be saved. The reader's comments are left out unless they are asked for with `--comments`. All else in the summary is in it, so it is read through before others can see it.
+
 ## The demo, and pictures of the tool itself
 
 `demo/` has a made-up app for renting bikes, as it was before a ride could end without a station and as it is now, and a script that makes a summary about it with the tool's own commands. Use it for every picture of the tool, so that a summary of the tool's own changes shows nobody's project, and is a demo of the tool at the same time.
 
 ```bash
 node demo/make.mjs <home>
+node demo/manual.mjs <home>
 node demo/shoot.mjs <place.mjs> <folder> --before <commit>
 ```
 
-The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> sh skills/living-summary/scripts/living-summary serve --port 8199`. The second photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
+The first makes the summary in a home of its own. To see it: `LIVING_SUMMARY_HOME=<home> sh skills/living-summary/scripts/living-summary serve --port 8199`. The second makes the manual, which is the demo page: it reads as the summary of how this tool was made, told short, and each section is a feature with the steps to use it. A test carries them out. The third photographs a place on the page in that version of the tool and in this one, as `<folder>/before/<place>.png` and `<folder>/now/<place>.png`. A place is a small module that says how large the window is and what to do on the page first:
 
 ```js
 export const size = [900, 620]

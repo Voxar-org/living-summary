@@ -1,7 +1,8 @@
 // ---- Live views: the app itself, in a frame where its picture was. It comes when it is near, or when Play is pressed if it is heavy, and lies on the picture once it has drawn, so nothing moves.
-const lives = $$('.live-side'), hosted = !!window.claude?.use, served = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
-const originOf = s => s.dataset.copy ? `http://${s.dataset.copy}.localhost${location.port && ':' + location.port}` : s.dataset.address && new URL(s.dataset.address).origin
-const addressOf = s => s.dataset.copy ? originOf(s) + s.dataset.path : s.dataset.address
+const lives = $$('.live-side'), copied = root.hasAttribute('data-site'), hosted = !!window.claude?.use && !copied, served = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
+// In a copy for a website the app lies beside the page, at the same origin. So it does when that copy is published as an artifact.
+const originOf = s => s.dataset.copy && copied ? location.origin : s.dataset.copy ? `http://${s.dataset.copy}.localhost${location.port && ':' + location.port}` : s.dataset.address && new URL(s.dataset.address).origin
+const addressOf = s => copied ? s.dataset.copy && new URL('live/' + s.dataset.copy + s.dataset.path, document.baseURI).href : s.dataset.copy ? originOf(s) + s.dataset.path : s.dataset.address
 const FAR = 600, LONG = 20000 // How near the screen it starts, in px, and how long an app may take to load, and then to draw, in ms. One that comes later is shown all the same.
 function is(s, state, text) {
   s.dataset.state = state; const again = $('[data-again]', s), tab = $('[data-tab]', s), play = $('[data-play]', s), runs = state === 'load' || state === 'live', stopped = state === 'stop'
@@ -16,14 +17,14 @@ const drop = s => { clearTimeout(s.late); s.frame?.remove(); s.frame = null }
 function stopLive(s, text = 'Stopped') { s.run = null; drop(s); is(s, 'stop', text) }
 // The first time: a light one starts by itself, and a heavy one waits for Play. One that cannot run here is a picture, heavy or not.
 function firstLive(s) {
-  const link = hosted ? s.dataset.artifact : served && addressOf(s); if (!s.hasAttribute('data-heavy') || !link) return startLive(s)
+  const link = hosted ? s.dataset.artifact : (served || copied) && addressOf(s); if (!s.hasAttribute('data-heavy') || !link) return startLive(s)
   s.begun = true; $('[data-tab]', s).href = link; stopLive(s, 'Heavy: press Play')
 }
 function frame(s, tag) { const f = document.createElement(tag); f.className = 'live-in'; $('.live-window', s).append(f); return s.frame = f }
-// Without a server there is nothing to run: a page that is only a file, an artifact, or the picture for the chat.
+// Where there is nothing to run: a page that is only a file, an artifact, or the picture for the chat.
 async function startLive(s, over) {
   drop(s); s.begun = true; if (hosted) return embed(s)
-  if (!served || !addressOf(s)) return is(s, 'picture', root.classList.contains('still') ? 'Can be used on the page' : '')
+  if (!(served || copied) || !addressOf(s)) return is(s, 'picture', root.classList.contains('still') ? 'Can be used on the page' : '')
   s.url = addressOf(s); $('[data-tab]', s).href = s.url; is(s, 'load'); const run = s.run = {}, img = $('img', s)
   // The picture first, so that its place is never empty.
   img.loading = 'eager'; await img.decode().catch(e => console.warn(e)); if (s.run !== run) return
@@ -32,7 +33,7 @@ async function startLive(s, over) {
   // A copied app says itself when it has drawn. Of another, only how long it took when it was photographed is known.
   const tooLong = () => { clearTimeout(s.late); s.late = setTimeout(() => is(s, 'picture', 'Picture: the app did not start'), LONG) }; tooLong()
   f.onload = () => { if (s.dataset.state === 'live') return; if (s.dataset.copy) return tooLong(); clearTimeout(s.late); s.late = setTimeout(() => is(s, 'live'), 250 + +s.dataset.wait) }
-  f.src = over && s.dataset.copy ? `${originOf(s)}/living-summary/start-over?to=${encodeURIComponent(s.dataset.path)}` : s.url
+  f.src = over && s.dataset.copy && !copied ? `${originOf(s)}/living-summary/start-over?to=${encodeURIComponent(s.dataset.path)}` : s.url
 }
 // In an artifact the app is another artifact. Whatever goes wrong, the picture stays.
 async function embed(s) {

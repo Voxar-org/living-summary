@@ -29,7 +29,7 @@ The page never replaces your answer in the chat.
 
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
-- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
+- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. When much else differs than what matters, circle that yourself: `"mark": { "now": [[x, y, width, height]] }`, in % of the picture. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - `"tags": ["Comments"]` ties it to the features it belongs to (below).
@@ -86,7 +86,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 ## What makes it good
 
 - **Obvious at first glance.** Assume that the reader's memory is full. Nobody should have to look back and forth, or look for the change.
-- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
+- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page. Any other drawing takes a line above it too, as `"what"`: give it when the part's title does not say what it shows.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
 - **Never keep an old part for what it said.** The tool keeps how each part was at the end of every turn, and the reader can choose to see the page as it was. So change the part, and remove what is not true any more. Both stay in what is published, for whoever looks at an earlier turn.
@@ -191,7 +191,7 @@ You run in a container there (`CLAUDE_CODE_REMOTE` is `true`). The reader does n
 
 **When the summary is not on this computer,** such as in a new chat about the same work: search the reader's artifacts for "Living summary of <repository>", which is in the label of each, also when the title does not name the project. `living-summary turn` prints the exact words when there is none here. The search takes them word for word, and shows only titles. One with the label "… · all sessions" is the project: `gather` it, and do not restore it. One from before there were labels is found by its title. Else ask for its address. Then download `state.json` and, for what you will compare again, its pictures, and `living-summary restore <files>`. It does not matter what the files are called. Never begin a new one when there is an old one.
 
-It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments.
+It is private until the reader shares it. Never share it yourself. Whoever can open it can read `state.json` too: all that is in the summary, with the comments. **For any website:** `living-summary site <new folder>` writes a copy with the apps in it, where nothing can be saved. `--comments` takes the reader's words along: only when they want that. Never put it where others can see it, unless the reader asked for that, and read all of it first for what is private.
 
 ## When something is missing
 

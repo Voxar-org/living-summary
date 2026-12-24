@@ -79,3 +79,11 @@ test('a summary made by mistake is moved away, not deleted, and never one the re
   assert.ok(!fs.existsSync(dir)); assert.equal(JSON.parse(fs.readFileSync(path.join(d.home, 'removed', 'rides', 'summary.json'), 'utf8')).title, 'Rides'); await d.no(/no summary/i, ['show']); assert.match(await d.ok(['find']), /Nothing yet/)
   await d.ok(['start', 'Rides', '--turn', 'Return']); assert.match(await d.ok(['remove', '--summary', 'rides']), /removed[\\/]rides-2/); await d.ok(['start', 'Removed', '--turn', 'Return']); assert.equal(d.saved().id, 'removed-2', 'the folders that are not summaries keep their names')
 })
+test('a step that a turn puts in between others is the only one marked', () => {
+  const how = (...l) => [{ type: 'howto', steps: l.map(x => ({ by: 'click', do: x })) }], marked = l => l[0].steps.filter(s => s.turns).map(s => s.do); assert.deepEqual(marked(stamp(how('One', 'Two'), how('One', 'New', 'Two'), 'b')), ['New'])
+})
+test('a pair or an app that is given again as it was is not a change, though what is made from it has a new name', () => {
+  const pair = (now, diff) => [{ type: 'pair', before: 'a.jpg', now, diff }], live = (copy, img) => [{ type: 'live', now: { copy, path: '/', img, dark: img } }], at = (img) => [{ type: 'live', now: { address: 'http://localhost:1/', img } }], turns = (a, b) => stamp(a, b, 'two')[0].turns
+  assert.equal(turns(pair('b.jpg', '1.jpg'), pair('b.jpg', '2.jpg')), undefined); assert.equal(turns(live('x', '1.jpg'), live('x', '2.jpg')), undefined)
+  assert.deepEqual(turns(pair('b.jpg', '1.jpg'), pair('c.jpg', '2.jpg')), ['two']); assert.deepEqual(turns(live('x', '1.jpg'), live('y', '2.jpg')), ['two']); assert.deepEqual(turns(at('1.jpg'), at('2.jpg')), ['two'], 'of an app at an address only its picture says that it changed')
+})

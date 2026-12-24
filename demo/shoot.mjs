@@ -1,6 +1,6 @@
 // Photographs a place on the page of a summary, in this version of the tool and in an earlier one:
 //   node demo/shoot.mjs <place.mjs> <folder> [--before <commit>] [--now <commit>] [--home <home>] [--summary <id>]
-// place.mjs: export const size = [1200, 800], scheme = 'dark'; export default async ({ p, url, tool, home, wait }) => { … }: what to do on the page (p, a Puppeteer page) until it shows the place. What it returns goes to p.screenshot, such as { fullPage: true }.
+// place.mjs: export const size = [1200, 800], scheme = 'dark', height = 400 (the picture ends there, above the buttons that float over the page); export default async ({ p, show, url, tool, home, wait }) => { … }: what to do on the page (p, a Puppeteer page) until it shows the place. show(words, { among, top, marks }) scrolls to the first section with the words, top points down, and lets go of the turns unless marks. What it returns goes to p.screenshot, such as { fullPage: true }.
 // The pictures are <folder>/before/<place>.png and <folder>/now/<place>.png, as a pair takes them. Without --home the summary is the made-up one of the bike app.
 import fs from 'node:fs'
 import os from 'node:os'
@@ -34,7 +34,8 @@ async function shoot(side, commit, { place, name, out, from, id, browser }) {
     const address = await new Promise((r, no) => { let said = ''; server.once('exit', () => no(new Error(`The server of ${commit || 'this version'} did not start: ${said.trim().split('\n')[0]}`))); for (const s of [server.stdout, server.stderr]) s.on('data', x => { said += x; const m = said.match(/http:\/\/[^/\s]+/); if (m) r(m[0]) }) })
     const p = await (await browser.createBrowserContext()).newPage(), [width, height] = place.size || [1200, 800], url = `${address}/${id}/`; p.on('pageerror', e => console.error(`${side}: ${e.message}`))
     await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: place.scheme || 'dark' }]); await p.setViewport({ width, height, deviceScaleFactor: 2, ...(width < 500 && { isMobile: true, hasTouch: true }) }); await p.goto(url, { waitUntil: 'load' }); await wait(800)
-    const more = await place.default({ p, url, tool, home, id, wait }), file = path.join(out, side, name + '.png'); fs.mkdirSync(path.dirname(file), { recursive: true }); await p.screenshot({ path: file, ...more }); return file
+    const show = async (words, { among = '.part', top = 72, marks } = {}) => { await p.evaluate((words, among, top, marks) => { document.documentElement.style.scrollBehavior = 'auto'; if (!marks) for (const b of document.querySelectorAll('.rail [aria-pressed=true]')) b.click(); const e = [...document.querySelectorAll(among)].find(e => e.textContent.includes(words)); scrollTo(0, e.getBoundingClientRect().top + scrollY - top) }, words, among, top, marks); await wait(700) }
+    const more = await place.default({ p, show, url, tool, home, id, wait }), file = path.join(out, side, name + '.png'); fs.mkdirSync(path.dirname(file), { recursive: true }); await p.screenshot({ path: file, ...(place.height && { captureBeyondViewport: false, clip: { x: 0, y: await p.evaluate(() => scrollY), width, height: place.height } }), ...more }); return file
   } finally { server.kill(); await over }
 }
 

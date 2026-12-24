@@ -103,10 +103,10 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     for (; y < b0; y++) add(b, y)
     if (a1 - a0 === b1 - b0) inPlace(a0, b0, a1 - a0)
     else for (const [p, from, to, list, tint] of [[a, a0, a1, gone, 'gone'], [b, b0, b1, fresh, 'new']]) {
+      // What was below the edge of the screen, and only came into view because something above it went, is not new. Nor is what was pushed out gone. That is only as many rows as the rest moved: where more than that is different at the end, it is something else.
+      const moved = p === a ? b0 - a0 : a0 - b0, seen = to === p.h && a.h === b.h && (p === a ? b1 === b.h && fresh.length : a1 === a.h && gone.length) && to - from <= moved * 2
+      if (seen) { for (let v = from; v < to; v++) if (p === b) add(p, v); continue }
       const box = within(p, from, to)
-      // What was below the edge of the screen, and only came into view because something above it went, is not new. Nor is what was pushed out gone.
-      const seen = p === a ? b1 === b.h && fresh.length : a1 === a.h && gone.length
-      if (seen && to === p.h && a.h === b.h) { for (let v = from; v < to; v++) if (p === b) add(p, v); continue }
       if (box && hair(box)) { list.push(box); changed += (box[2] - box[0]) * (box[3] - box[1]) }
       for (let v = from; v < to; v++) if (!empty(p, v)) add(p, v, box && hair(box) ? tint : undefined)
     }

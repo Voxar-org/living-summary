@@ -19,7 +19,7 @@ import * as project from './project.mjs'
 import { forget, grown, takeOut } from './history.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
-import { silent, takeLive, tidy } from './live.mjs'
+import { copiesIn, publish, silent, takeLive, tidy, withApps } from './live.mjs'
 import * as sessions from './past.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
@@ -238,6 +238,17 @@ export const commandsOf = {
     artifact.putBack(got.found, dirOf(s)); artifact.keepState(got, dirOf(s)); if (s.project && !at.folder && project.projectAt(at) !== s.project) project.nameIt(at.repo, { project: s.project, ...(s.from && { place: s.from }) }); save(dirOf(s), Object.entries(got.choices)); comments.save(dirOf(s), Object.entries(got.comments)); commit(s); for (const p of holders(s)) drawn(s, p.attachments)
     say(`Restored ${s.id}: ${s.title}`, more(s), 'What the reader wrote since is in the artifact\'s database. Go on with: turn "<name>"')
   } },
+  site: { use: '<new folder> [--comments]   a copy for any website, with the apps in it. Read it through before others can see it', run: ([to], o) => {
+    if (!to) stop('site needs a new folder'); const whole = current(), from = dirOf(whole), { own: s, gone } = withApps(whole, from), out = path.resolve(cwd, to); if (fs.existsSync(out)) stop(`${out} is there already. Give a new folder`)
+    const html = page({ summaries: [{ ...s, seen: seenTo(s) }], choices: read(from), comments: o.comments ? comments.read(from) : {}, site: true }), pictures = [...new Set(html.match(/img\/[0-9a-f]+\.\w+/g))], apps = copiesIn(s), missing = pictures.filter(f => !fs.existsSync(path.join(from, f)))
+    if (missing.length) stop(`Not on this computer: ${missing.join(', ')}. Get them from the artifact and restore again, then make the copy`)
+    // Half a copy is not left behind: the next try needs a new folder.
+    try {
+      fs.mkdirSync(path.join(out, 'img'), { recursive: true }); for (const f of pictures) fs.copyFileSync(path.join(from, f), path.join(out, f)); for (const id of apps) publish(id, from, path.join(out, 'live', id))
+      // GitHub Pages leaves out names that begin with "_" without it.
+      fs.writeFileSync(path.join(out, '.nojekyll'), ''); fs.writeFileSync(path.join(out, 'index.html'), html)
+    } catch (e) { fs.rmSync(out, { recursive: true, force: true }); throw e }
+    say(out, `The page, ${pictures.length} pictures and ${apps.length} apps. Nothing on it can be saved.`, gone.length && `Not on this computer: ${gone.length} apps. The page shows their pictures instead. To have them in it, give their "folder" again.`) } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
     if (port && await running(port)) return say(url(port), 'It is already running.', pane())
@@ -250,7 +261,7 @@ const pane = () => away() ? 'Only you reach this address: the reader\'s browser 
 const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '.git' ? path.dirname(at.repo) : at.repo)
 // What the page needs in an artifact: a place for what the reader writes, where only the owner and editors write, and a way to send it.
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
-const flags = ['all', 'another', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)
