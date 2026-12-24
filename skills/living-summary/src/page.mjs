@@ -50,7 +50,7 @@ function collected(s) {
   const left = s.left?.length ? `<section class="part issues left" data-t="${esc([...new Set(s.left.map(i => i.session))].join(' '))}"><h2>Left to do</h2><p>What the sessions found and left. It is decided in the summary of the session.</p><ul class="card">${s.left.map(i => `<li class="issue"${tied(i)} data-from="${nth(i.session)}" data-t="${esc(i.session)}"><span class="stand">${shape('nil')}</span><div><b>${esc(i.title)}</b>${i.text ? `<p>${esc(i.text)}</p>` : ''}${origin(i, s)}</div><span class="chosen">${esc(i.choice)}</span></li>`).join('')}</ul></section>` : ''
   return homes.map(h => [h, inOrder(s.parts.filter(p => homeOf(p) === h))]).filter(([, l]) => l.length).map(([h, l]) => `<div class="feature"><h2>${esc(h || (homes.length > 1 ? 'Everything else' : 'What was done'))}</h2>${l.map(p => whole(p, s)).join('\n')}</div>`).join('\n') + left
 }
-function summary(s, choices, comments) {
+export function summary(s, choices, comments) {
   const fresh = since(s.turns, s.seen), added = asAdded(s.turns), when = t => t.at ? ` title="${esc(new Date(t.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}"` : ''
   const byFeature = t => JSON.stringify(Object.fromEntries(tagsOf(s).map(([n, l]) => [n, changes({ parts: l.filter(x => s.parts.includes(x)) }, t.id), l.some(x => !s.parts.includes(x) && (x.turns.includes(t.id) || x.fixed === t.id))]).filter(([, n, left]) => n || left).map(([k, n]) => [k, counted(n)])))
   const button = (t, i) => `<li><button type="button" data-turn="${esc(t.id)}" data-name="${esc(t.name)}" data-nth="${i}" data-added="${added.indexOf(t)}"${when(t)} aria-pressed="false" style="--c:${colours[i % colours.length]}"><i></i><span>${esc(t.name)}<small data-every="${counted(changes(s, t.id))}" data-by="${esc(byFeature(t))}" data-all="${counted(changes(s, t.id))}">${counted(changes(s, t.id))}</small></span></button></li>`
@@ -66,18 +66,18 @@ function still(s, choices) {
   const fresh = s.fresh || since(s.turns, s.seen).map(t => t.id), isNew = p => p.turns.some(t => fresh.includes(t)), { answer, decide } = sorted(s, choices), left = [[answer, 'To answer', 'questions to answer'], [decide, 'To decide', 'issues to decide']].filter(([l]) => l.length), parts = inOrder(s.parts.filter(isNew))
   return `<article class="view" id="${esc(s.id)}"><div class="body"><main><h1>${esc(s.title)}</h1>${parts.map(p => part(p, s)).join('\n')}<div class="rest"${left.length ? '' : ' hidden'}><ul>${parts.map(p => `<li data-part-line hidden>${esc(p.title)}<em class="kind ${p.kind}">${kinds[p.kind]}</em></li>`).join('')}<li class="more" hidden></li>${left.map(([l, one, many]) => `<li>${shape('nil')}${l.length === 1 ? `${one}: ${esc(l[0].title)}` : `${l.length} ${many}`}</li>`).join('')}</ul></div></main></div></article>`
 }
-// summaries: one for each task. project: instead of them, what all sessions have done (project.mjs). choices: what the reader chose for the issues. comments: what they wrote. gallery: also a page with every kind of attachment. replay: a button that plays the turns, to try the page. site: a copy for a website, with its apps beside it.
-export function page({ project, summaries = [{ ...project, collected: true }], gallery: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false, site = false }) {
+// summaries: one for each task. project: instead of them, what all sessions have done (project.mjs). choices: what the reader chose for the issues. comments: what they wrote. gallery: also a page with every kind of attachment. replay: a button that plays the turns, to try the page. site: a copy for a website, with its apps beside it. after: a script for a page that draws its summary itself, from what it reads, and then calls begin() (shell.mjs).
+export function page({ project, summaries = [{ ...project, collected: true }], gallery: all = false, replay = false, title = summaries[0]?.title, about = '', choices = {}, comments = {}, picture = false, site = false, after = '' }) {
   const views = [...summaries.map(s => [s.id, s.short || s.title, (picture ? still : summary)(s, choices, comments)]), ...(all ? [['attachments', 'All attachments', examples()]] : [])]
   return `<!DOCTYPE html><html lang="en"${picture ? ' class="still"' : ''}${site ? ' data-site' : ''}><head><meta charset="utf-8"><title>${esc(title)}</title>${about ? `<meta name="claude:search" content="${esc(about)}">` : ''}
 <script>/* Before anything is drawn, so that nothing glides as the page opens. A page may not be allowed to keep anything. */try{const s=localStorage,own=${replay ? 'null' : `JSON.parse(s.getItem(${JSON.stringify('living-summary.' + (summaries[0]?.id || '')).replaceAll('<', '\\u003c')}))`};document.documentElement.dataset.compare=own?.compare||s.getItem('compare')||'side'}catch{}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap"><style>${file('page.css')}${css}${issuesCss}${file('comments.css')}</style></head><body>
 ${views.length > 1 || replay ? `<div class="top">${views.map(([id, name]) => `<button type="button" data-go="${esc(id)}">${esc(name)}</button>`).join('')}${replay ? '<button type="button" data-replay>Replay the turns</button>' : ''}</div>` : ''}
-${views.map(v => v[2]).join('\n')}
+${after ? '<div id="shared"></div>' : views.map(v => v[2]).join('\n')}
 <svg id="lines" aria-hidden="true"></svg>
 <dialog id="full" aria-label="Picture"><div class="pan"><img alt="" draggable="false"></div><button type="button" data-close>Close</button><div class="tools"><button type="button" data-step="-1" aria-label="Previous">‹</button><b></b><button type="button" data-step="1" aria-label="Next">›</button><div class="seg"></div></div></dialog>
 ${picture ? '' : kit}
-<script>'use strict';/* A name used twice is an error. */{${file('client.js')}
+${after}<script>'use strict';/* A name used twice is an error. */${after ? 'globalThis.begin = () => ' : ''}{${file('client.js')}
 ${file('live.js')}
 ${picture ? file('still.js') : file('lens.js') + file('comments.js')}}</script></body></html>`
 }
