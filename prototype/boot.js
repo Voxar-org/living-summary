@@ -1,7 +1,7 @@
 // On the page: reads the entries, puts them together, draws them with the tool's own code, and starts the rest of the page. log and draw come before this in the same script.
 const box = document.getElementById('shared'), say = words => { const p = document.createElement('p'); p.className = 'shared-says'; p.setAttribute('role', 'status'); p.textContent = words; box.replaceChildren(p) }
-// How many entries one read asks for. The database gives 1000 at most.
-const PAGE = 250
+// How many entries one read asks for, and the most that the database gives. 1000 entries of 1.1 MB took 0.8 s this way and 1.7 s by 250 (claude.ai, 24 Dec 2026).
+const PAGE = 1000
 const spent = globalThis.sharedTimes = {}
 async function everything(db) {
   const all = [], entries = db.collection('entries'); let last = ''
