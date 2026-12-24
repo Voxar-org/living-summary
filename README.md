@@ -127,7 +127,7 @@ What the page does:
 - Whoever scrolls down the page goes past the app. The wheel goes to the app when the pointer has moved in it, and the app has a thick edge while it does. Outside it the wheel is the page’s again. On touch the app is tapped first, and a tap beside it ends that.
 - The app has the size that it is made for, and is shown smaller where the window is smaller, so that all of it is seen.
 - Before and now are beside each other, or one at a time with a switch where there is no room.
-- Stop ends any app and frees what it used, and Play starts it again from its first page, with what a copied app has kept in the browser. One that was stopped does not start by itself until the page is opened again.
+- Stop ends any app, also one that is slow to start, and frees what it used, and Play starts it again from its first page, with what a copied app has kept in the browser. One that was stopped does not start by itself until the page is opened again.
 - "Start over" begins at the first page again, and clears what a copied app has kept in the browser. An app at an address only loads again.
 
 Each copied folder has an origin of its own, `http://<name>.localhost` at the summary's port, so an app cannot reach the summary or choose for the reader, and builds whose addresses begin with `/` work. An address without a file gives the start page, as single-page apps need. A browser that does not know names ending in `.localhost` shows the picture.
