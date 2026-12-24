@@ -5,7 +5,7 @@ description: Tracks what the agent changes, on one page for each task that shows
 
 # Living summary
 
-One page for each task. It grows with every turn, and the reader sees at first glance what changed. You write only data; the tool draws it, compares pictures and saves. The page never replaces your answer in the chat.
+One page for each task. It grows with every turn, and the reader sees at first glance what changed. You write only data; the tool draws it, compares pictures and saves. The page never replaces your answer in the chat. **In a project on claude.ai** that has a coordinator and sessions, there is one page for all of it, and no session has its own: read `shared.md` in this skill's folder before you begin, whichever of them you are. You take in what the others did with `living-summary catch-up` before each time you publish.
 
 **It tracks changes, and is not a form for reports.** Work that changes nothing, such as a review, an audit, a plan or a question, gets no summary: what you found goes in your answer. If the reader asks for living summary by name during such work, take it as a wish for later: say in one line that you begin one with the first change, and make no page now. Make one of the findings only when they say that they want that. When you hand work to other agents or sessions, pass the wish on to those that will change something, not to those that only read. If something was changed earlier, see "When a summary was not kept from the start".
 

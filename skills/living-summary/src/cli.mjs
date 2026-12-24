@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { all, away, dirOf, here, holders, home, keep, kept, moveAway, near, newTo, place, renamed, see, seenTo, session, slug } from './store.mjs'
+import { all, away, dirOf, here, holders, home, keep, kept, moveAway, near, newTo, place, renamed, see, seenTo, session, slug, teamed, writeJson } from './store.mjs'
 import { putIn, timeOf } from './turns.mjs'
 import { acceptedOf, choiceOf, choices, choicesOf, read, save, sorted } from './issues.mjs'
 import * as comments from './comments.mjs'
@@ -17,6 +17,7 @@ import * as artifact from './artifact.mjs'
 import { features, named, says, tagsOf, tie } from './features.mjs'
 import * as project from './project.mjs'
 import { forget, grown, takeOut } from './history.mjs'
+import * as shared from './shared.mjs'
 import { photograph } from './browser.mjs'
 import { keepServing } from './renew.mjs'
 import { copiesIn, publish, silent, takeLive, tidy, withApps } from './live.mjs'
@@ -24,22 +25,24 @@ import * as sessions from './past.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = +(process.env.LIVING_SUMMARY_PORT || 8198), bullets = l => l.map(x => '- ' + x)
+// Said in a project on claude.ai, where a summary of a session's own is not wanted.
+const SHARED = 'A project on claude.ai has one summary, which the coordinator and all its sessions write to. See shared.md in the skill\'s folder. Its address is in the project\'s memory, or search the reader\'s artifacts for "· shared", and restore it.'
 let on
-const current = () => { const s = on ? all().find(s => s.id === on) : near(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. ${away() && !at.folder ? `If the work was begun in another chat, its summary is an artifact. Search the reader's artifacts for ${searches().map(x => `"${x}"`).join(', then ')}, and restore it. Else begin` : 'Begin'} with: start "<title>" --turn "<name>"`) }
+const current = () => { const s = on ? all().find(s => s.id === on) : near(at)[0]; return s || stop(on ? `There is no summary "${on}". See: find` : `${teamed() ? `${SHARED} ` : ''}There is no summary for ${at.branch ? `the branch "${at.branch}"` : 'this folder'}. ${away() && !at.folder ? `If the work was begun in another chat, its summary is an artifact. Search the reader's artifacts for ${searches().map(x => `"${x}"`).join(', then ')}, and restore it. Else begin` : 'Begin'} with: start "<title>" --turn "<name>"`) }
 // First the one of this branch, then all of the project.
 const searches = () => [...new Set([artifact.label(at.repo, at.branch), artifact.label(at.repo)])]
-const now = s => s.turns.at(-1), only = (s, picture) => page({ summaries: [{ ...s, seen: seenTo(s), within: { name: project.projectOf(s), href: project.about(project.projectOf(s)).artifact } }], choices: read(dirOf(s)), comments: comments.read(dirOf(s)), picture })
+const now = s => shared.latest(s) || stop('This session has no turn in the shared summary yet. Begin one with: turn "<name>"'), only = (s, picture) => page({ summaries: [{ ...s, ...(picture && s.shared && { fresh: newTo(s).filter(t => shared.mine(s, t)), issues: (s.issues || []).filter(i => shared.ours(s, i)) }), seen: seenTo(s), within: { name: project.projectOf(s), href: project.about(project.projectOf(s)).artifact } }], choices: read(dirOf(s)), comments: comments.read(dirOf(s)), picture })
 // Draws it all before it is saved, so that a mistake in the data is never kept.
 const commit = s => { only(s); s.session = session(); return keep(s) }
 const when = o => o.at === undefined ? new Date().toISOString() : timeOf(o.at)
 const input = file => { const t = fs.readFileSync(file ? path.resolve(cwd, file) : 0, 'utf8'); try { return JSON.parse(t) } catch (e) { return stop(`That is not JSON: ${e.message}`) } }
-const newTurn = (s, name) => { if (!/\p{L}/u.test(name || '') || /^(turn|step|part)?\s*#?\d+$/i.test(name.trim())) stop('A turn has a name that says what it did, never a number: "Photo", "All screens"'); if (s.turns.some(t => t.name.toLowerCase() === name.trim().toLowerCase())) stop(`There is already a turn "${name}"`); return { id: slug(name, s.turns.map(t => t.id)), name: name.trim() } }
+const newTurn = (s, name) => { if (!/\p{L}/u.test(name || '') || /^(turn|step|part)?\s*#?\d+$/i.test(name.trim())) stop('A turn has a name that says what it did, never a number: "Photo", "All screens"'); if (s.turns.some(t => t.name.toLowerCase() === name.trim().toLowerCase())) stop(`There is already a turn "${name}"`); return shared.signed(s, { id: shared.unique(s, slug(name, s.turns.map(t => t.id))), name: name.trim() }) }
 // The turn that is named, by its id or its name. Without a name, the latest.
 const turnOf = (s, name) => name === undefined ? now(s) : s.turns.find(t => t.id === name || t.name.toLowerCase() === name.toLowerCase()) || stop(`There is no turn "${name}". There are: ${s.turns.map(t => t.id).join(', ')}`)
 // A branch has one summary, unless another is asked for.
 const free = o => { const was = here(at)[0]; if (was && !o.another) stop(`This branch already has "${was.title}" (${was.id}). Go on with: turn "<name>", or start one more with --another`) }
 // Only the latest turn has to say what is left.
-const told = (s, t) => { if (t === now(s)) s.told = t.id }
+const told = shared.tell
 const issue = (s, id) => (s.issues || []).find(i => i.id === id) || stop(`There is no issue or question "${id}". There are: ${(s.issues || []).map(i => i.id).join(', ') || 'none'}`)
 const comment = (s, id) => { const all = comments.read(dirOf(s)), key = `${s.id}.${id}`; return Object.hasOwn(all, key) && all[key].text !== null ? { key, id, ...all[key] } : stop(`There is no comment "${id}". Open: ${comments.open(s, dirOf(s)).map(c => c.id).join(', ') || 'none'}`) }
 const local = port => `http://127.0.0.1:${port}/`, running = port => fetch(local(port) + 'living-summary', { signal: AbortSignal.timeout(1000) }).then(r => r.text(), () => '').then(t => t === home())
@@ -60,12 +63,13 @@ function attach(s, was, list, turn) {
 const drawn = (s, l) => (l || []).filter(d => d.type === 'relations').flatMap(d => remember(d, s.repo))
 function put(s, p, turn) {
   const i = s.parts.findIndex(x => x.id === p.id), was = s.parts[i]
+  if (!was && p.id && s.shared) stop(`There is no part "${p.id}" here. Another session may have removed it. For a new part leave out the id, since each session's are made different in a shared summary`)
   if (!was && !p.title) stop('A part needs a title that says what happened')
   const attachments = p.attachments && attach(s, was && (was.attachments || []), p.attachments, turn)
   // What it was before is the tool's to keep, whatever is given.
   const { was: _, made, gone, ...given } = p, tags = p.tags && tagged(s, p.tags)
   if (p.replaces) { if (!Array.isArray(p.replaces) || !p.replaces.every(r => /^[a-z0-9-]+\/[a-z0-9-]+$/.test(r))) stop('replaces is a list of what other sessions have said: ["<session>/<part or issue>"]'); const c = project.collect(p.project || project.projectOf(s)), known = new Set([...c.parts.map(x => x.id.replace('.', '/')), ...c.left.map(i => i.ref), ...(was?.replaces || [])]), odd = p.replaces.find(r => !known.has(r)); if (odd) stop(`The project has no "${odd}". See: project`) }
-  const part = grown(s, was, { ...was, ...given, id: p.id || slug(p.title, s.parts.map(x => x.id)), ...(attachments && { attachments }), ...(tags && { tags: tags.length ? tags : undefined }), turns: inOrder(s, [...(was?.turns || p.turns || []), turn]) }, turn)
+  const part = grown(s, was, { ...was, ...given, id: p.id || shared.unique(s, slug(p.title, s.parts.map(x => x.id))), ...(attachments && { attachments }), ...(tags && { tags: tags.length ? tags : undefined }), turns: inOrder(s, [...(was?.turns || p.turns || []), turn]) }, turn)
   was ? s.parts.splice(i, 1, part) : s.parts.push(part)
   // Its old picture is what another part shows as now.
   const old = s.parts.filter(x => x !== part && x.attachments?.some(a => a.type === 'pair' && attachments?.some(b => b.type === 'pair' && b.before === a.now && b.now !== a.now))).map(x => x.id)
@@ -91,30 +95,30 @@ async function found(title, o, asks) {
     const told = (o.text || given) && choiceOf(s, i, read(dirOf(s))) === 'explain'; if (told) { i.explained = new Date().toISOString(); i.turns = inOrder(s, [...i.turns, t.id]) }
     commit(s); drawn(s, given && i.attachments); return say(`Changed: ${o.change}${told ? (asks ? '. The reader answers it again' : '. The reader chooses for it again') : ''}`, asks && await deaf(s)) }
   const twin = (s.issues || []).find(x => !x.fixed && x.title.toLowerCase() === title.toLowerCase()); if (twin) stop(`There is already such ${twin.asks ? 'a question' : 'an issue'}: ${twin.id}. To change it: ${twin.asks ? 'question' : 'issue'} "<title>" --change ${twin.id}`)
-  const i = { id: slug(title, (s.issues || []).map(x => x.id)), title, ...(asks && { asks }), ...(o.text && { text: o.text }), ...(o.tag && { tags: tagged(s, [o.tag]) }), turns: [t.id] }; more(i, t.id); s.issues = [...(s.issues || []), i]; if (!asks) told(s, t); commit(s); drawn(s, i.attachments)
+  const i = { id: shared.unique(s, slug(title, (s.issues || []).map(x => x.id))), title, ...(asks && { asks }), ...(o.text && { text: o.text }), ...(o.tag && { tags: tagged(s, [o.tag]) }), turns: [t.id] }; more(i, t.id); s.issues = [...(s.issues || []), i]; if (!asks) told(s, t); commit(s); drawn(s, i.attachments)
   say(`Saved: ${i.id}`, asks && !given && `Nothing is attached. Show what it is about, so that the reader can answer from this alone: question "<question>" --change ${i.id} --attach <file>`, asks && 'Name it in the chat too, and say that it stands on the page. Go on with what does not depend on it.', asks && await deaf(s)) } finally { tidy(current(), dirOf(was)) }
 }
 const again = 'Publish the project again before anything is gathered from there: page --project'
 export const commandsOf = {
-  start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>]', run: ([title], o) => {
-    free(o)
-    if (!title || !o.turn) stop('start needs a title and --turn "<name>"')
-    const others = all(), s = { id: slug(title, [...kept, ...others.map(x => x.id)]), title, repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
+  start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>] [--shared "<project>"]   --shared: one for a whole project on claude.ai, which all its sessions write to', run: ([title], o) => {
+    free(o); if (teamed() && !o.shared?.trim() && !o.another) stop(`${SHARED} If there is none yet: start "<title>" --shared "<project>" --turn "<name>". Only if the reader wants one for this session alone: --another`)
+    if (o.shared !== undefined && !/^[^\n]{1,60}$/.test(o.shared.trim())) stop('--shared needs the name of the project, in at most 60 characters'); if (!title || !o.turn) stop('start needs a title and --turn "<name>"')
+    const others = all(), s = { id: slug(title, [...kept, ...others.map(x => x.id)]), title, ...(o.shared?.trim() && { shared: o.shared.trim() }), repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
     putIn(s.turns, { ...newTurn(s, o.turn), at: when(o) }); commit(s); const later = others.filter(x => x.repo === at.repo).flatMap(x => waiting(x).later)
     say(`Started ${s.id}, turn "${now(s).name}".`, later.length && ['Left for later in this project. Ask the reader if it is time:', ...names(later)].join('\n'))
   } },
   turn: { use: '"<name>" [--at <time>]   with a time: one that happened then, or a new time for one that is there', run: async ([name], o) => {
     const s = current(); if (at.branch && !on && !s.branches.includes(at.branch)) s.branches.push(at.branch)
     if (o.at !== undefined) {
-      const was = s.turns.find(t => t.name.toLowerCase() === name?.trim().toLowerCase()), t = was || newTurn(s, name); t.at = when(o); putIn(s.turns, t); commit(s); const none = s.turns.filter(x => !x.at).map(x => x.name)
+      const was = s.turns.find(t => t.name.toLowerCase() === name?.trim().toLowerCase()), t = was || newTurn(s, name); t.at = when(o); if (s.shared) t.past = true; putIn(s.turns, t); commit(s); const none = s.turns.filter(x => !x.at).map(x => x.name)
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
-    putIn(s.turns, { ...newTurn(s, name), at: when(o) }); commit(s); const w = waiting(s)
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its database's collections choices, comments and seen with: take <file>`, await deaf(s))
+    putIn(s.turns, { ...newTurn(s, name), at: when(o) }); commit(s); const every = waiting(s), w = { answer: every.answer.filter(i => shared.ours(s, i)), decide: every.decide.filter(i => shared.ours(s, i)) }, rest = every.answer.length + every.decide.length - w.answer.length - w.decide.length
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), rest && `The reader has not answered or decided ${rest} from other sessions. See: show`, s.artifact && `Its artifact is ${s.artifact}. Read all comments on it, and take in its database's collections choices, comments and seen with: take <file>`, await deaf(s))
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
-    try { const parts = await takeLive([input(file)].flat().map(renamed), holders(was), dirOf(was), cwd); s = current(); t = turnOf(s, o.turn); list = parts.map(p => put(s, p, t.id)); commit(s) } finally { tidy(current(), dirOf(was)) }
+    try { const parts = await takeLive([input(file)].flat().map(renamed), holders(was), dirOf(was), cwd); s = current(); t = turnOf(s, o.turn); for (const p of parts) shared.writable(s, t, dirOf(s), s.parts.find(x => x.id === p.id)); list = parts.map(p => put(s, p, t.id)); commit(s) } finally { tidy(current(), dirOf(was)) }
     const near = [...new Set(list.flatMap(l => l.after()))]
     const others = [...new Set(list.map(l => l.part).filter(p => p.tags && !p.replaces && p.turns.length === 1).flatMap(p => project.elsewhere(s, p)))]
     const loose = features(s).length ? list.map(l => l.part).filter(p => !p.tags) : []
@@ -136,12 +140,12 @@ export const commandsOf = {
     const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
     // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
-    const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? `. It is still there when the page is shown as it was. If nobody should see it: remove ${id} --for-good` : ''}`) } },
+    if (!wrong) shared.writable(s, now(s), dirOf(s), l[i]); const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? `. It is still there when the page is shown as it was. If nobody should see it: remove ${id} --for-good` : ''}`) } },
   tag: { use: '"<feature>"|"@<place>" <part or issue>... [--off]   ties them to a feature, or to a place such as an app, so that the page can show all that was done on it. Without any: what is tied to which', run: ([name, ...ids], o) => {
     const s = current(), every = holders(s); if (!name) { const loose = every.filter(x => !x.tags).map(x => x.id); return say(...tagsOf(s).map(([n, l]) => `${n}: ${l.map(x => x.id).join(', ')}`), loose.length ? `Tied to none: ${loose.join(', ')}` : !every.length && 'Nothing yet') }
     if (!ids.length) stop('tag needs the ids of parts or issues. See: show'); const list = ids.map(id => every.find(x => x.id === id) || stop(`There is no part or issue "${id}"`)), n = tie(s, name, list, o.off, project.tagsIn(project.projectOf(s))); commit(s); say(`${n}: ${tagsOf(s).find(([x]) => x === n)?.[1].map(x => x.id).join(', ') || 'nothing any more'}`)
   } },
-  describe: { use: '[file]   { title, details, artifact } as JSON (or on stdin)', run: ([file]) => { const s = current(), { title, details, artifact } = input(file); Object.assign(s, title && { title }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
+  describe: { use: '[file]   { title, details, artifact, shared } as JSON (or on stdin). shared: the name of the project on claude.ai whose sessions all write to it from now on', run: ([file]) => { const s = current(), { title, details, artifact, shared: by } = input(file); if (by !== undefined && !/^[^\n]{1,60}$/.test(typeof by === 'string' ? by.trim() : '')) stop('shared is the name of the project, in at most 60 characters'); Object.assign(s, title && { title }, by && { shared: by.trim() }, artifact && { artifact }, details && { details: { ...s.details, ...details } }); commit(s); say('Saved') } },
   issue: { use: '"<title>" [--text "<more>"] [--attach <picture or JSON file>] [--change <issue>] [--tag "<feature>"] [--turn <turn>]   something found and left, or more on one', run: ([title], o) => { if (!title) stop('An issue needs a title'); return found(title, o, false) } },
   suggest: { use: '<issue> "<what to do>" --text "<how, and what it costs or risks>"   a fix that you know can be done, which the reader can accept on the page. Again for another one. Or --withdraw <fix>', run: async ([id, title], o) => {
     const s = current(), i = issue(s, id), chosen = read(dirOf(s)), l = i.suggestions || []; if (i.asks) stop(`"${i.title}" is a question. Say what you would do in its text`); if (i.fixed) stop(`"${i.title}" is fixed`)
@@ -160,13 +164,13 @@ export const commandsOf = {
     if (!o.text && !o.change) stop('A question needs its context. The reader sees it alone, long after: what it is about, why you ask, what each answer changes, and what you would do. Give it with --text "<context>"')
     return found(title.trim(), o, true)
   } },
-  'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: async () => { const s = current(), n = (s.issues || []).filter(i => !i.asks && i.turns[0] === now(s).id && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; s.told = now(s).id; commit(s); say('Saved', await deaf(s)) } },
+  'no-issues': { use: '   nothing more was found and left in this turn. Those from before stay', run: async () => { const s = current(), n = (s.issues || []).filter(i => !i.asks && i.turns[0] === now(s).id && !i.fixed); if (n.length) stop(`This turn has ${n.map(i => `"${i.title}"`).join(', ')}, so no-issues is not true`); s.issues ||= []; told(s, now(s)); commit(s); say('Saved', await deaf(s)) } },
   fixed: { use: '<issue> [--turn <turn>]', run: ([id], o) => { const s = current(), t = turnOf(s, o.turn), i = issue(s, id); if (i.asks) stop(`"${i.title}" is a question. When the reader answered it in the chat: answered ${id} --said "<their words>"`); if (s.turns.findIndex(x => x.id === i.turns[0]) > s.turns.indexOf(t)) stop(`"${i.title}" was found after "${t.name}", so it was not fixed then`); i.fixed = t.id; told(s, t); commit(s); say(`Fixed: ${id}`) } },
   answered: { use: '<question> --said "<the reader\'s words>"   when they answered it in the chat', run: ([id], o) => { const s = current(), i = issue(s, id); if (!i.asks) stop(`"${i.title}" is an issue, not a question`); if (!o.said) stop('Give the reader\'s words with --said'); Object.assign(i, { fixed: now(s).id, said: o.said }); commit(s); say(`Answered: ${id}`) } },
   choose: { use: `<issue or question> ${Object.keys(choices).join('|')}|none --said "<the reader's words>" [--fix <suggested fix>]`, run: ([id, c], o) => { const s = current(), can = choicesOf(issue(s, id)).sort((a, b) => (b === 'skip') - (a === 'skip')); if (c !== 'none' && !can.includes(c)) stop(`A choice is one of: ${can.join(', ')}, none`); if (!o.said) stop('The reader chooses. Give their words with --said'); const fixes = (issue(s, id).suggestions || []).filter(f => !f.withdrawn).map(f => f.id); if (o.fix !== undefined && (c !== 'next' || !fixes.includes(o.fix))) stop(c !== 'next' ? '--fix goes with next' : `There is no suggested fix "${o.fix}". There are: ${fixes.join(', ') || 'none'}`)
     save(dirOf(s), [[`${s.id}.${id}`, { choice: c === 'none' ? null : c, at: new Date().toISOString(), said: o.said, fix: o.fix }]]); comments.heard(s, id, dirOf(s)); say(`${id}: ${choices[c]?.name || 'no choice'}`) } },
-  comments: { use: '[id]   what the reader wrote on the page and is not answered, each with a picture of the place, and what they want fixed or explained', run: ([id]) => {
-    const s = current(), dir = dirOf(s); if (!id) return say(comments.give(s, dir) || 'No comment waits')
+  comments: { use: '[id] [--all]   what the reader wrote on the page and is not answered, each with a picture of the place, and what they want fixed or explained. --all: in a shared summary, also on what other sessions did', run: ([id], o) => {
+    const s = current(), dir = dirOf(s); if (!id) return say(comments.give(s, dir, false, o.all) || 'No comment waits')
     const c = comment(s, id), a = s.answers?.[c.key]; say(comments.line(c, s, dir) + (a ? '' : comments.before(s, dir, c.on.issue)), a && `      Answered${comments.answered(c, a) ? '' : ', before it was changed'}: ${a.text}`)
   } },
   answer: { use: '<comment> "<what was done, or why not>" [--short "<where it stands>"] [--open]   --short: on an issue, one line that says why, which the page shows when the reader has chosen. On a question it closes it, or not, with --open, when the reader only asked back', run: async ([id, text], o) => { const s = current(), c = comment(s, id); if (!text?.trim()) stop('answer needs what was done, or why not'); const short = o.short?.trim(); if (o.short !== undefined && (!short || short.length > 120 || short.includes('\n'))) stop('--short is one line of at most 120 characters')
@@ -221,13 +225,13 @@ export const commandsOf = {
     say(`${name}: ${p.turns.length} sessions, ${fresh.length} of them new or newer. Pictures: ${found.length}`, away.length > missing.length && `Only in the project's artifact: ${away.length - missing.length}. The page does without them here, so leave them there.`, missing.length && `Neither here nor in the project's artifact: ${missing.map(i => 'img/' + i).join(', ')}. Get them from the artifact of their session, and gather again.`)
   } },
   page: { use: '[folder] [--all] [--project]   the page as files, for an artifact, and which of them to publish: what is not there yet, or all. With a folder they are copied there. --project: the page of the project', run: ([folder], o) => {
-    const name = o.project && projectHere(), p = name && project.collect(name), s = p ? { ...p, ...project.about(name) } : current(), dir = p ? project.folderOf(name) : dirOf(s), f = path.join(dir, 'index.html'); fs.mkdirSync(dir, { recursive: true })
-    if (p && !p.turns.length) stop(`No session has done anything in the project "${name}" yet`); fs.writeFileSync(f, p ? page({ project: p }) : only(s)); const to = folder ? path.resolve(cwd, folder) : away() && path.join(beside(), '.living-summary', s.id), { files, remove } = p ? artifact.packProject(p, name, { ...o, to }) : artifact.pack(s, { ...o, to }), old = !o.all && (s.artifact || (p && s.there && 'the artifact that its state.json came from'))
-    say(!to && f, `Publish these ${files.length} files${old ? ` to ${old}` : ` as a new artifact with the title "${artifact.titled(p ? name : s.title)}"${p ? '' : `, or "${artifact.titled('<session name>')}" if you know what this session is called`}`}:`, JSON.stringify(files), `With the label, each time, since a search finds it by that: ${p ? artifact.projectLabel(name) : artifact.label(s.repo, s.branches.includes(at.branch) ? at.branch : s.branches.at(-1))}`, files.length > artifact.MOST && `One publish takes ${artifact.MOST} files, so begin with index.html, and send state.json last: it says which pictures are there.`, remove.length && `Remove: ${JSON.stringify(remove)}`, !old && !p && `Then declare its capabilities, all at once: ${JSON.stringify(may)}`, `When it is there: published <its address>${p ? ' --project' : ''}`)
+    const name = o.project && projectHere(), p = name && project.collect(name), s = p ? { ...p, ...project.about(name) } : current(); const common = s.shared && shared.baseOf(dirOf(s)); if (common && !s.live) stop('Other sessions may have published since. First take in what they did: note the version that is live, download its state.json, and catch-up <file> --live <version>'); const dir = p ? project.folderOf(name) : dirOf(s), f = path.join(dir, 'index.html'); fs.mkdirSync(dir, { recursive: true })
+    if (p && !p.turns.length) stop(`No session has done anything in the project "${name}" yet`); fs.writeFileSync(f, p ? page({ project: p }) : only(s)); const to = folder ? path.resolve(cwd, folder) : away() && path.join(beside(), '.living-summary', s.id), { files, remove } = p ? artifact.packProject(p, name, { ...o, to }) : artifact.pack(s, { ...o, to }), old = !o.all && (s.artifact || ((p ? s.there : common) && 'the artifact that its state.json came from'))
+    say(!to && f, `Publish these ${files.length} files${old ? ` to ${old}` : ` as a new artifact with the title "${artifact.titled(p ? name : s.shared || s.title)}"${p || s.shared ? '' : `, or "${artifact.titled('<session name>')}" if you know what this session is called`}`}:`, JSON.stringify(files), s.live && `Only over the version ${s.live}: give it as the base version, and never a newer one. If that is refused, another session was first. Then catch-up again, and page.`, `With the label, each time, since a search finds it by that: ${p ? artifact.projectLabel(name) : artifact.labelOf(s, s.branches.includes(at.branch) ? at.branch : s.branches.at(-1))}`, files.length > artifact.MOST && `One publish takes ${artifact.MOST} files, so begin with index.html, and send state.json last: it says which pictures are there.`, remove.length && `Remove: ${JSON.stringify(remove)}`, !old && !p && `Then declare its capabilities, all at once: ${JSON.stringify(may)}`, `When it is there: published <its address>${p ? ' --project' : ''}`)
   } },
   published: { use: '<address> [--project]   the files that page named last are in the artifact at this address now', run: ([address], o) => { if (!/^https:\/\//.test(address || '')) stop('published needs the address of the artifact')
     if (o.project) { const name = projectHere(), there = artifact.packed(project.folderOf(name)); project.keepAbout({ ...project.about(name), artifact: address, there }); return say('Saved. The pages of the sessions link to it from now on.') }
-    const s = current(); s.there = artifact.packed(dirOf(s)); s.artifact = address; commit(s); say(`Saved. ${s.there.length} ${s.there.length === 1 ? 'picture is' : 'pictures are'} there.`) } },
+    const s = current(); s.there = artifact.packed(dirOf(s)); s.artifact = address; delete s.live; commit(s); artifact.settle(dirOf(s)); say(`Saved. ${s.there.length} ${s.there.length === 1 ? 'picture is' : 'pictures are'} there.`) } },
   restore: { use: '<file or folder>... [--another]   a summary from the files of its artifact, on a computer that does not have it: state.json and what there is of img/, under any names. Again with more pictures: adds them', run: (from, o) => {
     if (!from.length) stop('restore needs the files, or the folder they are in')
     const got = artifact.unpackOne(from.map(f => path.resolve(cwd, f))), has = all().find(s => s.id === got.summary.id), more = s => { const l = lost(s, dirOf(s)); return l.length && `Not on this computer: ${l.map(i => 'img/' + i).join(', ')}. The page does without them. To compare with one, or to put it in the picture for the chat, get it from the artifact and restore again.` }
@@ -235,8 +239,17 @@ export const commandsOf = {
     free(o); if (kept.includes(got.summary.id)) stop(`A summary cannot be named "${got.summary.id}"`)
     // Drawn before it is saved, so that nothing is kept that cannot be shown. It belongs to the branch that is worked on here.
     const s = { ...got.summary, repo: at.repo, branches: [...new Set([...(got.summary.branches || []), at.branch])], there: Object.keys(got.pictures) }; page({ summaries: [s], choices: got.choices, comments: got.comments })
-    artifact.putBack(got.found, dirOf(s)); artifact.keepState(got, dirOf(s)); if (s.project && !at.folder && project.projectAt(at) !== s.project) project.nameIt(at.repo, { project: s.project, ...(s.from && { place: s.from }) }); save(dirOf(s), Object.entries(got.choices)); comments.save(dirOf(s), Object.entries(got.comments)); commit(s); for (const p of holders(s)) drawn(s, p.attachments)
+    artifact.putBack(got.found, dirOf(s)); artifact.keepState(got, dirOf(s)); shared.keepBase(dirOf(s), got); if (s.project && !at.folder && project.projectAt(at) !== s.project) project.nameIt(at.repo, { project: s.project, ...(s.from && { place: s.from }) }); save(dirOf(s), Object.entries(got.choices)); comments.save(dirOf(s), Object.entries(got.comments)); commit(s); for (const p of holders(s)) drawn(s, p.attachments)
     say(`Restored ${s.id}: ${s.title}`, more(s), 'What the reader wrote since is in the artifact\'s database. Go on with: turn "<name>"')
+  } },
+  'catch-up': { use: '<file or folder>... --live <version>   in a shared summary: takes in what other sessions published, from the state.json of the version that is live. Before each page', run: (from, o) => {
+    if (!from.length || !o.live?.trim()) stop('catch-up needs state.json, and with --live the version of the artifact that it is from'); const s = current(), dir = dirOf(s); if (!s.shared) stop('Only this session writes to this summary. For one that several write to: describe with { "shared": "<project>" }')
+    const got = artifact.unpackOne(from.map(f => path.resolve(cwd, f))); if (got.summary.id !== s.id) stop(`That is "${got.summary.title}" (${got.summary.id}), and not ${s.id}`)
+    const { s: all, notes } = shared.together(shared.commonBase(dir, got), s, got.summary), old = s.turns.map(t => t.id), fresh = all.turns.filter(t => !old.includes(t.id))
+    // All of it is drawn and checked before any of it is kept. The base comes last: until then the same can be done again.
+    only(all); save(dir, Object.entries(got.choices)); comments.save(dir, Object.entries(got.comments)); all.there = Object.keys(got.pictures); all.live = o.live.trim(); commit(all); artifact.putBack(got.found, dir); shared.keepBase(dir, got); shared.forgetWritten(dir); artifact.keepState(got, dir); tidy(all, dir)
+    const kept = n => { const f = path.join(dir, 'theirs', slug(n.id) + '.json'); writeJson(f, n.theirs); return f }
+    say(fresh.length ? `New from other sessions: ${fresh.map(t => t.name).join(', ')}` : 'No new turn from other sessions', ...notes.map(n => `- ${n.text}${n.theirs ? `: ${kept(n)}` : ''}`), `Now: page, and publish over the version ${all.live}`)
   } },
   site: { use: '<new folder> [--comments]   a copy for any website, with the apps in it. Read it through before others can see it', run: ([to], o) => {
     if (!to) stop('site needs a new folder'); const whole = current(), from = dirOf(whole), { own: s, gone } = withApps(whole, from), out = path.resolve(cwd, to); if (fs.existsSync(out)) stop(`${out} is there already. Give a new folder`)
@@ -261,7 +274,7 @@ const pane = () => away() ? 'Only you reach this address: the reader\'s browser 
 const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '.git' ? path.dirname(at.repo) : at.repo)
 // What the page needs in an artifact: a place for what the reader writes, where only the owner and editors write, and a way to send it.
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
-const flags = ['all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at', 'shared'], comments: ['all'], 'catch-up': ['live'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)
