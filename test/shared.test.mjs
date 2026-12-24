@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { desk, git, temp } from './desk.mjs'
 import { together } from '../skills/living-summary/src/shared.mjs'
+import { versions } from '../skills/living-summary/src/history.mjs'
 import { page } from '../skills/living-summary/src/page.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8')), link = 'https://claude.ai/artifact/x', cloud = id => ({ CLAUDE_CODE_REMOTE: 'true', CLAUDE_CODE_PROJECTS_SESSION: '1', CLAUDE_CODE_REMOTE_SESSION_ID: id })
@@ -61,7 +62,7 @@ test('when both change the same part, theirs is the one before, and the agent is
   const { a, one, two, bill } = await team(t); for (const [d, n] of [[one, 'One'], [two, 'Two']]) { await d.ok(['turn', n]); await d.ok(['add'], { id: bill, title: 'Bill of ' + n }) }
   await one.ok(['add'], { id: bill, text: 'Second' }); await sync(one, a); const out = await sync(two, a), p = a.state().summary.parts[0]
   assert.match(out, new RegExp(`also changed ${bill} \\(title\\)`)); assert.equal(json(out.match(/theirs: (.*)$/m)[1]).title, 'Bill of One'); assert.equal(p.title, 'Bill of Two'); assert.equal(p.text, 'Second'); assert.deepEqual(p.was.map(w => w.title), ['Bill', 'Bill of One']); assert.equal(p.turns.length, 3)
-  await two.no(/There is no part "new-one" here/, ['add'], { id: 'new-one', title: 'X', kind: 'new' })
+  await two.ok(['turn', 'Three']); await two.no(/There is no part "new-one" here/, ['add'], { id: 'new-one', title: 'X', kind: 'new' })
 })
 test('what one session removed for good does not come back from another', async t => {
   const { a, one, two, bill } = await team(t); await two.ok(['turn', 'Two']); await two.ok(['add'], { id: bill, text: 'Secret and more' }); await one.ok(['turn', 'One']); await one.ok(['remove', bill, '--for-good']); await sync(one, a)
@@ -72,7 +73,7 @@ test('each session has its own turn, issues and comments, and only they stop its
   await one.ok(['turn', 'Photo']); assert.match((await one.run(['check'])).out, /"Photo" says nothing/); const lock = id(await one.ok(['add'], { kind: 'new', title: 'Lock' })), slow = id(await one.ok(['issue', 'Slow photo'])); await sync(one, a)
   await two.ok(['turn', 'Pay']); await two.ok(['no-issues']); await sync(two, a); await two.ok(['check']); assert.match((await one.run(['check'])).out, /Slow photo/)
   // The latest turn on the page is another session's, and what is added still goes to its own.
-  await catchUp(one, a); const more = id(await one.ok(['add'], { kind: 'new', title: 'More' })), s = one.saved(); assert.deepEqual(s.parts.find(p => p.id === more).turns, [s.turns.find(x => x.name === 'Photo').id])
+  await catchUp(one, a); const more = id(await one.ok(['issue', 'More'])), s = one.saved(); await one.ok(['remove', more]); assert.deepEqual(s.issues.find(i => i.id === more).turns, [s.turns.find(x => x.name === 'Photo').id])
   const said = { id: `city-bikes.k3f9`, data: { text: 'Larger', on: { part: lock }, at: '2026-01-01T10:00:00.000Z' } }; for (const d of [boss, one, two]) { await d.run(['catch-up', a.down(), '--live', a.version]); fs.writeFileSync(path.join(d.cwd, 'got'), JSON.stringify(said)); await d.ok(['take', 'got']) }
   assert.match(await one.ok(['comments']), /Larger/); const other = await two.ok(['comments']); assert.doesNotMatch(other, /Larger/); assert.match(other, /1 thing on what other sessions did[\s\S]*--all/); assert.match(await boss.ok(['comments', '--all']), /Larger/); await two.ok(['check'])
   // The coordinator may choose for the reader, in their words, and answer.
@@ -106,4 +107,34 @@ test('field by field, and for what is taken away', () => {
   const d = run({ details: { Done: ['m'] }, title: 'M', answers: { 's.k': { text: 'm' } } }, { details: { Asked: 't' }, title: 'T', answers: { 's.l': { text: 't' } } }); assert.deepEqual(d.s.details, { Asked: 't', Done: ['m'] }); assert.equal(d.s.title, 'M'); assert.equal(Object.keys(d.s.answers).length, 2); assert.equal(d.notes.length, 1)
   // The same twice changes nothing.
   const again = together(base, together(base, base, base).s, base); assert.deepEqual(again.s, together(base, base, base).s)
+})
+const changed = async (d, bill, title) => d.ok(['add'], { id: bill, title })
+test('the version of another session stays in the history, whichever turn began first and whichever was published first', async t => {
+  for (const first of ['one', 'two']) {
+    const { a, one, two, bill } = await team(t), by = { one, two }, last = first === 'one' ? 'two' : 'one'; for (const n of ['one', 'two']) { await by[n].ok(['turn', 'Turn ' + n]); await changed(by[n], bill, 'Bill of ' + n) }
+    await sync(by[first], a); await sync(by[last], a); const s = a.state().summary, p = s.parts[0]; assert.deepEqual([...p.was, p].map(x => x.title), ['Bill', 'Bill of ' + first, 'Bill of ' + last])
+    // Each is what the page shows as it was after that turn.
+    assert.deepEqual(versions(s, p).map(x => [x.v.title, x.from, x.until]), [['Bill', 0, 1], ['Bill of ' + first, 1, 2], ['Bill of ' + last, 2, undefined]]); assert.deepEqual(s.turns.map(x => x.at), s.turns.map(x => x.at).sort())
+  }
+})
+test('a turn that was begun before another session published goes on after it, also in what is changed later', async t => {
+  const { a, one, two, bill } = await team(t); await one.ok(['turn', 'One']); await two.ok(['turn', 'Two']); await changed(two, bill, 'Bill of two'); await sync(two, a); await catchUp(one, a); await changed(one, bill, 'Bill of one'); await sync(one, a)
+  const s = a.state().summary; assert.deepEqual(versions(s, s.parts[0]).map(x => x.v.title), ['Bill', 'Bill of two', 'Bill of one'])
+})
+test('nothing is changed in a turn that is published, so that another session\'s version is never replaced in one before it', async t => {
+  const { a, one, two, bill } = await team(t); await one.ok(['turn', 'One']); await changed(one, bill, 'Bill of one'); await sync(one, a); await one.no(/is published[\s\S]*turn "<name>"/, ['add'], { id: bill, title: 'Again' }); await one.no(/is published/, ['remove', bill]); await one.ok(['no-issues'])
+  await catchUp(two, a); await two.ok(['turn', 'Two']); await changed(two, bill, 'Bill of two'); await sync(two, a); await catchUp(one, a); await one.no(/is published/, ['add'], { id: bill, title: 'Again' }); await one.ok(['turn', 'One more']); await changed(one, bill, 'Again'); await sync(one, a)
+  const s = a.state().summary; assert.deepEqual(versions(s, s.parts[0]).map(x => x.v.title), ['Bill', 'Bill of one', 'Bill of two', 'Again'])
+  // One that is put in for an earlier time does not replace it either.
+  await two.ok(['turn', 'Long ago', '--at', '2026-01-01 10:00']); await catchUp(two, a); assert.equal(two.saved().turns[0].name, 'Long ago'); await two.no(/Another session changed/, ['add', '--turn', 'Long ago'], { id: bill, title: 'Old' })
+})
+test('also when it was published and nobody said so, the other version is kept, and the agent is told', async t => {
+  const { a, one, two, bill } = await team(t); await one.ok(['turn', 'One']); await changed(one, bill, 'Bill of one'); await catchUp(one, a); assert.ok(a.publish(await one.ok(['page', 'out']))); await two.ok(['turn', 'Two']); await catchUp(two, a); await changed(two, bill, 'Bill of two'); await send(two, a)
+  await changed(one, bill, 'Again'); assert.match(await sync(one, a), /also changed/); const s = a.state().summary, p = s.parts[0]; assert.deepEqual([...p.was, p].map(x => x.title), ['Bill', 'Bill of one', 'Bill of two', 'Again']); assert.equal(versions(s, p).at(-1).v.title, 'Again')
+})
+test('what is removed for good does not come back when the page that had it was published and nobody said so', async t => {
+  const { a, one } = await team(t); await one.ok(['turn', 'One']); const secret = id(await one.ok(['add'], { kind: 'new', title: 'Secret' })); await catchUp(one, a); assert.ok(a.publish(await one.ok(['page', 'out'])))
+  await one.ok(['remove', secret, '--for-good']); for (let n = 0; n < 2; n++) assert.equal(a.publish(await one.ok(['page', 'out'])), false); await sync(one, a); assert.doesNotMatch(fs.readFileSync(a.file, 'utf8'), /Secret/); assert.deepEqual(titles(one.saved()), ['Bill'])
+  // The same when it was said of the wrong page.
+  await one.ok(['turn', 'More']); const other = id(await one.ok(['add'], { kind: 'new', title: 'Private' })); await catchUp(one, a); assert.ok(a.publish(await one.ok(['page', 'out']))); await one.ok(['remove', other, '--for-good']); await one.ok(['page', 'out']); await one.ok(['published', link]); await sync(one, a); assert.doesNotMatch(fs.readFileSync(a.file, 'utf8'), /Private/)
 })

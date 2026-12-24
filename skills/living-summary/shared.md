@@ -11,7 +11,7 @@ For a project where a coordinator gives work to sessions. The reader talks mostl
 
 ## In a turn that changes something
 
-1. `living-summary turn "<name>"`. Each session has turns of its own, and what you add goes to your latest, whatever others did meanwhile.
+1. `living-summary turn "<name>"`. Each session has turns of its own, and what you add goes to your latest, whatever others did meanwhile. Once it is published, `add` and `remove` need a new one: others may have gone on from there.
 2. Work and `add` as always. Leave out `id` for a new part, issue or turn: each gets one that no other session can have. Before you add, look at `living-summary show`: when a part about the same thing is there, change that one, whoever made it.
 3. **Publish in this order, each time:**
    1. Note the version of the artifact that is live. A tool that reads the file and says its version does both at once. Else the version comes first.

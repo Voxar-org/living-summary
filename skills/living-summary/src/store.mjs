@@ -1,5 +1,5 @@
 // Where summaries are kept: a folder for each task, outside every repository, so that nothing of them is committed by mistake.
-// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them), and base.json (shared.mjs). <home>/data/ has what is known of each project's data, <home>/past/ the pictures from sessions, and <home>/removed/ the summaries that were made by mistake.
+// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them), and base.json and written.json (shared.mjs). <home>/data/ has what is known of each project's data, <home>/past/ the pictures from sessions, and <home>/removed/ the summaries that were made by mistake.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

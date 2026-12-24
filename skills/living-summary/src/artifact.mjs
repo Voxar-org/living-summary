@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { choices, comments, dirOf, projectName, readJson, writeJson } from './store.mjs'
 import { lost, pictures } from './pictures.mjs'
-import { keepBase, nextLog } from './shared.mjs'
+import { keepBase, keepWritten, nextLog } from './shared.mjs'
 import { goodCopy } from './attachments/live.mjs'
 import { about, folderOf, fromOf, gatherPictures, projectOf, sessions, share } from './project.mjs'
 // A shared summary is 2: an older version of the tool, which would publish over what others wrote, does not take it.
@@ -39,14 +39,13 @@ function packIn(dir, s, there = [], state, { all = false, to } = {}) {
 }
 // A summary without what is only true on this computer, and with what only this computer knows: its project and its repository, by name.
 const abroad = s => { const { repo, session, there, live, ...summary } = s; return { ...summary, project: projectOf(s), from: fromOf(s) } }
-export const pack = (s, o) => { const dir = dirOf(s); return packIn(dir, s, s.there, { ...(s.shared && { state: SHARED, log: nextLog(dir) }), summary: abroad(s), choices: readJson(choices(dir), {}), comments: readJson(comments(dir), {}) }, o) }
+export const pack = (s, o) => { const dir = dirOf(s), out = packIn(dir, s, s.there, { ...(s.shared && { state: SHARED, log: nextLog(dir) }), summary: abroad(s), choices: readJson(choices(dir), {}), comments: readJson(comments(dir), {}) }, o); if (s.shared) keepWritten(dir, readJson(stateIn(dir))); return out }
 export function packProject(p, name, o) { const { there, ...project } = about(name); gatherPictures(p, name); return packIn(folderOf(name), p, there, { project, sources: sessions(name).map(x => share(x, name)).map(({ s, chosen }) => ({ summary: s.repo ? abroad(s) : s, choices: chosen })) }, o) }
 // The pictures that were in what was packed last, in this folder.
 export const packed = dir => Object.keys((readJson(stateIn(dir)) || fail('Nothing was written to publish yet. First: page')).pictures)
 
 // What was packed last is in the artifact now, so both have it in common.
 export const settle = dir => keepBase(dir, readJson(stateIn(dir)))
-export const written = dir => readJson(stateIn(dir))
 
 // What was downloaded has names of its own, so each file is known by what is in it.
 const filesIn = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.join(f.parentPath, f.name))

@@ -110,7 +110,7 @@ export const commandsOf = {
   turn: { use: '"<name>" [--at <time>]   with a time: one that happened then, or a new time for one that is there', run: async ([name], o) => {
     const s = current(); if (at.branch && !on && !s.branches.includes(at.branch)) s.branches.push(at.branch)
     if (o.at !== undefined) {
-      const was = s.turns.find(t => t.name.toLowerCase() === name?.trim().toLowerCase()), t = was || newTurn(s, name); t.at = when(o); putIn(s.turns, t); commit(s); const none = s.turns.filter(x => !x.at).map(x => x.name)
+      const was = s.turns.find(t => t.name.toLowerCase() === name?.trim().toLowerCase()), t = was || newTurn(s, name); t.at = when(o); if (s.shared) t.past = true; putIn(s.turns, t); commit(s); const none = s.turns.filter(x => !x.at).map(x => x.name)
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
     putIn(s.turns, { ...newTurn(s, name), at: when(o) }); commit(s); const every = waiting(s), w = { answer: every.answer.filter(i => shared.ours(s, i)), decide: every.decide.filter(i => shared.ours(s, i)) }, rest = every.answer.length + every.decide.length - w.answer.length - w.decide.length
@@ -118,7 +118,7 @@ export const commandsOf = {
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
-    try { const parts = await takeLive([input(file)].flat().map(renamed), holders(was), dirOf(was), cwd); s = current(); t = turnOf(s, o.turn); list = parts.map(p => put(s, p, t.id)); commit(s) } finally { tidy(current(), dirOf(was)) }
+    try { const parts = await takeLive([input(file)].flat().map(renamed), holders(was), dirOf(was), cwd); s = current(); t = turnOf(s, o.turn); for (const p of parts) shared.writable(s, t, dirOf(s), s.parts.find(x => x.id === p.id)); list = parts.map(p => put(s, p, t.id)); commit(s) } finally { tidy(current(), dirOf(was)) }
     const near = [...new Set(list.flatMap(l => l.after()))]
     const others = [...new Set(list.map(l => l.part).filter(p => p.tags && !p.replaces && p.turns.length === 1).flatMap(p => project.elsewhere(s, p)))]
     const loose = features(s).length ? list.map(l => l.part).filter(p => !p.tags) : []
@@ -140,7 +140,7 @@ export const commandsOf = {
     const s = current(), wrong = (s.issues || []).find(x => x.id === id), l = wrong ? s.issues : s.parts, i = l.findIndex(p => p.id === id); if (i < 0) stop(`There is no part or issue "${id}"`)
     // An issue holds a pull request, so what the reader may have seen is not taken away behind their back.
     if (wrong && read(dirOf(s))[`${s.id}.${id}`]?.choice) stop('The reader has chosen for this issue. It stays'); if (wrong && wrong.turns[0] !== now(s).id) stop('This issue is from an earlier turn. When it is no longer true: fixed <issue>')
-    const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? `. It is still there when the page is shown as it was. If nobody should see it: remove ${id} --for-good` : ''}`) } },
+    if (!wrong) shared.writable(s, now(s), dirOf(s), l[i]); const kept = wrong ? void l.splice(i, 1) : takeOut(s, i, now(s).id); commit(s); tidy(s, dirOf(s)); say(`Removed ${id}${kept ? `. It is still there when the page is shown as it was. If nobody should see it: remove ${id} --for-good` : ''}`) } },
   tag: { use: '"<feature>"|"@<place>" <part or issue>... [--off]   ties them to a feature, or to a place such as an app, so that the page can show all that was done on it. Without any: what is tied to which', run: ([name, ...ids], o) => {
     const s = current(), every = holders(s); if (!name) { const loose = every.filter(x => !x.tags).map(x => x.id); return say(...tagsOf(s).map(([n, l]) => `${n}: ${l.map(x => x.id).join(', ')}`), loose.length ? `Tied to none: ${loose.join(', ')}` : !every.length && 'Nothing yet') }
     if (!ids.length) stop('tag needs the ids of parts or issues. See: show'); const list = ids.map(id => every.find(x => x.id === id) || stop(`There is no part or issue "${id}"`)), n = tie(s, name, list, o.off, project.tagsIn(project.projectOf(s))); commit(s); say(`${n}: ${tagsOf(s).find(([x]) => x === n)?.[1].map(x => x.id).join(', ') || 'nothing any more'}`)
@@ -245,9 +245,9 @@ export const commandsOf = {
   'catch-up': { use: '<file or folder>... --live <version>   in a shared summary: takes in what other sessions published, from the state.json of the version that is live. Before each page', run: (from, o) => {
     if (!from.length || !o.live?.trim()) stop('catch-up needs state.json, and with --live the version of the artifact that it is from'); const s = current(), dir = dirOf(s); if (!s.shared) stop('Only this session writes to this summary. For one that several write to: describe with { "shared": "<project>" }')
     const got = artifact.unpackOne(from.map(f => path.resolve(cwd, f))); if (got.summary.id !== s.id) stop(`That is "${got.summary.title}" (${got.summary.id}), and not ${s.id}`)
-    const { s: all, notes } = shared.together(shared.commonBase(dir, artifact.written(dir), got), s, got.summary), old = s.turns.map(t => t.id), fresh = all.turns.filter(t => !old.includes(t.id))
+    const { s: all, notes } = shared.together(shared.commonBase(dir, got), s, got.summary), old = s.turns.map(t => t.id), fresh = all.turns.filter(t => !old.includes(t.id))
     // All of it is drawn and checked before any of it is kept. The base comes last: until then the same can be done again.
-    only(all); save(dir, Object.entries(got.choices)); comments.save(dir, Object.entries(got.comments)); all.there = Object.keys(got.pictures); all.live = o.live.trim(); commit(all); artifact.putBack(got.found, dir); shared.keepBase(dir, got); artifact.keepState(got, dir); tidy(all, dir)
+    only(all); save(dir, Object.entries(got.choices)); comments.save(dir, Object.entries(got.comments)); all.there = Object.keys(got.pictures); all.live = o.live.trim(); commit(all); artifact.putBack(got.found, dir); shared.keepBase(dir, got); shared.forgetWritten(dir); artifact.keepState(got, dir); tidy(all, dir)
     const kept = n => { const f = path.join(dir, 'theirs', slug(n.id) + '.json'); writeJson(f, n.theirs); return f }
     say(fresh.length ? `New from other sessions: ${fresh.map(t => t.name).join(', ')}` : 'No new turn from other sessions', ...notes.map(n => `- ${n.text}${n.theirs ? `: ${kept(n)}` : ''}`), `Now: page, and publish over the version ${all.live}`)
   } },
