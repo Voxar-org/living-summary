@@ -88,3 +88,15 @@ test('what matters in a pair can be circled by whoever makes it, also when nearl
   const dir = temp(t, 'ls-mark-'), f = n => path.join(dir, n); for (const [n, c] of [['a.png', 'white'], ['b.png', 'black']]) magick(['-size', '60x60', 'xc:' + c, f(n)])
   const d = takeIn({ type: 'pair', what: 'White replaced by black', page: 'on the page', before: 'a.png', now: 'b.png', mark: { now: [[5, 5, 20, 20]] } }, f('s'), dir); assert.deepEqual(d.circles, { before: [], now: [[5, 5, 20, 20]] })
 })
+// A phone makes the whole page as wide as the widest thing on it, so one address too long leaves a margin beside all the rest.
+const address = 'https://example.com/artifact/' + 'a-long-address-with-no-place-to-break_'.repeat(4), longer = x => ({ ...x, title: x.title + ' ' + address, text: address })
+const wordy = [{ type: 'quote', who: 'Rider', text: address }, { type: 'decision', before: { question: 'Where?', answers: [{ if: 'Here', then: 'It ends' }] }, now: { question: address, answers: [{ if: address, then: address }] } }, { type: 'picture', what: address, size: [360, 640], img: shot('#cde') }, table({ name: address, cells: ['yes', { v: 'yes', text: address }] }),
+  // These keep their labels on one line.
+  { type: 'timeline', unit: 's', max: 2, tracks: [{ name: address, marks: [{ at: 0, text: address }] }] }]
+for (const w of [1280, 765, 390]) test('a long web address breaks and never makes the page wider than the screen, at ' + w, async t => {
+  const f = path.join(temp(t, 'ls-page-'), 'index.html'), c = await browser.createBrowserContext(), p = await c.newPage(), touch = w < 500; t.after(() => c.close())
+  fs.writeFileSync(f, page({ summaries: [{ ...task, title: longer(task).title, details: { Asked: address }, parts: [longer({ kind: 'new', title: 'Return', turns: ['return'], attachments: wordy })], issues: task.issues.map(longer) }] }))
+  await p.setViewport({ width: w, height: 800, hasTouch: touch, isMobile: touch }); await p.goto(pathToFileURL(f).href)
+  const r = await p.evaluate(() => ({ wide: [innerWidth, document.documentElement.scrollWidth], cut: [...document.querySelectorAll('h1,h2,.part>p,.issue p,.issue b,.quote p,.node,figcaption,.table *')].filter(e => e.checkVisibility() && !e.closest('.time')).filter(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > document.documentElement.clientWidth }).map(e => e.outerHTML.slice(0, 80)) }))
+  assert.deepEqual(r, { wide: [w, w], cut: [] })
+})
