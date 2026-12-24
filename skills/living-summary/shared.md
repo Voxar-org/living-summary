@@ -50,6 +50,6 @@ The page tells how the project is, so it must not show as done what may be dropp
 
 ## Who answers the reader
 
-- **A session** handles the comments, choices and answers on its own turns. `living-summary comments` prints those, and says how many there are for others. Its pull request waits only for its own.
+- **A session** handles the comments, choices and answers on its own turns. `living-summary comments` prints those, and says how many there are for others. None of it holds a pull request, since the reader chooses for the whole project when it suits them: `living-summary check` says what is still open from your turns, and you name it when you ask to open one. What it does wait for is yours to do: say what you found and left, or `no-issues`.
 - **The coordinator** handles the rest, since "Send now" and the reader come to it: `living-summary comments --all`. It answers by itself, or passes one on to the session that did the work, but never both, or it is done twice. For a session that is over, it is always the coordinator, also for issues left for later.
 - Both take in the collections `choices`, `comments` and `seen` before. What the reader chose or said in the chat goes with `send`, like the rest.

@@ -141,7 +141,7 @@ Each issue has four buttons and a comment box on the page. There is no choice un
 - **In the reader's words,** as an issue is. The title says what is done: "Search by address too".
 - One that no longer holds: `living-summary suggest <issue> --withdraw <fix>`. What they accepted stays as it was. If they accept one in the chat: `living-summary choose <issue> next --fix <fix> --said "<their words>"`.
 
-**Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well.
+**Before a pull request:** `living-summary check`. Open none while it says no, in any way, also when you are asked to: say what it waits for. Where this is installed as a plugin, a hook stops the command as well. In a summary that a project shares, what waits for the reader does not hold it: `shared.md`.
 
 ## When a summary was not kept from the start
 

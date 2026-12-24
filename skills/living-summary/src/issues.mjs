@@ -4,12 +4,14 @@ import { bubble, esc, by, shape, shapes } from './html.mjs'
 import { draw } from './attachments/index.mjs'
 // No name says when, since that depends on whether the agent listens. next: the name it is saved under.
 export const choices = {
-  next: { name: 'Fix', says: 'The agent gets it at once when it listens, else in its next turn. A pull request waits until it is fixed' },
+  next: { name: 'Fix', says: 'The agent gets it at once when it listens, else in its next turn' },
   later: { name: 'Fix later', says: 'After the pull request, or in another session. You get a reminder' },
   no: { name: 'Don’t fix', says: 'Leave it as it is' },
   explain: { name: 'Explain more', says: 'You get more detail, context or pictures first, and then choose' },
   skip: { name: 'Skip', says: 'Not important, or you do not want to answer. The agent goes on without it' },
 }
+// Only a session's own summary holds a pull request. One that a whole project shares does not.
+const saysOf = (s, c) => choices[c].says + (c === 'next' && !s.shared ? '. A pull request waits until it is fixed' : '')
 // What can be chosen for an issue, or for a question.
 export const choicesOf = i => Object.keys(choices).filter(c => i.asks ? c === 'explain' || c === 'skip' : c !== 'skip')
 const word = '[a-z0-9]+(?:-[a-z0-9]+)*', id = new RegExp(`^${word}$`)
@@ -56,7 +58,7 @@ function row(i, s, chosen) {
   const nth = t => s.turns.findIndex(x => x.id === t), spans = `${i.tags ? ` data-tags="${esc(JSON.stringify(i.tags))}"` : ''} data-from="${nth(i.turns[0])}"${i.fixed ? ` data-fixed="${nth(i.fixed)}"` : ''}`
   const what = `<div><b>${esc(i.title)}</b>${i.text ? `<p>${esc(i.text)}</p>` : ''}${i.said ? `<p class="reader">${esc(i.said)}</p>` : ''}</div>`, t = by({ turns: turnsOf(i) }), drawings = (i.attachments || []).map(draw).join('')
   if (i.fixed) return `<li class="issue" data-about="${i.id}"${spans}${t}${i.asks ? ' data-answered' : ''}><span class="stand" aria-hidden="true">${shape('yes')}</span>${what}<span class="fixed">${i.asks ? 'Answered' : 'Fixed'}</span>${drawings}${thread}${box(i)}</li>`
-  return `<li class="issue" data-about="${i.id}"${spans}${t}${i.asks ? ' data-asks' : ''} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"${accepted ? ` data-fix="${esc(accepted.id)}"` : ''}${i.explained ? ` data-explained="${esc(i.explained)}"` : ''}><span class="stand">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${choicesOf(i).map(c => [c, choices[c]]).map(([c, { name, says }]) => `<button type="button" data-choose="${c}" title="${says}" disabled aria-pressed="${c === choice}">${name}</button>`).join('')}</div>${drawings}${suggested(i, accepted)}${thread}${box(i)}</li>`
+  return `<li class="issue" data-about="${i.id}"${spans}${t}${i.asks ? ' data-asks' : ''} data-issue="${keyOf(s, i)}" data-choice="${choice || ''}" data-at="${esc(at)}"${accepted ? ` data-fix="${esc(accepted.id)}"` : ''}${i.explained ? ` data-explained="${esc(i.explained)}"` : ''}><span class="stand">${icons}</span>${what}<div class="choose" role="group" aria-label="${esc(i.title)}">${choicesOf(i).map(c => `<button type="button" data-choose="${c}" title="${saysOf(s, c)}" disabled aria-pressed="${c === choice}">${choices[c].name}</button>`).join('')}</div>${drawings}${suggested(i, accepted)}${thread}${box(i)}</li>`
 }
 // The list of one summary, and what always says how much of it is left.
 export function issues(s, chosen = {}) {
@@ -71,7 +73,7 @@ export function issues(s, chosen = {}) {
     for (const t of turnsOf(i)) if (!s.turns.some(x => x.id === t)) throw new Error(`${say}: there is no turn "${t}"`)
   }
   const list = (name, says, l) => l.length ? `<section class="part issues" data-t="${esc([...new Set(l.flatMap(turnsOf))].join(' '))}"><h2>${name}</h2><p>${says}</p><ul class="card">${l.map(i => row(i, s, chosen)).join('')}</ul><p role="status"></p></section>` : ''
-  return `${list('Questions for you', 'Answer in the box, or skip what does not matter. A pull request waits until then.', s.issues.filter(i => i.asks))}${list('Issues found', 'A pull request waits until you have chosen for each, and the ones to fix are fixed.', s.issues.filter(i => !i.asks))}
+  return `${list('Questions for you', `Answer in the box, or skip what does not matter.${s.shared ? '' : ' A pull request waits until then.'}`, s.issues.filter(i => i.asks))}${list('Issues found', s.shared ? 'Choose for each when it suits you. No pull request waits for it.' : 'A pull request waits until you have chosen for each, and the ones to fix are fixed.', s.issues.filter(i => !i.asks))}
 <button type="button" class="tally"><span class="stand">${icon('', shape('nil'))}${icon('next', shape('ours', own.next))}${icon('explain', shape('ours', own.explain))}${icon('done', shape('yes'))}</span><b></b></button>`
 }
 export const css = `.issues ul{list-style:none;margin:16px 0 0;padding:4px 0}.issue{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:4px 14px;min-height:68px;padding:12px 14px 12px 18px;transition:box-shadow .15s}.issue+.issue{border-top:1px solid var(--line)}.issue b{font-weight:600}.issue p{color:var(--mute);font-size:15px}
