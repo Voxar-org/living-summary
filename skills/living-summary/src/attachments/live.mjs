@@ -52,5 +52,8 @@ Give a "folder" of static files (a web build with made-up data, or a component g
 /* Always in sight while the app is, also when its end is below what stays at the bottom of a phone. */
 .live-tap{display:block;position:sticky;z-index:1;bottom:84px;width:fit-content;height:42px;margin:-60px auto 0;padding:9px 18px;border-radius:22px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}@media(hover:none){[data-state=live] .live-window:not(.in) .live-tap{opacity:1}}
 ${oneAtATime('.live.both:not(.tall)')}@container(max-width:581.98px){${oneAtATime('.live.both.tall')}}@media(max-width:640px){.live{--room:calc(100svh - 190px)}}
+/* At these widths the way to the next section is at the top, 44 high. */
+@media(max-width:820px){.live{--room:calc(100svh - 240px)}}
+@media(max-width:640px){.live{--room:calc(100svh - 234px)}}
 .still .live{--room:620px}.still .live.both .live-switch,.still .live-acts{display:none}.still .live.both:not(.tall) .live-side{grid-area:auto;opacity:1;visibility:visible}.still .live.both .live-top b{display:block}`,
 }

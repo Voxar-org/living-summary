@@ -148,7 +148,7 @@ for (const w of [1280, 765, 390]) test('choosing moves nothing, and all of it fi
   const places = () => p.$$eval('.part,.issue,.issue *,.tally,.issues [role=status]', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.matches('.tally') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
   await p.$eval(row, e => e.scrollIntoView({ block: 'center' })); await wait(200); const was = await places()
   for (const [c, is] of [['next', 'next'], ['later', 'later'], ['no', 'no'], ['explain', 'explain'], ['explain', '']]) { await p.click(pick(c)); await wait(250); assert.equal((await state(p)).row, is); assert.deepEqual(await places(), was, c) }
-  const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('.issues *,.tally')].filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.className + e.textContent), low: [...document.querySelectorAll('[data-choose]')].filter(b => b.offsetHeight < 40).length }))
+  const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('.issues *,.tally')].filter(e => e.checkVisibility() && !e.matches('.gap small') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map(e => e.className + e.textContent), low: [...document.querySelectorAll('[data-choose]')].filter(b => b.offsetHeight < 40).length }))
   assert.deepEqual(r, { over: 0, cut: [], low: 0 })
 })
 for (const w of [1280, 390]) test('what is left to decide is always in sight, beside nothing it covers, and leads to it, at ' + w, async t => {

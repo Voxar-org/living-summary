@@ -78,13 +78,17 @@ The browser keeps for each summary how the reader compares, what they picked, wh
 
 What the agent must know is saved with the summary, never only in the browser. A choice that cannot reach the server is shown as not saved yet and sent again until it is. If the file with the choices is gone, the page gives the reader's own choices back to it. A page that has no place to save (opened as a file, on a plain website, or in an artifact without a database) is a copy to look at: choices and comments can be tried there, stay until it is closed, and the page says so when they are.
 
-## One feature, and the page as it was
+## One feature, and a range of turns
 
 Both are chosen at the top of the page, beside how to compare. What is chosen is dark, so that nobody takes a part of the page for all of it, or an earlier page for how it is now. The section that is looked at stays where it is on the screen.
 
 **One feature.** Parts, issues and questions are tied to the features they belong to, by the agent. With one chosen, only what belongs to it is shown, with the turns that changed it. How much waits for the reader is still counted for the whole page, and pressing it shows all again. The choice stays until it is changed.
 
-**After a turn.** The page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens as it is now. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
+**A range of turns.** The button beside it opens a line with a handle at each end: from which turn, and to which. Only the sections that those turns changed are shown, and what follows on each other without a change is folded to one line, which opens. Issues stay, except those that were fixed or answered outside the range. The page opens with what is new since the reader looked, until they choose something else, and "All turns" shows all of it. A copy on a website opens with all of it. A section that was removed in the range is not named.
+
+**The next one that changed.** "Next updated" and "Next new", or the keys U and N, go down the page, and with Shift up it. New is a section that came in the range, and updated one that was there before it. With all turns shown, updated is one that changed after it came.
+
+**When the range ends at an earlier turn,** the page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens with what is new. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
 
 ## The manual
 
