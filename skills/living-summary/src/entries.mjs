@@ -12,7 +12,8 @@ export const FIELDS = {
   detail: ['value'],
   // by: whose turn it is, 'none' for one from before it was kept. past: put in for an earlier time.
   turn: ['name', 'at', 'href', 'by', 'told', 'past'],
-  part: ['kind', 'title', 'text', 'attachments', 'tags', 'replaces', 'project'],
+  // looked: somebody saw that its steps still hold (manual.mjs). It changes nothing of the part.
+  part: ['kind', 'title', 'text', 'attachments', 'tags', 'replaces', 'project', 'looked'],
   issue: ['title', 'text', 'attachments', 'tags', 'asks', 'fixed', 'said', 'explained', 'suggestions', 'replaces', 'project'],
   answer: ['text', 'turn', 'at', 'short', 'explained'],
   // Only what the reader chose in the chat. What they press on the page is in the collection choices.
@@ -33,7 +34,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:~[a-z0-9]+)*$/, SESSION = /^[a-z0-9]{4,3
 const timed = at => typeof at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(at) && !isNaN(Date.parse(at))
 const turnsIn = l => Array.isArray(l) && l.every(t => text(t, 200) && ID.test(t))
 // Values that the page writes into an address, a class or an attribute, or that the tool compares: each has one form.
-const FORMS = { value: v => [v].flat().every(x => text(x, 20000)), shared: v => text(v, 60), artifact: v => text(v, 300) && v.startsWith('https://claude.ai/'), by: v => v === 'none' || (text(v, 32) && SESSION.test(v)), told: v => v === true, past: v => v === true, filed: v => v === true, sum: v => /^[0-9a-f]{64}$/.test(v), said: v => text(v, 20000), choice: v => [null, 'next', 'later', 'no', 'explain', 'skip'].includes(v), fix: v => text(v, 200) && ID.test(v), asset: v => typeof v === 'string' && /^[\w-]{8,80}$/.test(v), href: v => text(v, 500) && v.startsWith('https://'), id: v => text(v, 200) && ID.test(v), fixed: v => text(v, 200) && ID.test(v), title: v => text(v, 2000), name: v => text(v, 500), short: v => text(v, 2000), text: v => text(v, 60000), at: timed, attachments: Array.isArray, tags: v => Array.isArray(v) && v.every(t => text(t, 100)), kind: v => ['new', 'changed', 'removed', 'now', 'tested'].includes(v), asks: v => typeof v === 'boolean', explained: timed,
+const FORMS = { value: v => [v].flat().every(x => text(x, 20000)), shared: v => text(v, 60), artifact: v => text(v, 300) && v.startsWith('https://claude.ai/'), by: v => v === 'none' || (text(v, 32) && SESSION.test(v)), told: v => v === true, past: v => v === true, filed: v => v === true, sum: v => /^[0-9a-f]{64}$/.test(v), said: v => text(v, 20000), choice: v => [null, 'next', 'later', 'no', 'explain', 'skip'].includes(v), fix: v => text(v, 200) && ID.test(v), asset: v => typeof v === 'string' && /^[\w-]{8,80}$/.test(v), href: v => text(v, 500) && v.startsWith('https://'), id: v => text(v, 200) && ID.test(v), fixed: v => text(v, 200) && ID.test(v), title: v => text(v, 2000), name: v => text(v, 500), short: v => text(v, 2000), text: v => text(v, 60000), at: timed, attachments: Array.isArray, looked: v => isObject(v) && text(v.of, 64) && Array.isArray(v.saw) && v.saw.every(h => text(h, 64)), tags: v => Array.isArray(v) && v.every(t => text(t, 100)), kind: v => ['new', 'changed', 'removed', 'now', 'tested'].includes(v), asks: v => typeof v === 'boolean', explained: timed,
   suggestions: v => Array.isArray(v) && v.every(f => isObject(f) && text(f.id, 200) && ID.test(f.id) && text(f.title, 2000) && text(f.text ?? '', 60000)) }
 function goodChange(c) {
   if (!isObject(c) || !Object.hasOwn(FIELDS, c.on) || !text(c.id, 300) || !NAMES[c.on].test(c.id)) return false
@@ -98,6 +99,8 @@ export function fold(list) {
       if (c.set || c.unset) x.has.push([e.key, c])
       // What was removed for good never comes back from a session that has an old copy.
       if (x.forgotten) continue
+      // A look is no change: it never brings back what was removed, is no reason to keep it, and two of them do not clash.
+      if (c.on === 'part' && !c.gone && !c.add && [...Object.keys(c.set || {}), ...(c.unset || [])].every(k => k === 'looked')) { if (!x.gone && c.set) x.set.looked = c.set.looked; continue }
       let turn = turnOf(e, c.turn)
       if (c.gone) {
         // Somebody changed it meanwhile, so it stays, and the page says that it was to go.
@@ -154,7 +157,7 @@ export function changesOf(base, now) {
     // How it was at the end of each turn that this session has had since. The one that stood last may have been changed further.
     let prev = had.at(-1) || {}
     steps = had.length ? steps.slice(had.length - 1) : steps
-    for (const [i, s] of steps.entries()) { const it = i === steps.length - 1 ? p : { ...p, turns: s.turns, ...Object.fromEntries(SHOWN.map(k => [k, s[k]])) }, d = differ('part', prev, it), add = (s.turns || []).filter(t => !(prev.turns || []).includes(t)); push({ on: 'part', id, turn: root(s.made || s.turns?.at(-1)) }, { ...d, ...(add.length && { add: add.map(root) }) }); prev = it }
+    for (const [i, s] of steps.entries()) { const it = i === steps.length - 1 ? p : { ...p, turns: s.turns, ...Object.fromEntries(SHOWN.map(k => [k, s[k]])) }, d = differ('part', prev, it), add = (s.turns || []).filter(t => !(prev.turns || []).includes(t)); const { looked, ...set } = d.set || {}; push({ on: 'part', id, turn: root(s.made || s.turns?.at(-1)) }, { ...(Object.keys(set).length && { set }), ...(d.unset && { unset: d.unset }), ...(add.length && { add: add.map(root) }) }); if (looked) push({ on: 'part', id }, { set: { looked } }); prev = it }
     if (p.gone && !o?.gone) out.push({ on: 'part', id, gone: true, turn: root(p.gone) })
   }
   // Two sessions had it differently, and this one has said which stands, also when that is what stood.

@@ -45,6 +45,7 @@ The page tells how the project is, so it must not show as done what may be dropp
 
 - **Until it has landed,** such as while its pull request is open, put it in a part of its own, with "Not in the project yet" first in its text. Do not change or remove the parts that tell how things are now.
 - **When it has landed,** say so there: change the part, take the words out, and bring the older parts about the same thing up to date or remove them.
+- **Its steps go in that part too.** `living-summary manual` leaves out every part whose text begins with those words, so write them exactly so. Until it has landed, do not change the steps of a feature as it is.
 - **When it is dropped,** `living-summary remove <part>`.
 - A session that ends before that tells the coordinator which parts wait. The tool does not look in the repository for it.
 
