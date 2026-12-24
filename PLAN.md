@@ -20,29 +20,39 @@ Title: "The agent's wall of text became one page"
 | Section | Pictures and drawings | Changed again by the turns |
 |---|---|---|
 | This prompt started it | Chat with a long answer, chat with the summary's picture | |
-| A changed screen stands beside how it was, and can be used | "Not tried" as an empty circle, then with an icon for the reason. A small summary, live | Ways to compare, Shift, Alt and the app |
-| What has no screen is drawn | What a summary is made of. What the picture in the chat costs in height | Your decisions, Comments, Shift, Alt and the app, Suggested fixes |
+| A changed screen stands beside how it was | "Not tried" as an empty circle, then with an icon for the reason. How each kind of app is photographed | Ways to compare |
+| What has no screen is drawn | Which drawing for what. What a summary is made of. What the picture in the chat costs in height | Your decisions, Comments, Shift, Alt and the app, Suggested fixes |
 | Each turn lights up what it changed, and you can go back to it | The page as it opens, without and with a box around what is new | Looking back |
 | Issues wait for your choice, and you can ask before you make it | An issue with three buttons, then with suggested fixes and answers. When a pull request may be opened | Comments come by themselves, Suggested fixes, Answers on issues |
-| Anything on the page can be commented on | A table, then with a comment and its answer. How a comment reaches the agent | Comments come by themselves, Answers on issues |
-| It works in claude.ai and in Claude Code | Your computer beside claude.ai | claude.ai |
+| Anything on the page can be commented on | A table, then with a comment and its answer. How and when a comment reaches the agent. A comment on a phone, in four steps | Comments come by themselves, Answers on issues |
+| Hold a key to compare one picture in another way | A picture without and with each of Shift, Alt and Ctrl held over it | |
+| Your app can be used in the page | A small summary, live. What can be shown so | |
+| Work from before can be put in, and found again | What can still be found out | |
+| I ask you here, and remember what you have not answered | Where a question went, and where it goes | |
+| It works in claude.ai and in Claude Code | The page on the computer beside the page as an artifact. Mac, Windows and Linux | claude.ai |
+| You decide who sees it | Where a summary is kept, and who can read it | |
 | I say where it was tried, and where it was not | The table | Shift, Alt and the app, claude.ai, Suggested fixes, Answers on issues |
 
 At the end, all true of the tool:
 
-- Question: should one browser be kept running? See "Browser in the Dock".
-- Open issue, with two suggested fixes and an answer: a summary cannot replace an older copy of itself.
+- Question: should an unanswered question stop a pull request? It does now.
+- Open issue, with two suggested fixes and an answer: one picture cannot be compared by itself on a phone.
 - Fixed issue: the page could not be seen as it was after an earlier turn.
 
 Told in short, and not word for word: the prompt, and what the reader wrote in the two comments. The turns have the times that the work had, and are fewer than they were.
 
-Left out: the project's own page, until the owner has tried it.
+Left out: the project's own page, until the owner has tried it. Play and Stop on an app in the page, and apps that wait for Play: pull request 20, to be added to "Your app can be used in the page" when it is merged.
+
+The owner's comments on the first preview, of 23 December 2026, are all taken in: pictures that show the keys, what is marked in the issues picture, lines above the drawings, the half circle in words, artifacts from Claude Code, using the tool by its address alone, and a question and an issue about the tool itself.
 
 ## Keep true
 
 - The table of what was tried. It says "Not tried" for what has only been tested automatically or with a stand-in for claude.ai.
 - "Height of the picture in the chat", 3,846 and 935 px, was measured on 23 December 2026 with the summary about the bikes, at 760 px wide: the version before 0b8f3af, and this one.
-- The open issue, when `restore` can take a newer copy.
+- The open issue, when a finger can do what Shift does.
+- The question, if a pull request no longer waits for one.
+- "Use github.com/…": the tool was tried from a plain clone without installing it. That an agent does it by itself from only the address was not tried.
+- Windows in "Computers it was used on", when somebody has said that they use it there.
 
 ## Browser in the Dock
 

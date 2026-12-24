@@ -29,7 +29,7 @@ The page never replaces your answer in the chat.
 
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
 - Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
-- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
+- Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. When much else differs than what matters, circle that yourself: `"mark": { "now": [[x, y, width, height]] }`, in % of the picture. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
 - It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - `"tags": ["Comments"]` ties it to the features it belongs to (below).
@@ -85,7 +85,7 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 ## What makes it good
 
 - **Obvious at first glance.** Assume that the reader's memory is full. Nobody should have to look back and forth, or look for the change.
-- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page.
+- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page. Any other drawing takes a line above it too, as `"what"`: give it when the part's title does not say what it shows.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
 - **Never keep an old part for what it said.** The tool keeps how each part was at the end of every turn, and the reader can choose to see the page as it was. So change the part, and remove what is not true any more. Both stay in what is published, for whoever looks at an earlier turn.

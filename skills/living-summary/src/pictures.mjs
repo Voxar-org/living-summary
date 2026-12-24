@@ -19,7 +19,7 @@ export function takeIn(draw, dir, cwd) {
     if (kept(draw.before) && kept(draw.now)) return draw
     const [before, now] = [draw.before, draw.now].map(i => kept(i) ? path.join(img, i) : from(i)), { skip, ...rest } = draw
     fs.mkdirSync(img, { recursive: true }); const tmp = path.join(img, `difference-${process.pid}.png`)
-    try { const m = compare(before, now, tmp, { skip }); return { ...rest, ...m, before: store(before), now: store(now), diff: store(tmp) } } finally { fs.rmSync(tmp, { force: true }) }
+    try { const m = compare(before, now, tmp, { skip }); if (rest.mark) m.circles = { before: rest.mark.before || [], now: rest.mark.now || [] }; return { ...rest, ...m, before: store(before), now: store(now), diff: store(tmp) } } finally { fs.rmSync(tmp, { force: true }) }
   }
   if (draw.type === 'picture') { if (!draw.img) throw new Error(`picture "${draw.what || ''}" has no picture "img"`); if (kept(draw.img) && draw.size) return draw; const img2 = kept(draw.img) ? draw.img : store(from(draw.img)); return { ...draw, img: img2, size: sizeOf(path.join(img, img2)) } }
   if (draw.type === 'flow') {
