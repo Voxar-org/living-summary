@@ -64,7 +64,7 @@ export function inOrder(entries) {
   return [...by.values()].map(e => ({ ...e, knows: place.get(e.key).knows })).sort((a, b) => { const p = place.get(a.key), q = place.get(b.key); return p.time - q.time || p.depth - q.depth || (a.key < b.key ? -1 : 1) })
 }
 
-// Puts the entries together: { summary, choices, pictures: { name: { asset, sum } or { filed } }, clock: { session: n }, heads: the same for only those that the next entry has to name, bad: [key], missing: [key] }. Entries in any order, also twice, give the same.
+// Puts the entries together: { summary, choices, pictures: { name: { asset, sum } or { filed } }, clock: { session: n }, heads: the same for only those that the next entry has to name, again, bad: [key], missing: [key] }. again: the entries that still have what was removed for good, without it, to be written over: hiding it on the page is not enough for what must not be seen at all. Entries in any order, also twice, give the same.
 export function fold(list) {
   const bad = [], seen = new Map(); for (const e of list) goodEntry(e) ? seen.set(e.key, e) : bad.push(String(e?.key).slice(0, 80))
   const entries = inOrder([...seen.values()]), clock = {}, missing = []
@@ -93,8 +93,9 @@ export function fold(list) {
       if (!goodChange(c)) { bad.push(e.key); continue }
       const f = find(e, c.on, c.id); let { x } = f; const { id } = f
       if (c.on === 'turn') { if (!x) { if (!c.set) continue; x = { by: e, set: {}, added: all.turn.size }; all.turn.set(id, x); Object.assign(x.set, c.set); putTurn(id, x); continue } const was = x.set.at; Object.assign(x.set, c.set); if (x.set.at !== was) putTurn(id, x); for (const [k, more] of all.turn) if (more.more && k.startsWith(id + '~more')) for (const f of ['name', 'told']) if (c.set?.[f]) more.set[f] = c.set[f]; continue }
-      if (c.forget) { if (!x && c.forget === 'all') all[c.on].set(id, { by: e, set: {}, last: {}, in: {}, turns: [], was: [], clash: [], forgotten: true }); if (x) { x.was = []; if (c.forget === 'all') { x.forgotten = true; x.set = {}; x.clash = []; x.gone = null } } continue }
-      if (!x) { if (c.gone || !c.set) continue; x = { by: e, set: {}, last: {}, in: {}, turns: [], was: [], clash: [], made: null, gone: null, at: null }; all[c.on].set(id, x) }
+      if (c.forget) { if (!x && c.forget === 'all') all[c.on].set(id, { by: e, set: {}, last: {}, in: {}, turns: [], was: [], clash: [], has: [], forgotten: true }); if (x) { x.was = []; x.clash = []; if (c.forget === 'all') { x.forgotten = true; x.set = {}; x.gone = null } else x.early = { by: e, has: x.has.length, now: { ...x.set } } } continue }
+      if (!x) { if (c.gone || !c.set) continue; x = { by: e, set: {}, last: {}, in: {}, turns: [], was: [], clash: [], has: [], made: null, gone: null, at: null }; all[c.on].set(id, x) }
+      if (c.set || c.unset) x.has.push([e.key, c])
       // What was removed for good never comes back from a session that has an old copy.
       if (x.forgotten) continue
       let turn = turnOf(e, c.turn)
@@ -119,14 +120,20 @@ export function fold(list) {
         x.last[k] = e; x.in[k] = turn
       }
       x.set = next
+      // What was sent together with forgetting what was before is how it is now, also when it took several entries.
+      if (x.early && x.early.by.session === e.session && x.early.by.at === e.at) x.early.now = { ...next }
       for (const t of [...(c.add || []).map(t => turnOf(e, t)), turn]) if (t && !x.turns.includes(t)) x.turns.push(t)
     }
   }
+  // By what each change was taken for, since two parts can have the same id in the entries. A change that has nothing left to take out stays as it is, so this comes to an end.
+  const instead = new Map(), put = (key, c, to) => { if (!same(c, to)) instead.set(key, (instead.get(key) || new Map()).set(c, to)) }
+  for (const on of ['part', 'issue']) for (const x of all[on].values()) if (x.forgotten) for (const [key, c] of x.has) put(key, c, { on, id: c.id, forget: 'all' }); else if (x.early) for (const [key, c] of x.has.slice(0, x.early.has)) { const { now } = x.early; put(key, c, { ...c, ...(c.set && { set: Object.fromEntries(Object.keys(c.set).filter(k => now[k] !== undefined).map(k => [k, now[k]])) }) }) }
+  const again = [...instead].map(([key, by]) => { const e = seen.get(key); return { ...e, changes: e.changes.map(c => by.get(c) || c) } })
   const clashes = x => x.clash.length ? { clash: x.clash.map(d => ({ field: d.field, ...(d.value !== undefined && { value: d.value }), in: all.turn.get(d.in)?.set.name || '', at: d.by.at })) } : {}
   const inTurns = l => [...l].sort((a, b) => place(a) - place(b)), listed = on => [...all[on]].filter(([, x]) => !x.forgotten)
   const part = ([id, x]) => ({ ...x.set, id, turns: inTurns(x.turns), ...(x.made && { made: x.made }), ...(x.was.length && { was: x.was }), ...(x.gone?.turn && { gone: x.gone.turn }), ...clashes(x) })
   const top = all.summary.get('summary')?.set || {}, details = Object.fromEntries(listed('detail').filter(([, x]) => x.set.value !== undefined).map(([k, x]) => [k, x.set.value])), removed = listed('part').filter(([, x]) => x.gone?.turn).map(part)
-  return { summary: { id: 'shared', title: '', ...top, details, turns: turns.map(id => { const { set: { by, ...set }, added } = all.turn.get(id); return { id, ...set, ...(by && by !== 'none' && { by }), added } }), parts: listed('part').filter(([, x]) => !x.gone).map(part), ...(removed.length && { removed }), issues: listed('issue').map(([id, x]) => ({ ...x.set, id, turns: inTurns(x.turns), ...clashes(x) })), answers: Object.fromEntries(listed('answer').map(([id, x]) => [id, x.set])) }, choices: Object.fromEntries(listed('choice').map(([id, x]) => [id, x.set])), pictures: Object.fromEntries(listed('picture').map(([id, x]) => [id, x.set])), clock, heads, bad: [...new Set(bad)], missing }
+  return { summary: { id: 'shared', title: '', ...top, details, turns: turns.map(id => { const { set: { by, ...set }, added } = all.turn.get(id); return { id, ...set, ...(by && by !== 'none' && { by }), added } }), parts: listed('part').filter(([, x]) => !x.gone).map(part), ...(removed.length && { removed }), issues: listed('issue').map(([id, x]) => ({ ...x.set, id, turns: inTurns(x.turns), ...clashes(x) })), answers: Object.fromEntries(listed('answer').map(([id, x]) => [id, x.set])) }, choices: Object.fromEntries(listed('choice').map(([id, x]) => [id, x.set])), pictures: Object.fromEntries(listed('picture').map(([id, x]) => [id, x.set])), clock, heads, again, bad: [...new Set(bad)], missing }
 }
 
 // ---- What a session changed since it last took the entries in: only the fields that differ, as changes.
@@ -142,7 +149,8 @@ export function changesOf(base, now) {
   const parts = by([...base.parts, ...(base.removed || [])]), here = by([...now.parts, ...(now.removed || [])])
   for (const [id, p] of here) {
     const o = parts.get(id), had = o ? [...(o.was || []), o] : []; let steps = [...(p.was || []), p]
-    if (o?.was?.length && !p.was?.length) { out.push({ on: 'part', id, forget: 'earlier' }); had.splice(0, had.length - 1) }
+    // It was forgotten also when the change that would have made it an earlier one was never sent.
+    if (o && !p.was?.length && (o.was?.length || (o.made && p.made && p.made !== o.made))) { out.push({ on: 'part', id, forget: 'earlier' }); had.splice(0, had.length - 1) }
     // How it was at the end of each turn that this session has had since. The one that stood last may have been changed further.
     let prev = had.at(-1) || {}
     steps = had.length ? steps.slice(had.length - 1) : steps
@@ -164,9 +172,4 @@ export function entriesOf({ session, clock, heads = clock, changes, at = new Dat
   const odd = changes.find(c => !goodChange(c)); if (odd) throw new Error(`The ${odd.on} "${odd.id}" has something that a shared summary does not take: ${Object.entries(odd.set || {}).filter(([k, v]) => !goodChange({ on: odd.on, id: odd.id, set: { [k]: v } })).map(([k, v]) => `${k} ${JSON.stringify(v)?.slice(0, 100)}`).join(', ') || 'its name'}`)
   for (const c of changes) { const s = size(c) + 1; if (s + 1000 > MOST) throw new Error(`"${c.id}" takes ${Math.round(s / 1024)} KB, and an entry has room for ${Math.round(MOST / 1024)} KB. Split it into several parts`); if (full + s > MOST) { groups.push([]); full = 1000 } groups.at(-1).push(c); full += s }
   const mine = clock[session] || 0, { [session]: _, ...after } = heads; return groups.filter(g => g.length).map((changes, i) => ({ v: VERSION, key: keyOf(session, mine + 1 + i), session, n: mine + 1 + i, at, after, changes }))
-}
-// Takes what a part was out of the entries themselves, for what must not be seen at all: forgetting it hides it on the page, and no more. now: the part as it is, when only what it was before is to go. Gives back only the entries that have to be written again.
-export function scrub(entries, id, now) {
-  const is = c => c.on === 'part' && c.id === id && (c.set || c.unset), as = c => { const set = Object.fromEntries(Object.keys(c.set || {}).filter(k => now[k] !== undefined).map(k => [k, now[k]])); return { ...c, set } }
-  return entries.filter(e => e.changes.some(c => is(c) && !(now && same(c, as(c))))).map(e => ({ ...e, changes: e.changes.map(c => !is(c) ? c : now ? as(c) : { on: 'part', id, forget: 'all' }) }))
 }

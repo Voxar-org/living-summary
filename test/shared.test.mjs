@@ -72,13 +72,26 @@ test('a turn goes on after it was sent, until another session has changed the sa
 })
 test('when it was written and nobody said so, it is not made twice', async t => {
   const { a, one } = await team(t); await one.ok(['turn', 'One']); await one.ok(['add'], { kind: 'new', title: 'Lock' }); const [ops] = lists(await one.ok(['send'])); assert.ok(a.write(ops)); await one.ok(['add'], { kind: 'new', title: 'Card' })
-  const again = await one.ok(['send']); assert.match(again, /nobody said/); assert.deepEqual(lists(again)[0].map(o => o.path), ops.map(o => o.path)); assert.equal(a.write(lists(again)[0]), false); assert.match(await one.ok(['sent']), /More was changed/); await send(one, a); await one.no(/Nothing was being sent/, ['sent']); assert.deepEqual(titles(a.state().summary), ['Bill', 'Card', 'Lock'])
+  const again = await one.ok(['send']); assert.match(again, /nobody said/); assert.deepEqual(lists(again)[0].map(o => o.path), ops.map(o => o.path)); assert.equal(a.write(lists(again)[0]), false); assert.match(again, /refused, do not say sent/); assert.match(await take(one, a), /New from other sessions: nothing/); await send(one, a); assert.equal(a.entries().length, 3); await one.no(/Nothing was being sent/, ['sent']); assert.deepEqual(titles(a.state().summary), ['Bill', 'Card', 'Lock'])
 })
 test('what is removed for good leaves the database too, and does not come back from another session', async t => {
   const { a, one, two, bill } = await team(t); await two.ok(['turn', 'Two']); await two.ok(['add'], { id: bill, text: 'Secret and more' }); await one.ok(['turn', 'One']); await one.ok(['remove', bill, '--for-good']); await take(one, a); await send(one, a); await send(two, a)
   assert.deepEqual(a.state().summary.parts, []); await take(one, a); assert.deepEqual(one.saved().parts, []); await take(two, a); assert.deepEqual(two.saved().parts, []); assert.doesNotMatch(a.text(), /"Bill"|"First"/)
+  // Two had not seen that it was removed, and wrote more of it. Whoever takes that in is told, and takes it out.
+  assert.match(a.text(), /Secret/); assert.match(await take(one, a), /removed for good/); await send(one, a); assert.doesNotMatch(a.text(), /Secret/); assert.doesNotMatch(await take(two, a), /removed for good/); assert.match(await two.ok(['send']), /Nothing is new/)
   // Only what it was before.
   const card = id(await one.ok(['add'], { kind: 'new', title: 'Private card' })); await send(one, a); await one.ok(['turn', 'More']); await changed(one, card, 'Card'); await send(one, a); await one.ok(['remove', card, '--earlier']); await take(one, a); await send(one, a); assert.doesNotMatch(a.text(), /Private/); assert.deepEqual(titles(a.state().summary), ['Card'])
+})
+test('two that remove for good at once from the same entry both get it done, and lose nothing', async t => {
+  const { a, boss, one, two, bill } = await team(t); await boss.ok(['turn', 'More']); const card = id(await boss.ok(['add'], { kind: 'new', title: 'Private card' })), keep = id(await boss.ok(['add'], { kind: 'new', title: 'Map' })); await send(boss, a); for (const d of [one, two]) await take(d, a)
+  await one.ok(['turn', 'One']); await one.ok(['remove', card, '--for-good']); await two.ok(['turn', 'Two']); await two.ok(['remove', keep, '--for-good']); await two.ok(['add'], { kind: 'new', title: 'Lock' })
+  const late = lists(await two.ok(['send'])); await send(one, a); assert.equal(a.write(late[0]), false); assert.equal(a.write(lists(await two.ok(['send']))[0]), false)
+  assert.match(await take(two, a), /One/); await send(two, a); assert.doesNotMatch(a.text(), /Private|"Map"/); assert.deepEqual(titles(a.state().summary), ['Bill', 'Lock']); assert.deepEqual(titles(two.saved()), ['Bill', 'Lock']); assert.match(await two.ok(['send']), /Nothing is new/)
+  // One has read only the new entries, so it does not know that two wrote over an old one, and has to read all.
+  const f = path.join(temp(t, 'ls-new-'), 'got'), last = a.entries().at(-1); fs.writeFileSync(f, JSON.stringify({ id: last.key, data: last, version: 1 })); assert.match(await one.ok(['take', f]), /removed for good/); await changed(one, bill, 'Bill 2'); await one.no(/Read all of the collection entries/, ['send']); await take(one, a); await send(one, a); assert.equal(a.state().summary.parts.find(p => p.id === bill).title, 'Bill 2')
+})
+test('an issue that was written by mistake leaves the database too', async t => {
+  const { a, one } = await team(t); await one.ok(['turn', 'One']); const slow = id(await one.ok(['issue', 'Slow and private'])); await send(one, a); await one.ok(['remove', slow]); await send(one, a); assert.doesNotMatch(a.text(), /Slow and private/); assert.deepEqual(a.state().summary.issues, [])
 })
 test('each session has its own turn, issues and comments, and only they stop its pull request', async t => {
   const { a, boss, one, two } = await team(t); await two.no(/no turn in the shared summary yet/, ['issue', 'Early']); await one.ok(['check'])

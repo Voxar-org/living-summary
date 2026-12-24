@@ -15,16 +15,16 @@ The summary is in the database of one artifact, as entries. Each session works o
 
 ## In a turn that changes something
 
-1. `living-summary turn "<name>"`. Each session has turns of its own, and what you add goes to your latest, whatever others did meanwhile. It says from when on to read the others' entries: do that, and `living-summary take <file>`.
+1. `living-summary turn "<name>"`. Each session has turns of its own, and what you add goes to your latest, whatever others did meanwhile. It says from when on to read the others' entries: do that, and `living-summary take <file>`. That is a day more than you have, since an entry may be written a while after it was made, and what you have already does no harm. Right after a `restore` of all entries, skip it. Take in the collections `choices`, `comments` and `seen` in the same way, as `SKILL.md` says.
 2. Work and `add` as always. Leave out `id` for a new part, issue or turn: each gets one that no other session can have. Before you add, look at `living-summary show`: when a part about the same thing is there, change that one, whoever made it.
-3. **Send:** `living-summary send`. It prints which pictures to upload first, if any, and then which documents to write, for `upload_asset` and `db_write_files`. When they are written: `living-summary sent`. Never change what it wrote, and never write in the collection `entries` in another way.
+3. **Send:** `living-summary send`. With new pictures it first prints which to upload with `upload_asset`. Do that, say `living-summary uploaded <picture>=<its id>...`, and `living-summary send` again. Then it prints which documents to write with `db_write_files`. When they are written: `living-summary sent`. **When they are refused,** another session was first with one of them, or they were written already. Do not say `sent`: read all of `entries`, `take` them and `send` again, and it makes only what is not there yet. Never change what it wrote, and never write in the collection `entries` in another way.
 4. **A session is not woken by the page.** Only the coordinator is, or turns it on with `watch`. A session that published the page for some reason turns it off with `unwatch`, or the reader's comments come to it too.
 
 Send at the end of a turn, and when you have a question or an issue for the reader. Not after every part.
 
 **When two changed the same thing at once,** nothing is lost: the later one stands, and the page shows the other under it. `take` tells you. Whoever sees it settles it: give what should stand again, with what is missing from the other put in, and send.
 
-**What must not be seen at all:** `remove --for-good`, as in `SKILL.md`. Then read all of `entries` again and `take` them, since `send` then also writes over the old entries that have it, in the versions that you read. It names the uploads and files to delete from the artifact.
+**What must not be seen at all:** `remove --for-good`, as in `SKILL.md`. Then read all of `entries` again and `take` them, since `send` then also writes over the old entries that have it, in the versions that you read. It names the uploads and files to delete from the artifact. The id stays, and it is made from the first title: tell the reader when that itself must not be seen. When `take` says that something removed for good may still be there, such as from a session that had not seen that it was removed, do the same.
 
 **The page itself** is published again only when the tool is a newer one: `living-summary page`. It holds nothing of the summary, so nothing is lost by it.
 
@@ -52,4 +52,4 @@ The page tells how the project is, so it must not show as done what may be dropp
 
 - **A session** handles the comments, choices and answers on its own turns. `living-summary comments` prints those, and says how many there are for others. Its pull request waits only for its own.
 - **The coordinator** handles the rest, since "Send now" and the reader come to it: `living-summary comments --all`. It answers by itself, or passes one on to the session that did the work, but never both, or it is done twice. For a session that is over, it is always the coordinator, also for issues left for later.
-- Take in the collections `choices`, `comments` and `seen` before, as `SKILL.md` says. What the reader chose or said in the chat goes with `send`, like the rest.
+- Both take in the collections `choices`, `comments` and `seen` before. What the reader chose or said in the chat goes with `send`, like the rest.

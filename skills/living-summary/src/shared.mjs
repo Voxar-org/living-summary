@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { readJson, session, writeJson } from './store.mjs'
-import { changesOf, entriesOf, fold, goodEntry, scrub } from './entries.mjs'
+import { changesOf, entriesOf, fold, goodEntry } from './entries.mjs'
 import { read as chosen, save, valid } from './issues.mjs'
 import { pictures } from './pictures.mjs'
 const stop = m => { throw new Error(m) }
@@ -48,23 +48,27 @@ export const begin = dir => writeJson(file(dir), { list: [], versions: {} })
 const baseOf = dir => hasEntries(dir) ? fold(known(dir)) : { summary: { ...empty, ...(readJson(path.join(dir, 'base.json')) || readJson(path.join(dir, 'state.json')))?.summary }, choices: {}, clock: {}, heads: {}, pictures: {} }
 const plain = x => JSON.parse(JSON.stringify(x))
 // What this session changed and has not sent.
-export function unsent(s, dir) {
-  const base = baseOf(dir), said = Object.entries(chosen(dir)).filter(([k, c]) => c.said && !(base.choices[k]?.at >= c.at)).map(([id, { choice, at, said, fix }]) => ({ on: 'choice', id, set: { choice, at, said, ...(fix && { fix }) }, ...(base.choices[id]?.fix && !fix && { unset: ['fix'] }) }))
+export function unsent(s, dir, base = baseOf(dir)) {
+  const said = Object.entries(chosen(dir)).filter(([k, c]) => c.said && !(base.choices[k]?.at >= c.at)).map(([id, { choice, at, said, fix }]) => ({ on: 'choice', id, set: { choice, at, said, ...(fix && { fix }) }, ...(base.choices[id]?.fix && !fix && { unset: ['fix'] }) }))
   return [...changesOf({ ...empty, ...base.summary }, plain(s)), ...said]
 }
 // Takes in entries: [{ data, version }], as the database gave them, and gives { s, fresh, clashes, missing, bad }. What this session has not sent stays, on top of what others did.
+// What was being written is in these or was refused, and then it is made anew from what is there now, by the next send. Taken from a file that was read too early, it is refused once more, and in the next one.
 export function takeEntries(s, dir, docs) {
   // Another session was the first to move it here, so what this one was going to send was not written.
-  if (going(dir)?.first && docs.some(d => goodEntry(d.data) && !known(dir).some(e => e.key === d.data.key))) for (const f of [box, file]) fs.rmSync(f(dir), { force: true })
-  const mine = s ? unsent(s, dir) : [], first = !hasEntries(dir), before = first ? {} : fold(known(dir)).heads, { list, versions } = store(dir), all = new Map(list.map(e => [e.key, e])), had = new Set(known(dir).map(e => e.key)), bad = docs.filter(d => !goodEntry(d.data) && d.id !== FIRST).length
-  for (const { data: e, version } of docs) if (goodEntry(e) && !(versions[e.key] > version)) { all.set(e.key, e); if (version) versions[e.key] = version }
-  const o = { list: [...all.values()], versions }, waits = going(dir)?.list || [], both = [...new Map([...waits, ...o.list].map(e => [e.key, e])).values()], now = fold(both)
+  const good = docs.filter(d => goodEntry(d.data)), waits = going(dir); if (waits?.first && good.length && !good.some(d => waits.list.some(e => e.key === d.data.key))) for (const f of [box, file]) fs.rmSync(f(dir), { force: true })
+  // Its own entries were made here, so what they say is no news.
+  const first = !hasEntries(dir), { list, versions } = store(dir), all = new Map(list.map(e => [e.key, e])), base = first ? baseOf(dir) : fold([...new Map([...good.filter(d => d.data.session === me()).map(d => d.data), ...list].map(e => [e.key, e])).values()]), mine = s ? unsent(s, dir, base) : [], had = new Set([...all.keys(), ...good.filter(d => d.data.session === me()).map(d => d.data.key)]), bad = docs.filter(d => !goodEntry(d.data) && d.id !== FIRST).length
+  for (const { data: e, version } of good) if (!(versions[e.key] > version)) { all.set(e.key, e); if (version) versions[e.key] = version }
+  const both = [...all.values()], o = { list: both, versions }, now = fold(both)
+  // One that has what was removed for good, and was not read just now, may have been written over by the session that removed it.
+  const read = new Set(good.map(d => d.data.key)); for (const e of now.again) if (!read.has(e.key)) delete versions[e.key]
   // A copy from before the entries knew what was moved, and nothing after it.
-  const start = [...both].sort((a, b) => a.at < b.at ? -1 : 1).filter((e, i, l) => e.at === l[0].at && e.session === l[0].session), heads = first ? Object.fromEntries(start.map(e => [e.session, start.length])) : before
+  const start = [...both].sort((a, b) => a.at < b.at ? -1 : 1).filter((e, i, l) => e.at === l[0].at && e.session === l[0].session), heads = first ? Object.fromEntries(start.map(e => [e.session, start.length])) : base.heads
   const f = mine.length ? fold([...both, ...entriesOf({ session: me() || 'here', clock: now.clock, heads, changes: mine })]) : now
   if (!f.summary.turns.length) stop('There is nothing in these entries that can be shown'); const { turns, parts, removed, issues, answers, details, ...own } = s || {}
-  const keep = () => { writeJson(file(dir), o); const good = Object.entries(now.choices).filter(([k, c]) => valid(k, c)); if (good.length) save(dir, good) }
-  return { s: { ...own, ...f.summary, ...(s && { id: s.id }), there: Object.keys(now.pictures) }, keep, pictures: now.pictures, fresh: both.filter(e => !had.has(e.key)), clashes: [...f.summary.parts, ...f.summary.issues].filter(x => x.clash), missing: now.missing, bad: bad + now.bad.length }
+  const keep = () => { writeJson(file(dir), o); fs.rmSync(box(dir), { force: true }); const said = Object.entries(now.choices).filter(([k, c]) => valid(k, c)); if (said.length) save(dir, said) }
+  return { s: { ...own, ...f.summary, ...(s && { id: s.id }), there: Object.keys(now.pictures) }, keep, pictures: now.pictures, fresh: both.filter(e => !had.has(e.key)), clashes: [...f.summary.parts, ...f.summary.issues].filter(x => x.clash), missing: now.missing, again: now.again.length, bad: bad + now.bad.length }
 }
 
 // Files that are pictures of it, by what is in them, under any names. How many there were.
@@ -76,23 +80,24 @@ export function putBack(dir, pictures, files) { const names = new Map(Object.ent
 export function uploaded(dir, list) { const all = readJson(assets(dir), {}); for (const [name, asset] of list) { const f = path.join(dir, 'img', name); if (!/^\w+\.jpg$/.test(name) || !fs.existsSync(f)) stop(`There is no picture ${name}`); if (!/^[\w-]{8,80}$/.test(asset)) stop(`"${asset}" is not the id of an upload`); all[name] = { asset, sum: sum(f) } } writeJson(assets(dir), all) }
 // Which pictures have to be uploaded before anything is sent. first: the summary moves from the artifact's files, so those that are there stay there.
 const lacks = (s, dir, first) => { const { pictures: has } = baseOf(dir), given = readJson(assets(dir), {}); return pictures(s).filter(n => !Object.hasOwn(has, n)).map(n => [n, given[n] || (first && s.there?.includes(n) && { filed: true })]) }
-// Gives { upload: [name] }, or { list, again, drop, fresh }: the entries to write, those to write over because of what was removed for good, with their versions, and the uploads and files that only that used.
+// Gives { upload: [name] }, or { list, again, drop, fresh }: the entries to write, those to write over because of what was removed for good, by this session or another, with their versions, and the uploads and files that only that used.
 export function send(s, dir, first) {
   const o = going(dir); if (o) return { ...o, fresh: false }
   if (!hasEntries(dir) && !first) stop('This copy was not made from the summary\'s database. Read the collection entries of its artifact, and: take <file>. Only when that is empty, so that you are the one that moves the summary there: send --first')
   const none = !known(dir).length; if (first && !none) stop('The database has entries already. Leave out --first'); if (!me()) stop('This chat has no id, so nobody could tell whose entries these are: CLAUDE_CODE_SESSION_ID is empty')
   const need = lacks(s, dir, first), upload = need.filter(([, p]) => !p).map(([n]) => n); if (upload.length) return { upload }
-  const base = baseOf(dir), old = known(dir), changes = first ? changesOf(empty, plain(s)).concat(unsent(s, dir).filter(c => c.on === 'choice')) : unsent(s, dir), forgets = changes.filter(c => c.on === 'part' && c.forget), again = new Map(), at = e => again.get(e.key) || e
-  for (const c of forgets) for (const e of scrub(old.map(at), c.id, c.forget === 'earlier' ? plain(s.parts.find(p => p.id === c.id) || s.removed?.find(p => p.id === c.id)) : undefined)) again.set(e.key, e)
-  const { versions } = store(dir), blind = [...again.keys()].filter(k => !versions[k]); if (blind.length) stop(`What was removed for good is also in entries whose versions are not known here (${blind.length}). Read all of the collection entries, and: take <file>. Then send again`)
-  const left = pictures(s), inOld = JSON.stringify(old.filter(e => again.has(e.key)).flatMap(e => e.changes.filter(c => forgets.some(f => f.id === c.id)))), drop = Object.entries(base.pictures).filter(([n]) => !left.includes(n) && inOld.includes(`"${n}"`)).map(([n, p]) => ({ name: n, ...p }))
-  const list = entriesOf({ session: me(), clock: base.clock, heads: base.heads, changes: [...need.map(([id, set]) => ({ on: 'picture', id, set })), ...changes] }), out = { list, ...(none && { first: true }), again: [...again.values()], versions: Object.fromEntries([...again.keys()].map(k => [k, versions[k]])), drop }
-  if (list.length) { if (!hasEntries(dir)) begin(dir); writeJson(box(dir), out) } return { ...out, fresh: true }
+  const base = baseOf(dir), old = known(dir), changes = first ? changesOf(empty, plain(s)).concat(unsent(s, dir).filter(c => c.on === 'choice')) : unsent(s, dir)
+  const list = entriesOf({ session: me(), clock: base.clock, heads: base.heads, changes: [...need.map(([id, set]) => ({ on: 'picture', id, set })), ...changes] }), again = fold([...old, ...list]).again.filter(e => old.some(o => o.key === e.key))
+  const { versions } = store(dir), blind = again.filter(e => !versions[e.key]); if (blind.length) stop(`What was removed for good may still be in entries whose versions are not known here (${blind.length}). Read all of the collection entries, and: take <file>. Then send again`)
+  // The pictures of what goes out of them.
+  const left = pictures(s), out = JSON.stringify(again.flatMap(e => { const o = old.find(o => o.key === e.key); return o.changes.filter((c, i) => c !== e.changes[i]) })), drop = Object.entries(base.pictures).filter(([n]) => !left.includes(n) && out.includes(`"${n}"`)).map(([n, p]) => ({ name: n, ...p }))
+  const all = { list, ...(none && { first: true }), again, versions: Object.fromEntries(again.map(e => [e.key, versions[e.key]])), drop }
+  if (list.length || again.length) { if (!hasEntries(dir)) begin(dir); writeJson(box(dir), all) } return { ...all, fresh: true }
 }
 // They are written. A document that was written over has the next version.
 export function sent(dir) {
   const o = going(dir) || stop('Nothing was being sent. First: send'), { list, versions } = store(dir), all = new Map([...list, ...o.list, ...o.again].map(e => [e.key, e])); for (const e of o.list) versions[e.key] ??= 1; for (const e of o.again) versions[e.key]++
-  writeJson(file(dir), { list: [...all.values()], versions }); fs.rmSync(box(dir)); return o.list.length
+  writeJson(file(dir), { list: [...all.values()], versions }); fs.rmSync(box(dir)); return o.list.length + o.again.length
 }
 // From when on others' entries are to be read. An entry says when it was made, and may have been written a while after.
 const DAY = 86400000

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changesOf, entriesOf, fold, goodEntry, inOrder, scrub, MOST } from '../skills/living-summary/src/entries.mjs'
+import { changesOf, entriesOf, fold, goodEntry, inOrder, MOST } from '../skills/living-summary/src/entries.mjs'
 import { forget, grown, takeOut } from '../skills/living-summary/src/history.mjs'
 import { putIn } from '../skills/living-summary/src/turns.mjs'
 const copy = structuredClone
@@ -84,7 +84,11 @@ test('one that is removed while another changes it stays, and that is said', () 
 test('what is removed for good does not come back from an old copy, and can be taken out of the entries', () => {
   const a = session('aaaa'), b = session('bbbb'); a.turn('one'); a.part('x', p('Secret')); a.part('y', p('Y')); const all = a.send(); b.take(all); a.turn('two'); a.part('x', { title: 'Changed Secret' }); all.push(...a.send()); forget(a.now, 'x', true); all.push(...a.send()); b.turn('b'); b.part('x', { text: 'more' }); all.push(...b.send())
   const f = fold(all); assert.deepEqual(f.summary.parts.map(p => p.id), ['y']); assert.equal(f.summary.removed, undefined); assert.match(JSON.stringify(all), /Secret/)
-  const again = scrub(all, 'x'), clean = all.map(e => again.find(o => o.key === e.key) || e); assert.doesNotMatch(JSON.stringify(clean), /Secret/); assert.deepEqual(fold(clean).summary.parts.map(p => p.id), ['y']); assert.ok(again.length < all.length)
+  const { again } = f, clean = all.map(e => again.find(o => o.key === e.key) || e); assert.doesNotMatch(JSON.stringify(clean), /Secret/); assert.deepEqual(fold(clean).summary.parts.map(p => p.id), ['y']); assert.ok(again.length < all.length); assert.deepEqual(fold(clean).again, [])
+})
+test('what a part was before leaves the entries too, and what another session makes of it later does not', () => {
+  const a = session('aaaa'), b = session('bbbb'); a.turn('one'); a.part('x', p('Private')); const all = a.send(); b.take(all); a.turn('two'); a.part('x', { title: 'Fine' }); forget(a.now, 'x'); all.push(...a.send()); b.turn('b'); b.part('x', { text: 'More' }); all.push(...b.send())
+  const { again } = fold(all), clean = all.map(e => again.find(o => o.key === e.key) || e); assert.deepEqual(again.map(e => e.key), [all[0].key]); assert.doesNotMatch(JSON.stringify(clean), /Private/); const f = fold(clean), x = parts(f).x; assert.equal(x.title, 'Fine'); assert.equal(x.text, 'More'); assert.deepEqual(f.again, [])
 })
 test('entries that are not right are left out, and the rest stands', () => {
   const a = session('aaaa'); a.turn('one'); a.part('x', p('X')); const all = a.send(), bad = [null, 3, {}, { ...all[0], key: 'zzzz-000001' }, { ...all[0], session: '__proto__', key: '__proto__-000001' }, { ...all[0], session: 'cccc', key: 'cccc-000001', after: { dddd: -1 } }, { ...all[0], session: 'eeee', key: 'eeee-000001', changes: [{ on: 'part', id: 'x', set: { kind: 'evil"' } }, { on: 'part', id: '"><b>', set: {} }, { on: 'picture', id: 'a.jpg', set: { asset: '../../x' } }, { on: 'constructor', id: 'x' }] },
