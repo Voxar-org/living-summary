@@ -44,6 +44,11 @@ test('what is in the app is named when it is pointed at, and a comment on it can
   const p = await open(t), f = await runs(p); await soon(() => p.$eval('.talk [data-mark]', b => b.disabled), false); await p.click('.talk [data-mark]'); const [x, y] = await f.evaluate(() => { const r = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End ride').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }), r = await p.$eval(S + ' iframe', e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width / e.offsetWidth] })
   await p.mouse.click(r[0] + x * r[2], r[1] + y * r[2]); await soon(() => p.evaluate(() => document.activeElement.matches('.write textarea')), true); assert.match(await p.$eval('.aim', e => { const r = e.getBoundingClientRect(); return `${r.height < 120}` }), /true/); await p.keyboard.type('Larger'); await p.keyboard.press('Enter'); await soon(() => p.$$eval('.pin', l => l.length), 1); assert.deepEqual(p.errors, [])
 })
+test('a heavy app waits for Play on a plain website too, and does not run until then', async t => {
+  const f = path.join(out, 'heavy.html'); fs.writeFileSync(f, fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace(/(<section class="live-side"[^>]*data-state="wait")/, '$1 data-heavy')); t.after(() => fs.rmSync(f))
+  const p = await open(t); await p.goto(web.url + 'heavy.html'); await near(p); await soon(() => p.$eval(S, e => e.dataset.state), 'stop'); assert.match(await p.$eval(S + ' .live-is', e => e.textContent), /press Play/); assert.equal(await p.$(S + ' iframe'), null)
+  await p.click(S + ' [data-play=Play]'); await soon(() => p.$eval(S, e => e.dataset.state), 'live')
+})
 test('on a phone the app runs as well, and nothing the page asks for is missing', async t => {
   const p = await open(t, { width: 390, touch: true }); assert.match(await (await runs(p)).$eval('main', e => e.innerText), /End ride/); assert.deepEqual(web.asked.filter(a => /^GET .*\.(png|jpg|html|js|css)$/.test(a)), []); assert.deepEqual(p.errors, [])
 })

@@ -22,12 +22,16 @@ Title: "The agent's wall of text became one page"
 | This prompt started it | Chat with a long answer, chat with the summary's picture | |
 | A changed screen stands beside how it was | "Not tried" as an empty circle, then with an icon for the reason. How each kind of app is photographed | Ways to compare |
 | What has no screen is drawn | Which drawing for what. What a summary is made of. What the picture in the chat costs in height | Your decisions, Comments, Shift, Alt and the app, Suggested fixes |
-| Each turn lights up what it changed, and you can go back to it | The page as it opens, without and with a box around what is new | Looking back |
+| Each turn lights up what it changed | The page as it opens, without and with a box around what is new | |
+| The list in the margin leads you to every change | The list closed, unfolded, with a turn chosen, and further down the page | |
+| Tags let you see one feature alone | A page with all of it, and with one tag chosen | |
+| The page keeps its history | A page as it is now, and as it was after its first turn | |
 | Issues wait for your choice, and you can ask before you make it | An issue with three buttons, then with suggested fixes and answers. When a pull request may be opened | Comments come by themselves, Suggested fixes, Answers on issues |
 | Anything on the page can be commented on | A table, then with a comment and its answer. How and when a comment reaches the agent. A comment on a phone, in four steps | Comments come by themselves, Answers on issues |
 | Hold a key to compare one picture in another way | A picture without and with each of Shift, Alt and Ctrl held over it | |
-| Your app can be used in the page | A small summary, live. What can be shown so | |
+| Your app can be used in the page, and stopped | A small summary, live. What can be shown so | Play and Stop |
 | Work from before can be put in, and found again | What can still be found out | |
+| The page remembers where you were | What is still there after a reload | |
 | I ask you here, and remember what you have not answered | Where a question went, and where it goes | |
 | It works in claude.ai and in Claude Code | The page on the computer beside the page as an artifact. Mac, Windows and Linux | claude.ai |
 | You decide who sees it | Where a summary is kept, and who can read it | |
@@ -41,7 +45,7 @@ At the end, all true of the tool:
 
 Told in short, and not word for word: the prompt, and what the reader wrote in the two comments. The turns have the times that the work had, and are fewer than they were.
 
-Left out: the project's own page, until the owner has tried it. Play and Stop on an app in the page, and apps that wait for Play: pull request 20, to be added to "Your app can be used in the page" when it is merged.
+Left out: the project's own page, until the owner has tried it.
 
 The owner's comments on the first preview, of 23 December 2026, are all taken in: pictures that show the keys, what is marked in the issues picture, lines above the drawings, the half circle in words, artifacts from Claude Code, using the tool by its address alone, and a question and an issue about the tool itself.
 
