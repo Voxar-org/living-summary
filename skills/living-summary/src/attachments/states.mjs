@@ -9,5 +9,5 @@ export default {
     return `<div class="draw card"${by(d)}><div class="states linked" data-links="${esc(JSON.stringify(d.moves))}"><svg class="links" aria-hidden="true"></svg>${d.states.map(s => `<b class="node" data-id="${esc(s.id)}" style="grid-area:${esc(s.at[1])}/${esc(s.at[0])}">${esc(s.name)}</b>`).join('')}<ul class="says">${d.moves.map(m => `<li>${esc(`${m.from} to ${m.to}: ${m.text}`)}</li>`).join('')}</ul></div></div>` },
   css: `.states{display:grid;grid-template-columns:repeat(3,1fr);row-gap:96px;padding:40px 18px 26px;justify-items:center;max-width:600px;margin-inline:auto}.states>b{position:relative;z-index:1;padding:9px 18px;border-radius:22px;background:var(--card);text-align:center}
 /* The words on the lines need the room between the boxes. */
-@media(max-width:640px){.states>b{width:min-content;min-width:64px;padding-inline:9px}}`,
+@media(max-width:640px){.states>b{width:min-content;overflow-wrap:break-word;min-width:64px;padding-inline:9px}}`,
 }
