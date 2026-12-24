@@ -181,6 +181,8 @@ test('an app that never draws leaves the picture', async t => {
   // A browser that does not know the app's name gets nothing at all, not even an error.
   const p = await open(t, { before: () => { const own = window.setTimeout; window.setTimeout = (f, ms, ...a) => own(f, ms >= 20000 ? 300 : ms, ...a) } }), s = at(S); await p.setRequestInterception(true); p.on('request', r => r.url().includes('.localhost:') ? r.respond({ status: 200, contentType: 'text/html', body: '' }) : r.continue())
   await near(p, s); await soon(() => state(p, s), 'picture'); assert.match(await p.$eval(s + ' .live-is', e => e.textContent), /Picture: the app did not start/); assert.match(await p.$eval(s + ' [data-again]', e => e.textContent), /Try again/)
+  // It may still come, so it goes on loading until it is stopped.
+  assert.ok(await p.$(s + ' iframe')); const play = s + ' [data-play]'; assert.ok(await p.$eval(play, e => e.checkVisibility({ visibilityProperty: true }))); assert.match(await p.$eval(play, e => e.getAttribute('aria-label')), /^Stop: /); await p.click(play); assert.equal(await state(p, s), 'stop'); assert.equal(await p.$(s + ' iframe'), null); await wait(500); assert.equal(await state(p, s), 'stop'); assert.match(await p.$eval(play, e => e.getAttribute('aria-label')), /^Play: /)
 })
 // The page as it is with the first app marked as heavy, and as it was afterwards.
 const heavy = async (t, o) => { const f = path.join(d.dir(), 'summary.json'), was = fs.readFileSync(f, 'utf8'); await d.ok(['add'], { id: 'bill', attachments: [{ ...drawn(d), heavy: true }] }); t.after(() => fs.writeFileSync(f, was)); assert.equal(drawn(d).heavy, true); return open(t, o) }
