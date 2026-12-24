@@ -101,7 +101,7 @@ await demo('manual.mjs', id, async ({ home, run, at, file, pages }) => {
     { type: 'quote', who: 'What you asked for, in short', text: 'After a long session you give me a wall of text. I can’t see what changed, what you tested, or what you left for me.\n\nMake one page that I understand at a glance: how it was, how it is now, and what I have to decide. My memory is always full, so never make me look for anything.' },
     { type: 'pair', what: 'Wall of text replaced by a picture', page: 'in the chat', before: at('long.png'), now: at('short.png') }] },
   { id: 'screens', kind: 'new', title: 'A changed screen stands beside how it was', text: 'I photograph a screen before I change it, and again after. The tool finds what differs, so that you never have to. If a change can reach many screens, I compare them all and show those that differ.', tags: ['Comparing'], attachments: [howto(...point), reasons, photos] },
-  { id: 'drawings', kind: 'new', title: 'What has no screen is drawn', text: 'Data, calls, rules and costs get a drawing instead of a paragraph. Green is new, red is gone and yellow is changed, everywhere on the page. This is what a summary is made of.', tags: ['The page'], attachments: [kinds, data()] })
+  { id: 'drawings', kind: 'new', title: 'What has no screen is drawn', text: 'Data, calls, rules and costs get a drawing instead of a paragraph. Green is new, red is gone and yellow is changed, in every drawing. This is what a summary is made of.', tags: ['The page'], attachments: [kinds, data()] })
   none()
 
   turn('Ways to compare', '2026-12-22T17:51:00Z')
