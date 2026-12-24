@@ -178,7 +178,7 @@ for (const b of boxes) {
 }
 const showPlace = b => { const on = b.place && { issue: b.row.dataset.about, ...b.place }, s = on && !marking() && spotFor(on); if (s?.kind) outline(onPage, areaOf(s, onPage, boxNow(s, on)), isSpot(boxNow(s, on))) }
 const mine = () => [...notes].filter(([k, c]) => c.text !== null && k.startsWith(view.id + '.')).map(([k]) => k)
-const away = on => root.classList.contains('then') || !!(on.part || on.issue) && !!$(on.part ? `[data-part="${CSS.escape(on.part)}"]` : `[data-about="${CSS.escape(on.issue)}"]`, view)?.closest('.off')
+const placeIn = on => on.part || on.issue ? $(on.part ? `[data-part="${CSS.escape(on.part)}"]` : `[data-about="${CSS.escape(on.issue)}"]`, view) : null, away = on => root.classList.contains('then') || !!placeIn(on)?.closest('.off,.unchanged')
 function placeNotes(l = onPage) {
   const all = pinned.get(l), used = []
   for (const [key, b] of all) {
@@ -369,7 +369,7 @@ function tellNotes() {
 }
 let going = 0
 async function goTo(key) {
-  if (away(isRow(key) ? { issue: key.dataset.about } : notes.get(key).on)) { lookAtAll(); spots.clear(); placeNotes() }
+  const on = isRow(key) ? { issue: key.dataset.about } : notes.get(key).on; if (away(on)) { lookAtAll(placeIn(on)); spots.clear(); placeNotes() }
   const me = ++going; hush(); if (isRow(key)) return key.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
   const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return }
   if (inThread(key)) { const t = boxes.find(b => b.of === view.id && b.row.dataset.about === notes.get(key).on.issue), at = () => $(`[data-said="${CSS.escape(key)}"]`, t.thread); if (!at()) { t.open = true; sayThread(t); trail() } return at().scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }

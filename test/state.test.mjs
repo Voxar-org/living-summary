@@ -6,7 +6,7 @@ import path from 'node:path'
 import { hidden, serve } from '../skills/living-summary/src/serve.mjs'
 import { replace } from '../skills/living-summary/src/store.mjs'
 import { temp } from './desk.mjs'
-import { openBrowser } from './open.mjs'
+import { glided, openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 
 let browser
@@ -31,6 +31,8 @@ test('a file that somebody has open for a moment is replaced when they are done,
 })
 const usable = p => p.waitForSelector('.talk [data-mark]:not([disabled])')
 const picked = p => p.$$eval('[data-turn][aria-pressed=true]', l => l.map(b => b.dataset.turn).sort()), press = (p, turn) => p.$eval(`[data-turn="${turn}"]`, b => b.click())
+// All turns, and not only what is new.
+const whole = async p => { await p.$eval('[data-range=all]', b => b.click()); await glided(p) }
 const row = '.issue[data-about="old-locks"]', chosen = p => p.$eval(row, e => e.dataset.choice), choose = (p, c) => p.$eval(`${row} [data-choose=${c}]`, b => b.click())
 const own = row + ' .own textarea', note = p => p.$eval('.issues [role=status]', e => e.textContent)
 const hang = () => { const f = fetch; window.fetch = (u, o) => o?.method === 'PUT' && !window.free ? new Promise(() => {}) : f(u, o) }
@@ -42,14 +44,14 @@ test('what is new is picked when the page opens, and the reader’s own pick sta
   await press(p, 'photo'); assert.deepEqual(await picked(await show()), ['photo']); turn(); await again(p); assert.ok((await picked(p)).includes('pay')); assert.ok(!(await picked(p)).includes('return')); assert.deepEqual(p.errors, [])
 })
 test('what is picked by itself is outlined and dims nothing; what the reader points at or picks dims the rest', async t => {
-  const { p, again } = await begin(t), dim = () => p.$$eval('.part', l => l.filter(e => +getComputedStyle(e).opacity < 1).length), some = async () => await dim() > 0; await wait(400); assert.equal(await dim(), 0); assert.ok(await p.$('[data-on]'))
+  const { p, again } = await begin(t); await whole(p); const dim = () => p.$$eval('.part', l => l.filter(e => +getComputedStyle(e).opacity < 1).length), some = async () => await dim() > 0; await wait(400); assert.equal(await dim(), 0); assert.ok(await p.$('[data-on]'))
   await p.hover('[data-turn="return"]'); await becomes(some, true); await p.mouse.move(900, 500); await becomes(some, false); await press(p, 'photo'); await becomes(some, true); await again(p); await becomes(some, true)
 })
 test('a page with one turn picks nothing, since there is nothing else to tell it from', async t => {
   const { dir, p, again } = await begin(t, { seen: null }), f = path.join(dir, 'summary.json'), s = json(f); s.turns = [s.turns[0]]; s.parts = [{ ...s.parts[0], turns: ['return'] }]; s.issues = []; fs.writeFileSync(f, JSON.stringify(s)); await again(p); assert.deepEqual(await picked(p), [])
 })
 test('the line of a turn goes on to the edge of the screen where it has more out of sight, and only there', async t => {
-  const { p } = await begin(t); await press(p, 'phone'); await press(p, 'return')
+  const { p } = await begin(t); await whole(p); await press(p, 'phone'); await press(p, 'return')
   // How many lines end at each edge, and how many picked turns say that they have more there.
   const ends = () => p.evaluate(() => { const top = document.querySelector('.task').getBoundingClientRect().bottom, l = [...document.querySelectorAll('#lines .on')].map(e => e.getPointAtLength(e.getTotalLength()).y), more = [...document.querySelectorAll('[data-turn][aria-pressed=true] small')].map(e => e.textContent); return { up: l.filter(y => y <= top).length, down: l.filter(y => y >= innerHeight).length, says: { up: more.filter(m => m.includes('above')).length, down: more.filter(m => m.includes('below')).length } } })
   // go: where the page is scrolled to. Each time anew, since the page may still grow under it.
