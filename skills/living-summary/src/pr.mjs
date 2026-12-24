@@ -56,7 +56,7 @@ export const opening = (tool, input) => tool === 'Bash' ? opens(input.command ||
 export function answer({ hook_event_name: event, tool_name: tool, tool_input: input = {}, cwd }) {
   const pr = opening(tool, input)
   if (!pr) return null
-  const at = place(goTo(cwd, pr.cd)), before = event === 'PreToolUse', list = near({ ...at, branch: pr.head || at.branch }).filter(s => !pr.head || s.branches.includes(pr.head)).map(s => [s, waits(s)])
+  const at = place(goTo(cwd, pr.cd)), before = event === 'PreToolUse', list = near({ ...at, branch: pr.head || at.branch }).filter(s => !pr.head || s.shared || s.branches.includes(pr.head)).map(s => [s, waits(s)])
   if (before) { const wait = list.filter(([, w]) => w.wait.length); if (wait.length) return { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: ['This pull request waits. Do not open it another way.', ...wait.map(([s, w]) => `In the summary "${s.title}":\n${w.wait.join('\n')}`), 'The reader chooses on the page, or in the chat. Never choose for them.'].join('\n\n') } }
   const later = list.flatMap(([, w]) => w.later); return !before && later.length ? { hookEventName: event, additionalContext: `Remind the reader now of what they left for later:\n${later.join('\n')}` } : null
 }
