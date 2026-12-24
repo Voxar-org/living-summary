@@ -6,7 +6,6 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { desk } from './desk.mjs'
 import { openBrowser } from './open.mjs'
-import { changesOf, entriesOf, fold } from '../skills/living-summary/src/entries.mjs'
 const how = (what, ...l) => ({ type: 'howto', what, steps: l.map(x => ({ by: 'click', do: x, then: 'It is done' })) }), OLD = /written before the feature changed/
 const begin = async (t, ...more) => { const d = desk(t); await d.ok(['start', 'Bikes', '--turn', 'Return', ...more]); return d }
 const ride = { id: 'ride', kind: 'new', title: 'A ride ends anywhere', text: 'It needed a station before.', tags: ['Rides'], attachments: [how('End a ride', 'End ride')] }
@@ -48,10 +47,28 @@ test('what is not in the project yet is left out, and when it lands its own step
   const photo = d.saved().parts[1].id; let h = await html(d); assert.ok(!h.includes('Camera')); assert.match(await d.ok(['manual']), new RegExp(`not in the project yet: ${photo}`)); assert.ok(h.includes('City bikes: how to use it'))
   await d.ok(['turn', 'Landed']); const out = await d.ok(['add'], { id: photo, text: '' }); assert.match(out, new RegExp(`- ${id}, since ${photo}`)); assert.doesNotMatch(out, new RegExp(`- ${photo},`)); h = await html(d); assert.ok(h.includes('Camera'))
 })
-test('that somebody looked reaches the other sessions, and is no version of its own in their history', () => {
-  const at = '2026-01-05T10:00:00.000Z', turn = id => ({ id, name: id, at, by: 'aaaa' }), base = { ...fold([]).summary, title: 'T', turns: [turn('one'), turn('two')], parts: [{ id: 'ride', kind: 'new', title: 'Ride', turns: ['one'], made: 'one', attachments: [how('End', 'x')] }] }
-  const first = entriesOf({ session: 'aaaa', clock: {}, changes: changesOf(fold([]).summary, base), at }), got = structuredClone(fold(first).summary); got.parts[0].attachments[0].checked = 'two'
-  const more = entriesOf({ session: 'bbbb', clock: fold(first).clock, changes: changesOf(fold(first).summary, got), at: '2026-01-05T11:00:00.000Z' }), [p] = fold([...first, ...more]).summary.parts; assert.equal(p.attachments[0].checked, 'two'); assert.equal(p.was, undefined); assert.equal(p.made, 'one')
+// Two sessions of a project, with what the database of the artifact has. They work at the same time: each has taken in only what was there before.
+const two = async t => {
+  const docs = new Map(), a = desk(t, { CLAUDE_CODE_REMOTE_SESSION_ID: 'chat-a' }), b = desk(t, { CLAUDE_CODE_REMOTE_SESSION_ID: 'chat-b' })
+  const send = async (d, ...how) => { const out = await d.ok(['send', ...how]); if (/Nothing is new/.test(out)) return; for (const w of out.split('\n').filter(l => l.startsWith('[{')).flatMap(l => JSON.parse(l))) { const id = w.path.split('/')[1]; docs.set(id, { id, data: JSON.parse(fs.readFileSync(w.file_path, 'utf8')), version: (docs.get(id)?.version || 0) + 1 }) } await d.ok(['sent']) }
+  const file = d => { fs.writeFileSync(path.join(d.cwd, 'entries.txt'), [...docs.values()].map(x => JSON.stringify(x)).join('\n')); return 'entries.txt' }, take = async (...l) => { for (const d of l) await d.ok(['take', file(d)]) }
+  await a.ok(['start', 'City bikes', '--shared', 'City bikes', '--turn', 'Return']); await a.ok(['add'], { ...ride, id: undefined }); await a.ok(['published', 'https://claude.ai/artifact/x']); await send(a, '--first')
+  await a.ok(['turn', 'Lock']); await a.ok(['add'], { kind: 'changed', title: 'The lock closes by itself', tags: ['Rides'] }); await send(a); await b.ok(['restore', file(b)]); await b.ok(['turn', 'Look'])
+  const part = d => d.saved().parts.find(p => p.title === ride.title); return { a, b, send, take, part, id: part(a).id }
+}
+const NEW = [how('End a ride', 'Finish')], first = p => p.attachments[0].steps[0].do
+for (const order of ['the steps first', 'the look first']) test(`a look never puts old steps back over what another session wrote at the same time: ${order}`, async t => {
+  const { a, b, send, take, part, id } = await two(t); await a.ok(['turn', 'Finish']); await a.ok(['add'], { id, attachments: NEW }); await b.ok(['manual', '--checked', id]); for (const d of order === 'the steps first' ? [a, b] : [b, a]) await send(d); await take(a, b)
+  for (const d of [a, b]) { assert.equal(first(part(d)), 'Finish'); assert.equal(part(d).clash, undefined); assert.equal(part(d).was.length, 1); assert.doesNotMatch(await d.ok(['manual']), OLD) }
+})
+for (const order of ['the change first', 'the look first']) test(`a look never hides a change that whoever looked had not seen: ${order}`, async t => {
+  const { a, b, send, take, part, id } = await two(t); assert.match(await b.ok(['manual']), OLD); await a.ok(['turn', 'Tip']); await a.ok(['add'], { kind: 'new', title: 'A tip is asked for', tags: ['Rides'] }); await b.ok(['manual', '--checked', id]); assert.doesNotMatch(await b.ok(['manual']), OLD)
+  for (const d of order === 'the change first' ? [a, b] : [b, a]) await send(d); await take(a, b); for (const d of [a, b]) { const out = await d.ok(['manual']); assert.match(out, /since a-tip-is-asked-for-\w+\n/); assert.doesNotMatch(out, /since the-lock/) }
+  // Looked at again, with all there is: it reaches the other one, and is no version of its own.
+  await b.ok(['manual', '--checked', id]); await send(b); await take(a); for (const d of [a, b]) { assert.doesNotMatch(await d.ok(['manual']), OLD); assert.equal(part(d).was, undefined); assert.equal(part(d).clash, undefined) }
+})
+for (const order of ['removed first', 'the look first']) test(`a look does not bring back a part that another session removed: ${order}`, async t => {
+  const { a, b, send, take, part, id } = await two(t); await a.ok(['remove', id]); await b.ok(['manual', '--checked', id]); for (const d of order === 'removed first' ? [a, b] : [b, a]) await send(d); await take(a, b); for (const d of [a, b]) assert.equal(part(d), undefined)
 })
 test('the manual fits a phone and a computer, and its list leads to each feature', async t => {
   const d = await begin(t); await d.ok(['add'], [ride, { id: 'pay', kind: 'new', title: 'Pay', tags: ['Paying'], attachments: [{ type: 'howto', what: 'Pay from a terminal', steps: [{ run: 'bikes pay --with-a-very-long-option-that-goes-on-and-on 4417', do: 'Pay' }, { keys: ['Ctrl', 'Enter'], do: 'Send' }] }] }]); await d.ok(['manual', 'book'])

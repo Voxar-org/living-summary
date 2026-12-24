@@ -92,7 +92,7 @@ Both are chosen at the top of the page, beside how to compare. What is chosen is
 
 **A manual is only as good as its steps,** so the agent gives them for all that somebody can use, and the command names the features that have none.
 
-**Steps that may be out of date are never shown as if they were sure.** The tool knows in which turn steps were written. When something on the same feature changed in a later turn, `add`, `check` and `manual` tell the agent, and the manual says so over the steps, until they are changed or the agent has looked at them and says that they still hold (`--checked`). It goes by what the summary says: a change that is not in it, or not tied to the feature, is not noticed, and nor is one in the same turn, where nobody can tell which came first. None of it holds a pull request.
+**Steps that may be out of date are never shown as if they were sure.** The tool knows in which turn steps were written. When something on the same feature changed in a later turn, `add`, `check` and `manual` tell the agent, and the manual says so over the steps, until they are changed or the agent has looked at them and says that they still hold (`--checked`). It goes by what the summary says: a change that is not in it, or not tied to the feature, is not noticed, and nor is one in the same turn, where nobody can tell which came first, or one that another session made while the steps were written. That somebody looked counts only for the steps and the changes that they saw, so it never hides what another session did meanwhile. None of it holds a pull request.
 
 A manual that was published or copied somewhere is a copy. It is made and published again when the steps change, and also when something was removed for good.
 

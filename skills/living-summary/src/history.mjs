@@ -1,6 +1,6 @@
 // How the page was after each turn. A part that changes keeps what it was before (was), and one that is removed stays in the summary's removed. Only what was there at the end of a turn is kept, not every step in it.
 // made: the turn that a part got what it says and shows now. was: [{ made, turns, kind, title, text, attachments }], the first one first. gone: the turn that removed it.
-const shows = ['kind', 'title', 'text', 'attachments'], plain = p => JSON.stringify(shows.map(k => p[k]), (k, v) => k === 'turns' || k === 'checked' ? undefined : v)
+const shows = ['kind', 'title', 'text', 'attachments'], plain = p => JSON.stringify(shows.map(k => p[k]), (k, v) => k === 'turns' ? undefined : v)
 const at = (s, t) => s.turns.findIndex(x => x.id === t)
 export const madeOf = (s, p) => p.made && at(s, p.made) >= 0 ? p.made : s.turns.findLast(t => p.turns.includes(t.id))?.id
 // The part as it is now, with what it was before this turn.

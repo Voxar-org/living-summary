@@ -60,7 +60,7 @@ const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all
 // What is attached, with its pictures taken in and what the turn changed in it marked.
 function attach(s, was, list, turn) {
   for (const d of list) attachments[d.type]?.given?.(d)
-  const later = s.turns.slice(s.turns.findIndex(t => t.id === turn) + 1).map(t => t.id), l = manual.carry(was, list).map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd)); return was ? stamp(was, l, turn, later) : l
+  const later = s.turns.slice(s.turns.findIndex(t => t.id === turn) + 1).map(t => t.id), l = list.map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd)); return was ? stamp(was, l, turn, later) : l
 }
 // Steps that something in the list made doubtful (all: everything), and how to settle it.
 const doubts = (s, ok = () => true) => { const l = manual.doubtful(s).map(x => ({ ...x, since: x.since.filter(ok) })).filter(x => x.since.length); return l.length && ['These steps were written before the feature changed. Look at each: give the steps as they are now with add, or, when they still hold: manual --checked <part>', ...bullets(l.map(({ part, since }) => `${part.id}, since ${since.map(q => q.id).join(', ')}`))].join('\n') }
@@ -71,7 +71,7 @@ function put(s, p, turn) {
   if (!was && !p.title) stop('A part needs a title that says what happened')
   const attachments = p.attachments && attach(s, was && (was.attachments || []), p.attachments, turn)
   // What it was before is the tool's to keep, whatever is given.
-  const { was: _, made, gone, ...given } = p, tags = p.tags && tagged(s, p.tags)
+  const { was: _, made, gone, looked, ...given } = p, tags = p.tags && tagged(s, p.tags)
   if (p.replaces) { if (!Array.isArray(p.replaces) || !p.replaces.every(r => /^[a-z0-9-]+\/[a-z0-9-]+$/.test(r))) stop('replaces is a list of what other sessions have said: ["<session>/<part or issue>"]'); const c = project.collect(p.project || project.projectOf(s)), known = new Set([...c.parts.map(x => x.id.replace('.', '/')), ...c.left.map(i => i.ref), ...(was?.replaces || [])]), odd = p.replaces.find(r => !known.has(r)); if (odd) stop(`The project has no "${odd}". See: project`) }
   const part = grown(s, was, { ...was, ...given, id: p.id || shared.unique(s, slug(p.title, s.parts.map(x => x.id))), ...(attachments && { attachments }), ...(tags && { tags: tags.length ? tags : undefined }), turns: inOrder(s, [...(was?.turns || p.turns || []), turn]) }, turn)
   shared.settle(part, given); was ? s.parts.splice(i, 1, part) : s.parts.push(part)
@@ -300,8 +300,8 @@ export const commandsOf = {
     say(out, `The page, ${pictures.length} pictures and ${apps.length} apps. Nothing on it can be saved.`, gone.length && `Not on this computer: ${gone.length} apps. The page shows their pictures instead. To have them in it, give their "folder" again.`) } },
   manual: { use: '[folder] [--checked <part>]   how each feature is used now, as a page for whoever uses it: made of the steps (howto) in this summary. Says which steps are older than the last change to their feature. --checked: the steps of this part were looked at, and still hold', run: ([folder], o) => {
     const s = current(); if (o.checked !== undefined) {
-      const p = s.parts.find(p => p.id === o.checked) || stop(`There is no part "${o.checked}"`), t = now(s); if (!manual.confirm(p, t.id)) stop(`"${p.title}" has no steps`); commit(s)
-      return say(`Saved: the steps of ${p.id} hold as of "${t.name}"`, manual.doubtful(s).some(x => x.part.id === p.id) && 'The feature was changed in a later turn than that. Look again there, and begin a turn of your own first: turn "<name>"')
+      const p = s.parts.find(p => p.id === o.checked) || stop(`There is no part "${o.checked}"`); if (!manual.confirm(s, p)) stop(`"${p.title}" has no steps`); commit(s)
+      return say(`Saved: the steps of ${p.id} still hold`, s.shared && 'For the other sessions: send')
     }
     const { length } = s.parts.filter(p => manual.has(p)), none = manual.untaught(s), wait = manual.waiting(s); if (!length) stop(`Nothing in this summary says how something is used${wait.length ? `, but for what is not in the project yet: ${wait.map(p => p.id).join(', ')}` : ''}. Give the steps of each feature: attachments howto`)
     const f = path.join(folder ? path.resolve(cwd, folder) : path.join(away() ? path.join(beside(), '.living-summary', s.id) : dirOf(s), 'manual'), 'index.html'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, manual.manual(s))

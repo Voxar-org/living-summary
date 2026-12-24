@@ -1,30 +1,33 @@
 // The manual: how each feature is used now, made of the steps ("howto") in one summary. Nothing of how it came to be is in it: no history, no issues, and no tests.
-// When steps were last known to be right: the turn they were written in, or one in which somebody looked at them again (checked, on the howto: a turn). A feature that changed in a later turn makes them doubtful. Within one turn nobody can know which came first, so that says nothing.
+// Steps are doubtful when their feature changed in a later turn than they were written in. Within one turn nobody can know which came first, so that says nothing.
+// Somebody may look, and see that they still hold (looked, on the part: { of, saw }). That counts for these steps (of) and for the changes that they saw, by what is in them (saw), and for nothing else: another session may have changed either at the same time.
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import { esc } from './html.mjs'
 import { attachments, draw } from './attachments/index.mjs'
 import { features, isPlace } from './features.mjs'
 import { madeOf } from './history.mjs'
-import { steps as same } from './steps.mjs'
+// The same wherever it is made: a database gives an object back with its keys in another order.
+const sum = v => createHash('sha256').update(JSON.stringify(v, (k, x) => k === 'turns' ? undefined : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x)).digest('hex').slice(0, 16)
+const same = d => sum([d.what || '', d.steps]), seen = q => sum([q.id, q.kind, q.title, q.text || '', q.attachments || [], !!q.gone])
 const nth = (s, t) => s.turns.findIndex(x => x.id === t), named = p => (p.tags || []).filter(t => !isPlace(t)), howtos = p => (p.attachments || []).filter(d => d.type === 'howto')
 // Agents write this first in the text of what may still be dropped (shared.md). A manual tells only what is there.
 const landed = p => !/^\s*not in the project yet\b/i.test(p.text || '')
 const taught = s => s.parts.filter(has)
 // The first turn from which on the part had these steps, through all versions of it since. here: for what the part itself says, where the turn that it came into the project in is no change to it.
-function written(s, p, d, here) { let from = nth(s, madeOf(s, p)); for (const v of [...(p.was || [])].reverse()) { if ((here && !landed(v)) || !howtos(v).some(o => same(o) === same(d))) break; from = nth(s, v.made) } return Math.max(from, nth(s, d.checked)) }
+function written(s, p, d, here) { let from = nth(s, madeOf(s, p)); for (const v of [...(p.was || [])].reverse()) { if ((here && !landed(v)) || !howtos(v).some(o => same(o) === same(d))) break; from = nth(s, v.made) } return from }
 // The turn that changed the feature last, by what this part says of it, or -1. Where it was tested is no change to it, and nor is a first word on how it works.
 const changedIn = (s, p) => !landed(p) || p.kind === 'tested' ? -1 : p.gone ? nth(s, p.gone) : p.kind === 'now' && !p.was?.length ? -1 : nth(s, madeOf(s, p))
 // The parts whose steps may be out of date, each with what changed since: [{ part, since: [part] }]. In a summary without features, all of it is one.
-export function doubtful(s) {
+export const doubtful = s => changedSince(s).map(({ part, since }) => ({ part, since: part.looked?.of === sum(howtos(part).map(same)) ? since.filter(q => !part.looked.saw.includes(seen(q))) : since })).filter(x => x.since.length)
+function changedSince(s) {
   const one = !features(s).length, all = [...s.parts, ...(s.removed || [])]
   return taught(s).map(part => { const known = here => Math.min(...howtos(part).map(d => written(s, part, d, here))); return { part, since: all.filter(q => (q === part || one || named(q).some(t => named(part).includes(t))) && changedIn(s, q) > known(q === part)) } }).filter(x => x.since.length)
 }
 // The features that something was done on, and that no steps are about.
 export const untaught = s => features(s).filter(([, l]) => l.some(x => s.parts.includes(x) && landed(x) && x.kind !== 'tested') && !l.some(x => taught(s).includes(x))).map(([n]) => n)
-// Says of a part that its steps still hold in this turn.
-export function confirm(p, turn) { const l = howtos(p); for (const d of l) d.checked = turn; return l.length > 0 }
-// Steps that are given again as they were, such as together with a new picture, were not looked at by that.
-export const carry = (was, list) => list.map(d => { if (d.type !== 'howto') return d; const { checked, ...own } = d, o = (was || []).find(o => o.type === 'howto' && o.checked && same(o) === same(d)); return o ? { ...own, checked: o.checked } : own })
+// Says of a part that its steps still hold, after all that is known here.
+export function confirm(s, p) { const l = howtos(p); if (!l.length) return false; const saw = (changedSince(s).find(x => x.part === p)?.since || []).map(seen); if (saw.length) p.looked = { of: sum(l.map(same)), saw }; return true }
 export const has = p => landed(p) && howtos(p).length > 0
 export const waiting = s => s.parts.filter(p => !landed(p) && howtos(p).length)
 
