@@ -24,8 +24,8 @@ Title: "The agent's wall of text became one page"
 | What has no screen is drawn | Which drawing for what. What a summary is made of. What the picture in the chat costs in height | Your decisions, Comments, Shift, Alt and the app, Suggested fixes |
 | Each turn lights up what it changed | The page as it opens, without and with a box around what is new | |
 | The list in the margin leads you to every change | The list closed, unfolded, with a turn chosen, and further down the page | |
-| Tags let you see one feature alone | A page with all of it, and with one tag chosen | |
-| The page keeps its history | A page as it is now, and as it was after its first turn | |
+| “All features” shows one feature alone, by its tag | A page with all of it, and with one tag chosen | |
+| “As it is now” takes you back in the page’s history | A page as it is now, and as it was after its first turn | |
 | Issues wait for your choice, and you can ask before you make it | An issue with three buttons, then with suggested fixes and answers. When a pull request may be opened | Comments come by themselves, Suggested fixes, Answers on issues |
 | Anything on the page can be commented on | A table, then with a comment and its answer. How and when a comment reaches the agent. A comment on a phone, in four steps | Comments come by themselves, Answers on issues |
 | Hold a key to compare one picture in another way | A picture without and with each of Shift, Alt and Ctrl held over it | |

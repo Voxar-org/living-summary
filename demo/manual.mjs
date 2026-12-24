@@ -145,8 +145,8 @@ await demo('manual.mjs', id, async ({ home, run, at, file, pages }) => {
 
   turn('Looking back', '2026-12-23T13:21:00Z')
   add({ id: 'turns', title: 'Each turn lights up what it changed', attachments: [howto(...look, ...again, ...asked), outlined] },
-    { id: 'features', kind: 'new', title: 'Tags let you see one feature alone', text: 'I tag each section, issue and question with the features that it is about. When a page gets long, choose the one you care about.', tags: ['Tags'], attachments: [howto(...chosen), seen('feature', 'All but one feature hidden', 'from the list at the top', 'now', [2.2, 9, 17.6, 6.4])] },
-    { id: 'history', kind: 'new', title: 'The page keeps its history', text: 'I change a section when the work changes, so the page always says how it is now. How it was after each turn is kept, and you can go back to it.', tags: ['History'], attachments: [howto(...earlier), seen('history', 'Earlier turn shown', 'from the list at the top', 'now', [2.2, 12, 17.6, 8.5]), kept] }); run(['fixed', 'the-page-cannot-be-seen-as-it-was'])
+    { id: 'features', kind: 'new', title: '“All features” shows one feature alone, by its tag', text: 'I tag each section, issue and question with the features that it is about. When a page gets long, choose the one you care about.', tags: ['Tags'], attachments: [howto(...chosen), seen('feature', 'All but one feature hidden', 'from the list at the top', 'now', [2.2, 9, 17.6, 6.4])] },
+    { id: 'history', kind: 'new', title: '“As it is now” takes you back in the page’s history', text: 'I change a section when the work changes, so the page always says how it is now. How it was after each turn is kept, and you can go back to it.', tags: ['History'], attachments: [howto(...earlier), seen('history', 'Earlier turn shown', 'from the list at the top', 'now', [2.2, 12, 17.6, 8.5]), kept] }); run(['fixed', 'the-page-cannot-be-seen-as-it-was'])
   add({ id: 'share', kind: 'new', title: 'You decide who sees it', text: 'A summary can have your code’s names and pictures of your app in it, so nothing is shared by itself.', tags: ['Sharing'], attachments: [howto(...share), places] })
 
   turn('Suggested fixes', '2026-12-23T17:04:00Z')
@@ -165,6 +165,9 @@ await demo('manual.mjs', id, async ({ home, run, at, file, pages }) => {
 
   turn('Play and Stop', '2026-12-23T23:45:00Z')
   add({ id: 'live', title: 'Your app can be used in the page, and stopped', text: 'Where your app can run in a browser, I put it here, so that you try the change before you say yes to it. If I can build the old one too, both are beside each other. One that would slow your computer down waits until you press Play.', attachments: [howto(...use, ...stop), live, runs(heavy)] }); none()
+
+  // The tool puts a new section last. Here the two lists at the top of the page are told about beside the list in the margin.
+  const whole = path.join(home, id, 'summary.json'), s = JSON.parse(fs.readFileSync(whole, 'utf8')), up = s.parts.filter(p => ['features', 'history'].includes(p.id)); s.parts = s.parts.filter(p => !up.includes(p)); s.parts.splice(s.parts.findIndex(p => p.id === 'margin') + 1, 0, ...up); fs.writeFileSync(whole, JSON.stringify(s))
 
   // ---- What the reader wrote and has seen: they come back after the last two turns.
   const at2 = '2026-12-23T18:50:00.000Z'; put(home, id, 'comments.json', { [`${id}.wait`]: { text: 'What if I am still writing?', at: '2026-12-23T00:50:00.000Z', on: { part: 'comments', draw: 2, detail: 'Ten seconds after your last word', side: 'Now' } }, [`${id}.until`]: { text: 'Is there a way to do it until then?', at: at2, on: { issue: finger } } })
