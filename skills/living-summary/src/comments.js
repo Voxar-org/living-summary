@@ -12,7 +12,7 @@ const detailOf = e => e.matches('td') ? [$('th', e.parentElement), $$('thead tr>
   : e.matches('.graph li') ? `${wordsIn($('h4>span', e.closest('section')))}.${wordsIn($('span', e))}` : e.matches('.graph section') ? wordsIn($('h4>span', e)) : e.matches('.track') ? wordsIn($('span', e)) : e.matches('.cost>div') ? wordsIn($('b', e)) : e.matches('text') ? e.dataset.says : wordsIn(e, ' · ')
 // Before or now, in an attachment that shows both beside each other.
 const sideOf = e => { const f = e.closest('.two>figure,.cols>.was,.cols>.is'); return !f ? undefined : f.matches('figure') ? wordsIn($('figcaption', f)) : f.matches('.was') ? 'Before' : 'Now' }
-const fileOf = s => $('img', s).getAttribute('src').match(/^img\/(.+)$/)?.[1]
+const fileOf = s => $('img', s).dataset.file || $('img', s).getAttribute('src').match(/^img\/(.+)$/)?.[1]
 const owners = ':is([data-part],[data-about])', drawOf = e => { const d = e.closest(owners + '>.draw'); return d ? $$(':scope>.draw', d.parentElement).indexOf(d) : undefined }
 const corner = r => ({ x: r.r - 10, y: r.t + 10 }), wordBox = e => joined([...words(e), ...$$('.kind', e).map(rectOf)]), beside = e => { const r = wordBox(e); return { x: r.r + 8, y: (r.t + r.b) / 2 + 13 } }, partOf = (r, [x, y, w, h]) => { const W = (r.r - r.l) / 100, H = (r.b - r.t) / 100; return { l: r.l + x * W, t: r.t + y * H, r: r.l + (x + w) * W, b: r.t + (y + h) * H } }
 const onPicture = { is: owners + ' .shot', box: true, on: s => ({ picture: s.dataset.cap, img: fileOf(s) }), says: s => `Picture: ${s.dataset.cap}`,
