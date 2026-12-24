@@ -1,4 +1,4 @@
-// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in yellow.
+// Compares two pictures of the same screen: how much changed, where, and a picture with what is new in green, what is gone in red, and what is something else in the same place in its own colours.
 // Give it the photographs as they were taken (PNG): rows that only moved are found by being exactly alike.
 import { magick } from './magick.mjs'
 const round = v => Math.round(v * 10) / 10
@@ -112,11 +112,11 @@ export function compare(before, now, out, { skip = 0 } = {}) {
     }
     y = b1
   }
-  // What is the same fades; the rest keeps its colours under a tint, so it can still be read. What is gone is drawn where it was.
-  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182], changed: [255, 232, 130] }
+  // What is the same fades; what is something else in the same place keeps its own colours, since they may be what changed. What came or went gets a tint, and can still be read. What is gone is drawn where it was.
+  const pic = Buffer.alloc(row * H, 255), tints = { new: [155, 232, 191], gone: [255, 190, 182] }
   rows.slice(0, H).forEach(({ p, y, tint }, i) => { for (let x = 0; x < W; x++) {
     const spot = Array.isArray(tint) && tint.find(s => x >= s.l && x < s.r), t = typeof tint === 'string' ? tint : spot?.how, q = spot?.from != null ? a : p, v = spot?.from ?? y
-    for (let c = 0; c < 3; c++) { const k = q.px[v * row + x * 3 + c]; pic[i * row + x * 3 + c] = t ? k * tints[t][c] / 255 : 153 + k * .4 }
+    for (let c = 0; c < 3; c++) { const k = q.px[v * row + x * 3 + c]; pic[i * row + x * 3 + c] = !t ? 153 + k * .4 : t === 'changed' ? k : k * tints[t][c] / 255 }
   } })
   if (rows.length < H && ground != null) for (let i = rows.length; i < H; i++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) pic[i * row + x * 3 + c] = 153 + (ground >> (16 - 8 * c) & 255) * .4
   magick(['-size', `${W}x${H}`, '-depth', '8', 'rgb:-', '-quality', '88', out], pic)
