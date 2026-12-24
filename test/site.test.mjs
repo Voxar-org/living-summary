@@ -30,7 +30,7 @@ const open = async (t, { width = 1280, touch = false, at = '', url = web.url } =
 const S = '.live-side', near = p => p.$eval(S, e => e.querySelector('.live-window').scrollIntoView({ block: 'center', behavior: 'instant' })), runs = async p => { await near(p); await soon(() => p.$eval(S, e => e.dataset.state), 'live'); return (await p.$(S + ' iframe')).contentFrame() }
 
 test('the copy has the page, the pictures and the apps that it uses, and nothing else', async () => {
-  const files = fs.readdirSync(out, { recursive: true }).map(slashed), html = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), pics = files.filter(f => /^img\/./.test(f)); assert.ok(files.includes('.nojekyll'))
+  const files = fs.readdirSync(out, { recursive: true }).map(f => slashed(f)), html = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), pics = files.filter(f => /^img\/./.test(f)); assert.ok(files.includes('.nojekyll'))
   for (const f of pics) assert.ok(html.includes(f), f); for (const [f] of html.matchAll(/img\/[0-9a-f]+\.\w+/g)) assert.ok(files.includes(f), f); assert.ok(fs.readdirSync(path.join(d.dir(), 'img')).length > pics.length, 'an old picture is left out')
   assert.deepEqual(files.filter(f => /json$/.test(f)), []); assert.equal(files.filter(f => /^live\/[0-9a-f]{16}\/index\.html$/.test(f)).length, 1); assert.doesNotMatch(html, /Only for the agent/); assert.ok(!html.includes(d.home) && !html.includes(slashed(d.home)))
 })
