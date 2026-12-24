@@ -30,6 +30,10 @@ test('a pull request is stopped until the summary of its branch is handled, and 
   const said = path.join(d.home, 'rides-end-anywhere', 'comments.json'); fs.writeFileSync(said, JSON.stringify({ 'rides-end-anywhere.k3f9': { text: 'Larger, please', on: {}, at: '2026-01-01T10:00:00.000Z' } })); assert.match(await denied(d, 'gh pr create'), /Larger, please/); fs.rmSync(said)
   const after = await ask(d, 'gh pr create', { event: 'PostToolUse' }); assert.match(after.out.additionalContext, /Remind[\s\S]*Slow photo/); assert.equal((await ask(d, 'ls', { event: 'PostToolUse' })).out, null)
 })
+test('in a summary that a project shares, a pull request waits only until the session says what it left, and what is open is brought up after it', async t => {
+  const d = desk(t); await d.ok(['start', 'City bikes', '--shared', 'City bikes', '--turn', 'Return'], null, d.cwd); assert.match(await denied(d, 'gh pr create'), /says nothing about issues/)
+  await d.ok(['issue', 'Slow photo']); assert.equal(await denied(d, 'gh pr create'), null); assert.match((await ask(d, 'gh pr create', { event: 'PostToolUse' })).out.additionalContext, /Still open[\s\S]*does not hold[\s\S]*Slow photo/)
+})
 test('a pull request is stopped when the summary cannot be read', async t => {
   const d = desk(t); await d.ok(['start', 'Rides', '--turn', 'Return']); await d.ok(['no-issues']); assert.equal(await denied(d, 'gh pr create'), null)
   fs.writeFileSync(d.file(), '{"id'); assert.match(await denied(d, 'gh pr create'), /cannot be read/); assert.equal(await denied(d, 'ls'), null)

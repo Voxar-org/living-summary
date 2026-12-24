@@ -93,16 +93,23 @@ test('two that remove for good at once from the same entry both get it done, and
 test('an issue that was written by mistake leaves the database too', async t => {
   const { a, one } = await team(t); await one.ok(['turn', 'One']); const slow = id(await one.ok(['issue', 'Slow and private'])); await send(one, a); await one.ok(['remove', slow]); await send(one, a); assert.doesNotMatch(a.text(), /Slow and private/); assert.deepEqual(a.state().summary.issues, [])
 })
-test('each session has its own turn, issues and comments, and only they stop its pull request', async t => {
+test('each session has its own turn, issues and comments, and is told of those that are open, which stop no pull request', async t => {
   const { a, boss, one, two } = await team(t); await two.no(/no turn in the shared summary yet/, ['issue', 'Early']); await one.ok(['check'])
   await one.ok(['turn', 'Photo']); assert.match((await one.run(['check'])).out, /"Photo" says nothing/); const lock = id(await one.ok(['add'], { kind: 'new', title: 'Lock' })), slow = id(await one.ok(['issue', 'Slow photo'])); await send(one, a)
-  await take(two, a); await two.ok(['turn', 'Pay']); await two.ok(['no-issues']); await send(two, a); await two.ok(['check']); assert.match((await one.run(['check'])).out, /Slow photo/)
+  await take(two, a); await two.ok(['turn', 'Pay']); await two.ok(['no-issues']); await send(two, a); assert.doesNotMatch(await two.ok(['check']), /Slow photo/); assert.match(await one.ok(['check']), /Still open[\s\S]*To decide[\s\S]*Slow photo/)
   // The latest turn on the page is another session's, and what is added still goes to its own.
   await take(one, a); const more = id(await one.ok(['issue', 'More'])), s = one.saved(); await one.ok(['remove', more]); assert.deepEqual(s.issues.find(i => i.id === more).turns, [s.turns.find(x => x.name === 'Photo').id])
   const said = { id: 'city-bikes.k3f9', data: { text: 'Larger', on: { part: lock }, at: '2026-01-01T10:00:00.000Z' } }; for (const d of [boss, one, two]) { await take(d, a); fs.writeFileSync(path.join(d.cwd, 'got'), JSON.stringify(said)); await d.ok(['take', 'got']) }
-  assert.match(await one.ok(['comments']), /Larger/); const other = await two.ok(['comments']); assert.doesNotMatch(other, /Larger/); assert.match(other, /1 thing on what other sessions did[\s\S]*--all/); assert.match(await boss.ok(['comments', '--all']), /Larger/); await two.ok(['check'])
+  assert.match(await one.ok(['comments']), /Larger/); const other = await two.ok(['comments']); assert.doesNotMatch(other, /Larger/); assert.match(other, /1 thing on what other sessions did[\s\S]*--all/); assert.match(await boss.ok(['comments', '--all']), /Larger/); assert.doesNotMatch(await two.ok(['check']), /Larger/); assert.match(await one.ok(['check']), /Comments to answer[\s\S]*Larger/)
   // The coordinator may choose for the reader, in their words, and answer. The others get both.
-  await boss.ok(['turn', 'Answers']); await boss.ok(['choose', slow, 'later', '--said', 'later']); await boss.ok(['answer', 'k3f9', 'Made larger']); await send(boss, a); assert.equal(Object.values(a.state().choices)[0].choice, 'later'); await take(one, a); await one.ok(['check'])
+  await boss.ok(['turn', 'Answers']); await boss.ok(['choose', slow, 'later', '--said', 'later']); await boss.ok(['answer', 'k3f9', 'Made larger']); await send(boss, a); assert.equal(Object.values(a.state().choices)[0].choice, 'later'); await take(one, a); assert.doesNotMatch(await one.ok(['check']), /Still open/)
+  // Fix, explain and an open question hold nothing either.
+  for (const c of ['next', 'explain']) { await boss.ok(['choose', slow, c, '--said', c]); await send(boss, a); await take(one, a); assert.match(await one.ok(['check']), /Still open[\s\S]*Slow photo/) }
+  await one.ok(['question', 'Which lock?', '--text', 'There are two.']); assert.match(await one.ok(['check']), /To answer[\s\S]*Which lock/)
+})
+test('the page of a shared summary does not say that a pull request waits', () => {
+  const s = { id: 's', title: 'S', details: {}, turns: [{ id: 'a', name: 'A' }], parts: [], issues: [{ id: 'slow', title: 'Slow', turns: ['a'] }, { id: 'which', title: 'Which?', asks: true, text: 'x', turns: ['a'] }] }
+  assert.match(page({ summaries: [s] }), /A pull request waits until/); const shared = page({ summaries: [{ ...s, shared: 'City bikes' }] }); assert.doesNotMatch(shared, /A pull request waits/); assert.match(shared, /No pull request waits for it/)
 })
 test('a summary from version 0.6.0 moves to the database with all its history, and only one session moves it', async t => {
   const from = temp(t, 'ls-old-'), by = n => createHash('sha256').update(n).digest('hex').slice(0, 12), at = d => `2026-01-0${d}T10:00:00.000Z`, q = text => [{ type: 'quote', who: 'x', text }], sum = 'a'.repeat(64)
