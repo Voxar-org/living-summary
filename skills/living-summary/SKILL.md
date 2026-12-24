@@ -43,8 +43,7 @@ When a summary is about more than one feature, tie every part, issue and questio
 
 - A feature is something that the reader would name: "Comments", "The bill". Not a kind of work, such as "Fixes" or "Tests", and not a part of the code. A handful in a long session, not one for each part.
 - In a part's JSON it is `"tags"`. For the rest: `--tag "<feature>"` on `issue` and `question`, or `living-summary tag "<feature>" <part or issue>...` for several at once, also for what is there already. `--off` takes it away.
-- When the work is in more than one place, such as an app and its server, name the place too, with an @: `"tags": ["Comments", "@App", "@Server"]`. One change that goes through several places is still one part, under the feature that it is about. The first feature is the one that it stands under in the project, so give the main one first.
-- `living-summary tag` lists the features, and what is tied to none. Use a name that is there before you make a new one.
+- When the work is in more than one place, such as an app and its server, name the place too, with an @: `"tags": ["Comments", "@App", "@Server"]`. One change that goes through several places is still one part, under the feature that it is about. The first feature is the one that it stands under in the project, so give the main one first. `living-summary tag` lists the features, and what is tied to none. Use a name that is there before you make a new one.
 
 ## The project
 
@@ -86,15 +85,16 @@ When a change touches a screen, also let the reader use it: a `live` attachment 
 ## What makes it good
 
 - **Obvious at first glance.** Assume that the reader's memory is full. Nobody should have to look back and forth, or look for the change.
-- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". The same goes for the line above a pair, which also names the page. Any other drawing takes a line above it too, as `"what"`: give it when the part's title does not say what it shows.
+- **A title says what happened,** not how it is: "Home depot removed from the user page", not "The user page has no home depot". **Turns have names,** never numbers. The same goes for the line above a pair, which also names the page. Any other drawing takes a line above it too, as `"what"`: give it when the part's title does not say what it shows.
 - **A part that came or went is about the page,** not the part. Photograph the whole page from its top.
 - **Before and now first.** What has no screen gets a drawing. Prefer a drawing to text, and an icon to a word.
 - **Never keep an old part for what it said.** The tool keeps how each part was at the end of every turn, and the reader can choose to see the page as it was. So change the part, and remove what is not true any more. Both stay in what is published, for whoever looks at an earlier turn.
 - **What must not be seen at all is removed for good:** what was put in by mistake, a secret, somebody's data, or what the reader wants kept out. `living-summary remove <part> --for-good` takes a part away from the earlier turns too, also when you removed it before. `living-summary remove <part> --earlier` keeps it, and forgets what it was in earlier turns: change it first. Then publish, and remove the pictures that `page` names.
 - **One screen, one pair,** from before the task to now. When a later turn changes the screen again, change that part: the same `before`, the new `now`, and a title that covers both.
-- **Turns have names,** never numbers.
 - **Every screen and component the change can reach** is compared, on each platform there is a build for. `living-summary compare <folder before> <folder now>` lists the ones that differ. Any difference goes in the summary. What differs only in sample data is counted, not shown.
 - **Do not build a native app only for the summary,** unless the change is important. Use the pictures from testing.
+- **Always the steps, for what somebody can use:** one `howto` attachment for each thing they can do with a feature, with a `"what"` that names it ("End a ride") and all its steps as they are now. Change them in the turn that changes the feature. When a feature that was there already has none, write them the first time you work on it, for all of it, and only what you tried or read in the code. A change that nobody uses by hand has none.
+- **The manual is made of these steps,** for the people who use what you build: `living-summary manual` writes it as a page, by feature, without the history. Make it when the reader asks, or when they have one and its steps changed. When a feature changed after its steps were written, `add`, `check` and `manual` name the part, and the manual itself says that it may be out of date: change the steps, or if they still hold, `living-summary manual --checked <part>`. Only after you looked.
 - **Always a `cost` attachment** when a change alters what it costs to run or to wait for: calls to a server, database rows or queries, paid use, waiting time, download size or build minutes.
 - **Always a `tested` part** with a table of where it was seen to work. What was not tried is never left out, and says why: `{ "v": "-", "why": "skipped|blocked|tests|unknown", "text": "<the reason, in a few words>" }` (you chose not to, you could not, only automatic tests cover it, nobody noted it). What can never apply is `"na"`. The reason is the true one, in the reader's words. Automatic tests are not the same as seen: give them a column of their own.
 - **Only what you checked.** Pictures come from the running app, never made up. An estimate says so.

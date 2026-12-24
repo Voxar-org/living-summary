@@ -16,10 +16,11 @@ import { folders, lost, pictures, takeIn } from './pictures.mjs'
 import * as artifact from './artifact.mjs'
 import { features, named, says, tagsOf, tie } from './features.mjs'
 import * as project from './project.mjs'
-import { forget, grown, takeOut } from './history.mjs'
+import { forget, grown, madeOf, takeOut } from './history.mjs'
 import * as shared from './shared.mjs'
 import { sharedPage } from './shell.mjs'
 import { photograph } from './browser.mjs'
+import * as manual from './manual.mjs'
 import { keepServing } from './renew.mjs'
 import { copiesIn, publish, silent, takeLive, tidy, withApps } from './live.mjs'
 import * as sessions from './past.mjs'
@@ -59,8 +60,10 @@ const inOrder = (s, ids) => { const all = s.turns.map(t => t.id); return [...all
 // What is attached, with its pictures taken in and what the turn changed in it marked.
 function attach(s, was, list, turn) {
   for (const d of list) attachments[d.type]?.given?.(d)
-  const later = s.turns.slice(s.turns.findIndex(t => t.id === turn) + 1).map(t => t.id), l = list.map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd)); return was ? stamp(was, l, turn, later) : l
+  const later = s.turns.slice(s.turns.findIndex(t => t.id === turn) + 1).map(t => t.id), l = manual.carry(was, list).map(d => takeIn(d.type === 'relations' ? fill(d, s.repo) : d, dirOf(s), cwd)); return was ? stamp(was, l, turn, later) : l
 }
+// Steps that something in the list made doubtful (all: everything), and how to settle it.
+const doubts = (s, ok = () => true) => { const l = manual.doubtful(s).map(x => ({ ...x, since: x.since.filter(ok) })).filter(x => x.since.length); return l.length && ['These steps were written before the feature changed. Look at each: give the steps as they are now with add, or, when they still hold: manual --checked <part>', ...bullets(l.map(({ part, since }) => `${part.id}, since ${since.map(q => q.id).join(', ')}`))].join('\n') }
 const drawn = (s, l) => (l || []).filter(d => d.type === 'relations').flatMap(d => remember(d, s.repo))
 function put(s, p, turn) {
   const i = s.parts.findIndex(x => x.id === p.id), was = s.parts[i]
@@ -138,7 +141,8 @@ export const commandsOf = {
     const near = [...new Set(list.flatMap(l => l.after()))]
     const others = [...new Set(list.map(l => l.part).filter(p => p.tags && !p.replaces && p.turns.length === 1).flatMap(p => project.elsewhere(s, p)))]
     const loose = features(s).length ? list.map(l => l.part).filter(p => !p.tags) : []
-    say(`Saved: ${list.map(l => l.part.id).join(', ')}`, loose.length && `Tied to no feature: ${loose.map(p => p.id).join(', ')}. There are: ${features(s).map(([n]) => n).join(', ')}. Tie it with: tag "<feature>" ${loose.map(p => p.id).join(' ')}`, others.length && [`Other sessions have said this about the same. What is not so any more, name in "replaces": ["<session>/<id>"] of the part that tells how it is now:`, ...bullets(others.slice(0, 8)), others.length > 8 && `and ${others.length - 8} more. See: project`].filter(Boolean).join('\n'), o.turn !== undefined && !newTo(s).includes(t.id) && `The reader has seen "${t.name}", so this is not marked as new. Tell them.`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
+    const untold = manual.untaught(s).filter(n => list.some(l => l.part.kind === 'new' && l.part.tags?.includes(n) && !l.part.attachments?.some(a => a.type === 'howto')))
+    say(`Saved: ${list.map(l => l.part.id).join(', ')}`, loose.length && `Tied to no feature: ${loose.map(p => p.id).join(', ')}. There are: ${features(s).map(([n]) => n).join(', ')}. Tie it with: tag "<feature>" ${loose.map(p => p.id).join(' ')}`, others.length && [`Other sessions have said this about the same. What is not so any more, name in "replaces": ["<session>/<id>"] of the part that tells how it is now:`, ...bullets(others.slice(0, 8)), others.length > 8 && `and ${others.length - 8} more. See: project`].filter(Boolean).join('\n'), o.turn !== undefined && !newTo(s).includes(t.id) && `The reader has seen "${t.name}", so this is not marked as new. Tell them.`, doubts(s, q => list.some(l => l.part.id === q.id)), untold.length && `Nothing says how to use ${untold.join(', ')} yet. If somebody uses it, give its steps: attachments howto`, near.length && `Tied to that data, and not drawn: ${near.join(', ')}. Name them in types to show them.`, ...list.filter(l => l.old.length).map(l => `${l.old.join(', ')} now shows an old screen. One screen has one pair, from before the task to now: give ${l.old[0]} the new picture and a title that covers both, and remove ${l.part.id}.`))
   } },
   remove: { use: '<part> [--for-good | --earlier]   or an issue that was written by mistake in this turn, or --summary <id> for a whole one. A part from an earlier turn stays where the page is shown as it was, and in what is published. --for-good: it is gone from there too, also when it was removed before. --earlier: the part stays, and only what it was before is gone', run: ([id], o) => {
     if (o.summary !== undefined) {
@@ -238,7 +242,7 @@ export const commandsOf = {
     const [first = [], ...others] = urls.map(u => new URL(u)).filter(u => u.protocol === 'file:').map(u => u.pathname.split('/').slice(0, -1)), shared = others.reduce((a, b) => a.slice(0, a.findIndex((x, i) => x !== b[i]) >>> 0), first)
     const taken = [], shots = urls.map(url => { const u = new URL(url), n = slug(u.protocol === 'data:' ? 'page' : u.pathname.replace(/\.\w+$/, '').split('/').slice(u.protocol === 'file:' ? shared.length : -2).join('/') + u.search + u.hash, taken); taken.push(n); return { url, file: path.resolve(cwd, dir, (n === 'part' ? 'home' : n) + '.png'), width: +(o.width || 390), scheme: o.dark ? 'dark' : 'light' } }); await photograph(shots); say(...shots.map(s => s.file)) } },
   picture: { use: '[--dark]   what is new, as a picture for the chat', run: async (_, o) => { const s = current(), html = path.join(dirOf(s), 'picture.html'), file = path.join(dirOf(s), 'new.png'); fs.writeFileSync(html, only(s, true)); try { await photograph([{ url: pathToFileURL(html).href, file, width: 760, scheme: o.dark ? 'dark' : 'light' }]) } finally { fs.rmSync(html, { force: true }) } say(file, await deaf(s)) } },
-  check: { use: '   may a pull request be opened? Ends with 1 when not', run: async () => { const s = current(), { wait, open, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', open.length && ['Still open, from this session. It does not hold the pull request:', ...open].join('\n'), later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.', ...(await silent(s)).map(a => `${a} does not answer, so its live view shows only the picture.`)) } },
+  check: { use: '   may a pull request be opened? Ends with 1 when not', run: async () => { const s = current(), { wait, open, later } = waits(s); if (wait.length) { process.exitCode = 1; return say('Do not open a pull request yet.', ...wait) } say('No comment and no issue stops a pull request.', open.length && ['Still open, from this session. It does not hold the pull request:', ...open].join('\n'), later.length && ['Remind the reader, after it, of:', ...later].join('\n'), !s.parts.some(p => p.kind === 'tested') && 'Nothing says where it was tested.', doubts(s, q => !s.shared || shared.mine(s, q.gone || madeOf(s, q))), ...(await silent(s)).map(a => `${a} does not answer, so its live view shows only the picture.`)) } },
   project: { use: '[--name "<name>" [--place "<place>"]]   what all sessions have done on this project, by feature: the outline. With a name: puts this repository in the project of that name, as the place that you call it, or else by its own name', run: (_, o) => {
     if (o.name !== undefined) { const name = o.name.trim(); if (!/[a-z0-9]/i.test(name) || name.length > 60) stop('A project needs a name'); const where = o.place?.trim().replace(/^@/, ''); project.nameIt(at.repo, { project: name, ...(where && { place: where }) }); return say(`This repository is in the project "${name}"${where ? `, as "${where}"` : ''}.`) }
     const name = projectHere(), p = project.collect(name), of = x => x.id.replace('.', '/'), first = x => x.tags.find(t => !t.startsWith('@')) || ''
@@ -294,6 +298,15 @@ export const commandsOf = {
       fs.writeFileSync(path.join(out, '.nojekyll'), ''); fs.writeFileSync(path.join(out, 'index.html'), html)
     } catch (e) { fs.rmSync(out, { recursive: true, force: true }); throw e }
     say(out, `The page, ${pictures.length} pictures and ${apps.length} apps. Nothing on it can be saved.`, gone.length && `Not on this computer: ${gone.length} apps. The page shows their pictures instead. To have them in it, give their "folder" again.`) } },
+  manual: { use: '[folder] [--checked <part>]   how each feature is used now, as a page for whoever uses it: made of the steps (howto) in this summary. Says which steps are older than the last change to their feature. --checked: the steps of this part were looked at, and still hold', run: ([folder], o) => {
+    const s = current(); if (o.checked !== undefined) {
+      const p = s.parts.find(p => p.id === o.checked) || stop(`There is no part "${o.checked}"`), t = now(s); if (!manual.confirm(p, t.id)) stop(`"${p.title}" has no steps`); commit(s)
+      return say(`Saved: the steps of ${p.id} hold as of "${t.name}"`, manual.doubtful(s).some(x => x.part.id === p.id) && 'The feature was changed in a later turn than that. Look again there, and begin a turn of your own first: turn "<name>"')
+    }
+    const { length } = s.parts.filter(p => manual.has(p)), none = manual.untaught(s), wait = manual.waiting(s); if (!length) stop(`Nothing in this summary says how something is used${wait.length ? `, but for what is not in the project yet: ${wait.map(p => p.id).join(', ')}` : ''}. Give the steps of each feature: attachments howto`)
+    const f = path.join(folder ? path.resolve(cwd, folder) : path.join(away() ? path.join(beside(), '.living-summary', s.id) : dirOf(s), 'manual'), 'index.html'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, manual.manual(s))
+    say(f, `The steps of ${length} ${length === 1 ? 'part' : 'parts'}.`, doubts(s), none.length && `Without steps, so not in it: ${none.join(', ')}. Give them to those that somebody uses`, wait.length && `Left out, since they are not in the project yet: ${wait.map(p => p.id).join(', ')}`, away() && `To show it, publish it as an artifact of its own: ${JSON.stringify([{ as: 'index.html', path: f }])} with the title "Manual: ${manual.nameOf(s)}", or to the one that has that title already`)
+  } },
   serve: { use: `[--port ${PORT}]   shows the pages to this computer only, until it is stopped`, run: async (_, o) => {
     const port = +(o.port ?? PORT), s = here(at)[0], url = p => `${local(p)}${s ? s.id + '/' : ''}`
     if (port && await running(port)) return say(url(port), 'It is already running.', pane())
@@ -308,7 +321,7 @@ const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
 // A shared one also keeps its entries there, and its pictures as uploads.
 const mayShared = { ...may, db: { rules: [{ path: 'entries', read: 'view', write: 'admin' }, ...may.db.rules] }, assets: {} }
-const flags = ['first', 'all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at', 'shared'], comments: ['all'], send: ['first'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], sessions: ['from'], past: ['from'] }
+const flags = ['first', 'all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at', 'shared'], comments: ['all'], send: ['first'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], manual: ['checked'], sessions: ['from'], past: ['from'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

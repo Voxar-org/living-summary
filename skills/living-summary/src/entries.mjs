@@ -4,6 +4,7 @@
 //   after: { <session>: <the last n of it that this one had taken in> }. It says what the writer knew, so two entries where neither knew the other were made at once. A session is left out when another entry that is named knew it already: else every entry would name every session there ever was.
 // A change: { on: one of FIELDS, id, set: { field: value }, unset: [field], add: [turn], turn }, or { on: 'part', id, gone: true, turn }, or { on: 'part', id, forget: 'all'|'earlier' }.
 import { asAdded } from './turns.mjs'
+import { unchecked } from './steps.mjs'
 export const VERSION = 1
 // What each thing may have. Anything else in an entry is not taken in: an entry may come from somebody else's session.
 export const FIELDS = {
@@ -106,7 +107,7 @@ export function fold(list) {
       }
       if (x.gone) { if (!knew(e, x.gone.by) && x.gone.by.session !== e.session) x.clash.push({ field: 'gone', by: x.gone.by, in: x.gone.turn, over: e }); x.gone = null }
       const next = { ...x.set, ...c.set }; if (c.on === 'issue' && c.set?.fixed) next.fixed = turnOf(e, c.set.fixed) || c.set.fixed; for (const k of c.unset || []) delete next[k]
-      const touched = [...Object.keys(c.set || {}), ...(c.unset || [])], steps = c.on === 'part' && SHOWN.some(k => !same(next[k], x.set[k]))
+      const touched = [...Object.keys(c.set || {}), ...(c.unset || [])], steps = c.on === 'part' && SHOWN.some(k => !same(unchecked(next[k]), unchecked(x.set[k])))
       if (steps && turn) {
         if (x.made && place(turn) < place(x.made)) turn = x.by === e || x.lastBy === e ? x.made : goesOn(e, turn)
         if (x.made && turn !== x.made) x.was.push({ made: x.made, turns: [...x.turns], ...shownOf(x) }); x.made = turn; x.lastBy = e

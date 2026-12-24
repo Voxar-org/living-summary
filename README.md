@@ -86,6 +86,16 @@ Both are chosen at the top of the page, beside how to compare. What is chosen is
 
 **After a turn.** The page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens as it is now. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
 
+## The manual
+
+`living-summary manual` makes a page for the people who use what was built: for each feature, how it is used now. It is made of the steps (`howto`) in one summary, also a shared one, each time anew. Changes, turns, issues and tests are not in it, and nor is what is not in the project yet. All steps are there on every device, also those for a mouse when it is read on a phone.
+
+**A manual is only as good as its steps,** so the agent gives them for all that somebody can use, and the command names the features that have none.
+
+**Steps that may be out of date are never shown as if they were sure.** The tool knows in which turn steps were written. When something on the same feature changed in a later turn, `add`, `check` and `manual` tell the agent, and the manual says so over the steps, until they are changed or the agent has looked at them and says that they still hold (`--checked`). It goes by what the summary says: a change that is not in it, or not tied to the feature, is not noticed, and nor is one in the same turn, where nobody can tell which came first. None of it holds a pull request.
+
+A manual that was published or copied somewhere is a copy. It is made and published again when the steps change, and also when something was removed for good.
+
 ## The project
 
 Every session has its own summary, in the order that things happened. The page of the project has what all of them did, by feature: `living-summary project` gives the outline, `page --project` makes the page, and `serve` has it at `/projects/<name>/`.

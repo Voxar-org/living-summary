@@ -14,7 +14,8 @@ const how = s => {
 }
 export default {
   title: 'How to use it',
-  when: ['Something new has to be learned: a gesture, a shortcut, a command', 'It cannot be seen on the screen that it can be done'],
+  when: ['Always, for what somebody can do with a feature: the manual is made of these, so one that has none is not in it', 'Above all for a gesture, a shortcut or a command, which cannot be seen on the screen'],
+  note: 'Give "what" too: what one gets done with these steps, as the manual calls it, such as "End a ride". The steps say how it is now, all of them, and nothing of how it was.',
   example: { type: 'howto', steps: [{ keys: ['Shift'], do: 'Hold it over the picture', then: 'The other one shows through' }, { by: 'click', do: 'The picture', then: 'It opens at its own size' }, { run: 'bikes unlock 4417', do: 'Unlock a bike', then: 'It says when the lock is open' }] },
   html: d => `<ol class="draw card howto"${by(d)}>${d.steps.map(s => { if (!s.do) throw new Error('A step in a howto needs "do": what to do'); if (s.on && !['mouse', 'touch'].includes(s.on)) throw new Error(`The step "${s.do}": "on" is "mouse" or "touch"`)
     return `<li${s.on ? ` class="${s.on}"` : ''}${by(s)}><span class="with">${how(s)}</span><b>${esc(s.do)}</b>${s.then ? `<span>${esc(s.then)}</span>` : ''}${s.run ? `<code>${esc(s.run)}</code>` : ''}</li>` }).join('')}</ol>`,
