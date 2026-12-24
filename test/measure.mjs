@@ -3,10 +3,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { openBrowser } from '../test/open.mjs'
+import { openBrowser } from './open.mjs'
 import { made } from './made.mjs'
-import { sharedPage } from './page.mjs'
-const html = await sharedPage('Made-up work'), stub = fs.readFileSync(new URL('stub.js', import.meta.url), 'utf8'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-measure-')), browser = await openBrowser()
+import { sharedPage } from '../skills/living-summary/src/shell.mjs'
+const html = await sharedPage('Made-up work'), stub = fs.readFileSync(new URL('database.js', import.meta.url), 'utf8'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-measure-')), browser = await openBrowser()
 const [sizes, slows = '1,4', who = 'seen'] = process.argv.slice(2)
 for (const n of sizes.split(',').map(Number)) for (const slow of slows.split(',').map(Number)) {
   const list = made(n), json = JSON.stringify(list), f = path.join(dir, 'index.html'), p = await browser.newPage(); fs.writeFileSync(f, html.replace('<head>', `<head><script>window.testEntries=${json.replaceAll('<', '\\u003c')}</script><script>${stub}</script>${who === 'seen' ? `<script>window.testStore.seen = new Map([['shared', { turn: 't-${n - 4}', before: null }]])</script>` : ''}`))

@@ -2,13 +2,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-const src = fileURLToPath(new URL('../skills/living-summary/src/', import.meta.url))
+const src = fileURLToPath(new URL('./', import.meta.url))
 // What only runs on a computer. The page draws, and never calls these.
-const absent = ['store.mjs', 'magick.mjs', 'pictures.mjs'], none = `new Proxy({}, { get: (_, k) => () => { throw new Error(String(k) + ' is not for a page') } })`
+const absent = ['store.mjs', 'magick.mjs', 'pictures.mjs', 'shared.mjs'], none = `new Proxy({}, { get: (_, k) => () => { throw new Error(String(k) + ' is not for a page') } })`
 // The few of them that drawing does use.
 const kept = { 'store.mjs': `{ ...['choices', 'comments', 'readJson', 'saveLatest', 'writeJson', 'timed'].reduce((o, k) => ({ ...o, [k]: () => { throw new Error(k + ' is not for a page') } }), {}), holders: s => [...s.parts, ...(s.issues || [])] }` }
 const names = l => l.split(',').map(x => x.trim()).filter(Boolean).map(x => x.replace(/ as /, ': ')).join(', ')
-export async function bundle(entry) {
+// entries: names of modules here. Gives { code, names: { <module>: <what it is called in the code> } }.
+export async function bundle(...entries) {
   const done = new Map(), order = []
   async function take(file) {
     if (done.has(file)) return; const base = path.relative(src, file).split(path.sep).join('/'); done.set(file, `m${done.size}`)
@@ -26,5 +27,5 @@ export async function bundle(entry) {
     const left = code.match(/^(?:import|export) .*$/m); if (left) throw new Error(`${base}: the bundle does not know this line: ${left[0]}`)
     order.push(`// ${base}\nconst ${done.get(file)} = (() => {\n${code}\nreturn { ${exported.map(n => n === 'default' ? 'default: default_' : n).join(', ')} }\n})()`)
   }
-  await take(path.resolve(entry)); return { code: order.join('\n'), name: done.get(path.resolve(entry)) }
+  for (const e of entries) await take(path.join(src, e)); return { code: order.join('\n'), names: Object.fromEntries([...done].map(([f, n]) => [path.relative(src, f).split(path.sep).join('/'), n])) }
 }
