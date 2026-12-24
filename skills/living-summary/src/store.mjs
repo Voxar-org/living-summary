@@ -1,5 +1,5 @@
 // Where summaries are kept: a folder for each task, outside every repository, so that nothing of them is committed by mistake.
-// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them). <home>/data/ has what is known of each project's data, <home>/past/ the pictures from sessions, and <home>/removed/ the summaries that were made by mistake.
+// <home>/<id>/summary.json, img/, choices.json (what the reader chose), comments.json (what the reader wrote), seen.json (what the reader has seen), and sent.json and read.json (when comments were sent, and when an agent read them), and base.json (shared.mjs). <home>/data/ has what is known of each project's data, <home>/past/ the pictures from sessions, and <home>/removed/ the summaries that were made by mistake.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,6 +19,8 @@ const cloned = new Map(), nameNow = repo => (git(repo, 'remote', 'get-url', 'ori
 export const projectName = repo => { const was = cloned.get(repo); if (was && Date.now() - was.at < 5000) return was.name; const name = nameNow(repo); cloned.set(repo, { name, at: Date.now() }); return name }
 // Whether the agent runs in a container of claude.ai, which the reader's browser does not reach and which is gone one day.
 export const away = () => process.env.CLAUDE_CODE_REMOTE === 'true'
+// Whether this is a session of a project on claude.ai, where many sessions work together. Seen there on 24 December 2026, and not in Anthropic's documentation, so nothing but a reminder depends on it.
+export const teamed = () => process.env.CLAUDE_CODE_PROJECTS_SESSION === '1'
 // The chat, by the name that stays the same in it.
 export const session = () => process.env.CLAUDE_CODE_REMOTE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || undefined
 
@@ -48,9 +50,10 @@ export const kept = ['data', 'past', 'projects', 'removed']
 // Moves a summary away, where nothing looks for it. Moved back, it is there again as it was.
 export function moveAway(s) { const to = path.join(home(), 'removed'); fs.mkdirSync(to, { recursive: true }); const dir = path.join(to, slug(s.id, fs.readdirSync(to))); fs.renameSync(dirOf(s), dir); return dir }
 // The summaries of a branch, the latest first. A pull request takes the whole branch, so it waits for all of them.
-export const here = ({ repo, branch }) => all().filter(s => s.repo === repo && s.branches.includes(branch))
-// The same, and outside every repository the one that this chat worked on last: an agent's folder changes under it, and then says nothing.
-export const near = at => { const l = here(at), id = session(); return l.length || !at.folder || !id ? l : all().filter(s => s.session === id).slice(0, 1) }
+// One that is shared is that of every branch.
+export const here = ({ repo, branch }) => all().filter(s => s.repo === repo && (s.shared || s.branches.includes(branch)))
+// The same, and outside every repository the one that this chat worked on last: an agent's folder changes under it, and then says nothing. A shared one is about all of the chat's repositories.
+export const near = at => { const l = here(at), id = session(); return l.length || !id ? l : all().filter(s => s.session === id && (at.folder || s.shared)).slice(0, 1) }
 export const keep = s => { s.at = new Date().toISOString(); writeJson(path.join(dirOf(s), 'summary.json'), s); return s }
 
 export const slug = (text, taken = []) => { const base = text.normalize('NFKD').replace(/[\u0300-\u036f’']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 8).join('-') || 'part'; let id = base; for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`; return id }

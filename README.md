@@ -100,6 +100,18 @@ Every session has its own summary, in the order that things happened. The page o
 
 **On different computers, or in chats on claude.ai,** the project is an artifact that has every session's summary in its `state.json`. `gather` takes them in, and also single sessions'. The pictures of the project need not be downloaded: they stay in the artifact, and `page` names only the new ones. Of a session that is there twice, the one that was changed last counts. Comments are never in it: they stay with the session, which the page links to.
 
+## One summary for a whole project on claude.ai
+
+In a project on claude.ai the reader mostly talks to a coordinator, and it gives the work to sessions. A page for each of them would be many pages that nobody asked for. So there is one summary, which the coordinator and all sessions write to: `start "<title>" --shared "<project>"`, or `describe` with `{ "shared": "<project>" }` for one that is there already. This is not the page of the project above, which is made from many summaries and can only be read. Here the reader comments, answers and chooses for all of it in one place. What agents do is in `skills/living-summary/shared.md`.
+
+**No session overwrites another's work.** They have no disk in common, so each works on a copy, and the artifact is what all see. Before it publishes, a session takes in what the others published (`catch-up`), and `page` refuses until it has. What only one of them changed is kept from that one, field by field. When two changed the same thing, the one that publishes last stands, the other version is the one before it in the page's history, and the agent is told and gets it as a file. What was removed for good never comes back. An older copy than the last is refused.
+
+**It depends on one thing on claude.ai:** a publish names the version that it replaces, and is refused when that is not the live one. So `catch-up` is told the version, and `page` says to publish over that one only. An agent that gives a newer version than it took in would still overwrite.
+
+**Each session has its own turn.** What it adds goes there, also when another session's turn is the latest. The issues, questions and comments that are about its own turns are its own: only those stop its pull request, and only those are printed for it. The coordinator gets the rest with `comments --all`. A turn has a short hash of the session that made it, and never its id.
+
+In such a project `start` without `--shared` is refused, unless with `--another`. The tool knows it by `CLAUDE_CODE_PROJECTS_SESSION`, which was seen there on 24 December 2026 and is not in Anthropic's documentation. Where it is not set, only the skill says so. A version of the tool from before 0.6.0 does not take a shared summary, since it would publish over the others.
+
 ## A summary made afterwards
 
 When none was kept, or it was begun late, the agent can make it from the transcript that Claude Code keeps of each session. The command reads it and tells, in a few lines, what was asked in each turn and what was changed, committed, tested and photographed. The agent checks that against the code and git, and fills in the rest. Where something cannot be known, such as how a screen looked before a change, the command says so and does not guess.

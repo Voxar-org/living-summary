@@ -12,7 +12,7 @@ export const start = (t, args, { stdio, ...o } = {}) => { const [file, words, ho
 export const temp = (t, name) => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name))); t.after(async () => { await stop(t); fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }) }); return d }
 export const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { cwd, stdio: 'pipe' })
 // The tests are the same when they are run in a chat on claude.ai: nothing here is told of it.
-for (const k of ['CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID']) delete process.env[k]
+for (const k of ['CLAUDE_CODE_PROJECTS_SESSION', 'CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID']) delete process.env[k]
 // env: what the command finds in its environment, besides the home.
 export const desk = (t, env = {}) => {
   const home = temp(t, 'ls-home-'), cwd = temp(t, 'ls-repo-'); git(cwd, 'init', '-q', '-b', 'ride'); git(cwd, 'commit', '-q', '--allow-empty', '-m', 'x')
