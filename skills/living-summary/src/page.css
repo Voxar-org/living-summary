@@ -4,7 +4,8 @@
 .new{--is:var(--new)}.gone{--is:var(--gone)}.changed{--is:var(--changed)}.circle.new{--is:#12a05c}.circle.gone{--is:#d9362b}.circle.changed{--is:var(--yellow)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+/* A long word, such as a web address, breaks where the line ends. Else it stands out, and a phone makes the whole page as wide as it. */
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:anywhere}
 button,select{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 p{margin:0}figure{margin:0}img{display:block;width:100%;height:auto}s{color:var(--mute)}
 .top{display:flex;flex-wrap:wrap;gap:6px;padding:8px 20px;background:var(--card)}.top button{min-height:40px;padding:0 14px;border-radius:20px;font-size:15px;font-weight:600}.top [aria-pressed=true]{background:var(--ink);color:var(--bg)}.top [data-replay]{margin-left:auto;border:1px solid var(--line)}
@@ -19,7 +20,7 @@ h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacin
 .task dl{position:absolute;left:0;right:0;top:100%;margin:0;padding:18px 20px 22px;display:grid;grid-template-columns:130px minmax(0,72ch);gap:8px 18px;max-height:60vh;overflow:auto;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 24px 40px -18px #0009;transition:opacity .16s}@starting-style{.task [open] dl{opacity:0}}dt{font-weight:600}dd{margin:0}dd p+p{margin-top:4px}
 @media(prefers-reduced-motion:no-preference){.task [open] dl{animation:down .28s cubic-bezier(.3,.7,.2,1)}}@keyframes down{from{opacity:0;translate:0 -10px}}
 /* The turn list never takes width from the page: a pill of dots in the margin, which unfolds over the page (.open), or all its names where the margin has room for them. */
-.body{display:grid;grid-template-columns:40px minmax(0,860px);gap:24px;padding:0 20px 0 10px;justify-content:center}.body>main:only-child{grid-column:1/-1;width:100%;max-width:860px;margin:auto}main{padding:4px 0 90px}
+.body{overflow-x:clip;display:grid;grid-template-columns:40px minmax(0,860px);gap:24px;padding:0 20px 0 10px;justify-content:center}.body>main:only-child{grid-column:1/-1;width:100%;max-width:860px;margin:auto}main{padding:4px 0 90px}
 .rail{position:sticky;top:84px;align-self:start;margin-top:22px;width:42px;max-height:calc(100dvh - 104px);overflow:hidden auto;scrollbar-width:none;z-index:25;background:var(--card);border:1px solid var(--line);border-radius:14px;transition:width .22s cubic-bezier(.3,.7,.2,1),box-shadow .22s}@media(min-width:641px) and (max-width:1239.98px){.rail.open{width:212px;box-shadow:0 14px 40px #0008}}.rail>*{width:210px}.rail ul{list-style:none;margin:0;padding:0}.group{height:36px;white-space:nowrap;font-size:14px;color:var(--mute);text-align:left;padding:6px 8px;line-height:1.25}
 .rail :is(.group,span){transition:opacity .15s}.rail:not(.open) :is(.group,span){opacity:0}.rail ul:not(:last-child){border-bottom:1px solid var(--line)}
 .rail [data-turn]{display:flex;gap:14px;width:100%;min-height:52px;padding:7px 13px;border-radius:12px;font-weight:600;text-align:left;line-height:1.25;transition:background .15s}.rail i{flex:none;width:13px;height:13px;align-self:center;border-radius:50%;background:var(--c)}.rail small{display:block;white-space:nowrap;font-size:13px;font-weight:400;opacity:.8}
