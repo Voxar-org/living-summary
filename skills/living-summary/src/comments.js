@@ -229,7 +229,7 @@ function say(l, key, stuck) {
 function hush() { if (!reading) return; const b = pinned.get(reading.l).get(reading.key), had = saying.contains(document.activeElement); reading = null; saying.hidden = true; b?.removeAttribute('aria-expanded'); if (!writing) outline(); if (had && b) { quiet = true; b.focus(); quiet = false } }
 saying.onpointerenter = () => clearTimeout(leaving); saying.onpointerleave = e => { if (e.pointerType === 'mouse') leave() }
 addEventListener('focusin', e => { if (reading?.stuck && !saying.contains(e.target) && !e.target.matches('.pin,.count')) hush() })
-$('[data-change]', saying).onclick = () => { const own = inBox(reading.key); if (own) { hush(); own.field.focus(); own.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return } const { l, key } = reading, c = notes.get(key), s = spotOf(key), box = boxNow(s, c.on), area = s.kind ? areaOf(s, l, box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(box)) }
+$('[data-change]', saying).onclick = () => { const own = inBox(reading.key); if (own) { hush(); own.field.focus(); goNear(own.row); return } const { l, key } = reading, c = notes.get(key), s = spotOf(key), box = boxNow(s, c.on), area = s.kind ? areaOf(s, l, box) : () => rectOf(pin(l, key)); hush(); writeAt(l, area, { key, on: c.on, text: c.text }, isSpot(box)) }
 $('[data-undo]', saying).onclick = () => { const { key } = reading; saveNote(key, null, notes.get(key).on).then(hush, () => { if (reading) $('[role=alert]', saying).textContent = 'Not saved. Try again.' }) }
 
 // ---- The field to write in
@@ -347,7 +347,7 @@ addEventListener('keydown', e => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
   if (step) {
     e.preventDefault(); const all = [...new Set($$(noteKinds.map(k => k.is).join(), $('main', view)).filter(inSight).map(e => targetAt(e)?.el).filter(Boolean))], n = all.indexOf(picked?.el), el = all[n < 0 ? (step > 0 ? 0 : all.length - 1) : clamp(n + step, 0, all.length - 1)]; if (!el) return
-    picked = { ...targetAt(el), keys: true }; outline(onPage, areaOf(picked, onPage)); told.textContent = picked.kind.says(el); el.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); trail()
+    picked = { ...targetAt(el), keys: true }; outline(onPage, areaOf(picked, onPage)); told.textContent = picked.kind.says(el); goNear(el); trail()
   } else if (e.key === 'Enter' && picked?.keys) { e.preventDefault(); e.stopPropagation(); begin(onPage, picked) }
 }, true)
 
@@ -367,13 +367,15 @@ function tellNotes() {
   $('small', w).textContent = !open ? 'See the answers' : copy || agent.refused || (before(agent.read) ? `The agent has read ${list.length === 1 ? 'it' : 'them'}` : agent.listening ? `The agent gets ${list.length === 1 ? 'it' : 'them'} soon` : before(agent.sent) ? 'Sent to the agent' : 'Saved. Read in the next turn.')
   $('[data-send]', w).hidden = !open || !(agent.listening || (agent.byHand && !before(agent.sent))) || before(agent.read); hint.hidden = !marking() || list.length > 0; hint.textContent = `${matchMedia('(hover:none)').matches ? 'Tap' : 'Click'} what you mean, or draw a box${matchMedia('(hover:none)').matches ? ' on a picture' : ' around it'}`
 }
+// A row of screens may scroll by itself, to the side.
+function sideways(e) { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) if (x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) { const r = e.getBoundingClientRect(), o = x.getBoundingClientRect(); x.scrollBy({ left: r.left + r.width / 2 - o.left - o.width / 2, behavior: still.matches ? 'auto' : 'smooth' }) } }
 let going = 0
 async function goTo(key) {
   const on = isRow(key) ? { issue: key.dataset.about } : notes.get(key).on; if (away(on)) { lookAtAll(placeIn(on)); spots.clear(); placeNotes() }
-  const me = ++going; hush(); if (isRow(key)) return key.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
-  const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); b.row.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }); return }
-  if (inThread(key)) { const t = boxes.find(b => b.of === view.id && b.row.dataset.about === notes.get(key).on.issue), at = () => $(`[data-said="${CSS.escape(key)}"]`, t.thread); if (!at()) { t.open = true; sayThread(t); trail() } return at().scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
-  s.el.matches('main') ? scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) : s.el.scrollIntoView({ block: 'center', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' })
+  const me = ++going; hush(); if (isRow(key)) return goNear(key)
+  const s = spotOf(key), b = inBox(key); if (b) { b.field.focus({ preventScroll: true }); goNear(b.row); return }
+  if (inThread(key)) { const t = boxes.find(b => b.of === view.id && b.row.dataset.about === notes.get(key).on.issue), at = () => $(`[data-said="${CSS.escape(key)}"]`, t.thread); if (!at()) { t.open = true; sayThread(t); trail() } return goNear(at()) }
+  if (s.el.matches('main')) travel(() => 0); else { sideways(s.el); goNear(s.el) }
   // It says what it says when the page stands still, so that it has a place on the screen.
   for (let last, same = 0, end = performance.now() + 1500; same < 4 && performance.now() < end;) { await new Promise(requestAnimationFrame); const y = rectOf(s.el).t + rectOf(s.el).l; same = y === last ? same + 1 : 0; last = y }
   if (me === going && notes.get(key)?.text) { placeNotes(); say(onPage, key, true) }

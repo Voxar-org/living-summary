@@ -6,4 +6,4 @@ export const summary = { id: 'comments-and-pictures', title: 'Comments and pictu
   part('mark', 'A comment stands where you made it', 'Comments', [table(['Mouse', 'Finger'], [['On a drawing', 'yes', 'yes'], ['On a part of a picture', 'yes', 'yes']])]),
   part('ways', 'Pictures can be compared', 'Pictures', [table(['Mouse', 'Finger'], [['Slider', 'yes', 'yes'], ['Hold a key', 'yes', 'no']])]),
   part('back', 'A comment can be taken back', 'Comments', [], 'Until I have answered it.')] }
-export default async ({ p, wait }) => { await p.addStyleTag({ content: '.rail,.float,.float *{visibility:hidden!important}' }); await p.evaluate(() => { for (const b of document.querySelectorAll('.rail [aria-pressed=true]')) b.click() }); if (await p.$('select.only')) await p.select('select.only', 'Comments'); await wait(900) }
+export default async ({ p, wait }) => { await p.addStyleTag({ content: '.rail,.float,.float *{visibility:hidden!important}' }); await p.evaluate(() => { for (const b of document.querySelectorAll('.rail [data-turn][aria-pressed=true]')) b.click() }); if (await p.$('select.only')) await p.select('select.only', 'Comments'); await wait(900) }

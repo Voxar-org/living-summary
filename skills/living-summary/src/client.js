@@ -40,46 +40,79 @@ function mark() {
   view.classList.toggle('picking', rings.size > 0 && (theirs || !!peek))
   for (const p of $$('.part', view)) p.classList.toggle('hit', p.matches('[data-on]') || !!$('[data-on]', p))
   for (const b of $$('[data-turn]', view)) b.setAttribute('aria-pressed', on.has(b.dataset.turn))
+  // One that is picked is taller, so the markers move with it.
+  if (!$('.marker.held', view)) drawRange(spanNow())
   lines()
 }
 function lines() {
   const svg = $('#lines'), top = $('.task', view).getBoundingClientRect().bottom, end = innerHeight - (wide.matches ? 0 : $('.rail', view)?.offsetHeight || 0)
-  svg.replaceChildren(); $$('.rail small', view).forEach(s => s.textContent = s.dataset.all)
+  svg.replaceChildren(); for (const l of $$('.rail li', view)) { const s = $('small', l); s.textContent = s.dataset.all; l.classList.remove('far'); for (const w of $$('[data-way]', l)) w.hidden = true }
+  const bar = $('.rail', view)?.getBoundingClientRect()
   for (const [n, t] of active().entries()) {
-    const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
-    let above = 0, below = 0; const down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
+    const b = button(t), r = b.getBoundingClientRect(), c = b.style.getPropertyValue('--c'), x = slim.matches ? r.left - 1 + PILL : r.right, y = wide.matches ? clamp(r.top + r.height / 2, bar.top + 8, bar.bottom - 8) : r.top + r.height / 2, G = Math.max(x + 4, $('main', view).getBoundingClientRect().left - 14 - n * 6)
+    const above = [], below = [], down = Y => `M${x} ${y}H${G - 12}Q${G} ${y} ${G} ${y + 12 * Math.sign(Y - y)}V${Y}`
     // One line to each box, which stops at its border: at the outermost, when several turns have one there.
     for (const e of new Set(targets(t).map(drawingOf))) {
-      // It stays level with the turn's own dot for as long as that is beside what was changed.
-      const q = e.getBoundingClientRect(), X = q.left - (e.matches('.issue') ? 0 : 2 + 4 * (rings.get(e)?.length || 1)), in_ = Math.min(q.height / 2, 34), Y = clamp(y, q.top + in_, q.bottom - in_)
-      if (Y < top) { above++; continue }
-      if (Y > end) { below++; continue }
+      // It stays level with the turn's own dot for as long as that is beside what was changed. On a phone the dot is under the page, so there what lies across the middle of the screen is in sight.
+      const q = e.getBoundingClientRect(), X = q.left - (e.matches('.issue') ? 0 : 2 + 4 * (rings.get(e)?.length || 1)), in_ = Math.min(q.height / 2, 34), Y = clamp(wide.matches ? y : (top + end) / 2, q.top + in_, q.bottom - in_)
+      if (Y < top) { above.push(e); continue }
+      if (Y > end) { below.push(e); continue }
       if (!wide.matches) continue
       // Down the margin first, so that a line crosses nothing on its way.
       const k = Math.min(12, Math.abs(Y - y) / 2) * Math.sign(Y - y), h = Math.abs(k)
       svg.append(make('path', { d: `M${x} ${y}H${G - h}Q${G} ${y} ${G} ${y + k}V${Y - k}Q${G} ${Y} ${G + h} ${Y}H${X}`, stroke: c }), make('circle', { cx: X, cy: Y, r: 5, fill: c }))
     }
     // On to the edge, where there is more that way.
-    if (wide.matches) for (const Y of [above && top - 2, below && end + 2]) if (Y) svg.append(make('path', { d: down(Y), stroke: c, class: 'on' }))
-    $('small', b).textContent = [above && above + ' above', below && below + ' below'].filter(Boolean).join(', ') || $('small', b).dataset.all
+    if (wide.matches) for (const Y of [above.length && top - 2, below.length && end + 2]) if (Y) svg.append(make('path', { d: down(Y), stroke: c, class: 'on' }))
+    // Each of the two is a way to the closest one there.
+    const li = b.parentElement, far = [['up', above, 'above'], ['down', below, 'below']].filter(([, l]) => l.length); if (!far.length) continue
+    li.classList.add('far'); $('small', b).textContent = far.map(([, l, says]) => `${l.length} ${says}`).join(', ')
+    for (const [k, l, says] of far) { const w = $(`[data-way=${k}]`, li); w.hidden = false; w.textContent = `${l.length} ${says}`; w.ariaLabel = `${l.length} ${says}: go to the closest one that “${b.dataset.name}” changed`; w.to = l.reduce((a, e) => { const [p, q] = [a, e].map(x => x.getBoundingClientRect()); return (k === 'up' ? q.bottom > p.bottom : q.top < p.top) ? e : a }) }
   }
 }
 let due; const soon = () => { due ||= requestAnimationFrame(() => { due = 0; lines() }) }
 addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon)
 function find(ts) {
   const all = ts.flatMap(targets), top = $('.task', view).offsetHeight
-  if (all.length && !all.some(e => { const r = e.getBoundingClientRect(); return r.bottom > top + 40 && r.top < innerHeight - 90 })) all[0].scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' })
+  if (all.length && !all.some(e => { const r = e.getBoundingClientRect(); return r.bottom > top + 40 && r.top < innerHeight - 90 })) goNear(all[0])
+}
+// Every way to somewhere on the page. to: gives where the page is to be scrolled, asked again on the way, since pictures that load may move it.
+// A far one is cut short: the page speeds up over STRETCH of the screen's height, jumps past the middle at full speed, and slows down over as much before the end. What is nearer than DISTANT screens is scrolled all the way.
+const DISTANT = 2.5, STRETCH = .7, HALF_MS = 220 // screens, screens, and the milliseconds of each half: chosen by eye, not measured
+let way = 0
+function travel(to) {
+  const me = ++way, max = () => root.scrollHeight - innerHeight, end = () => clamp(to(), 0, max()), from = scrollY, dist = end() - from, set = top => scrollTo({ top, behavior: 'instant' })
+  if (still.matches) return set(end())
+  if (Math.abs(dist) <= DISTANT * innerHeight) return scrollTo({ top: end(), behavior: 'smooth' })
+  const run = STRETCH * innerHeight * Math.sign(dist), began = performance.now()
+  ;(function step() {
+    if (me !== way) return; const t = (performance.now() - began) / HALF_MS
+    if (t >= 2) { way++; return set(end()) }
+    set(t < 1 ? from + run * t * t : end() - run * (2 - t) ** 2); requestAnimationFrame(step)
+  })()
+}
+// The reader's own hand stops it.
+for (const k of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(k, () => { way++ }, { passive: true, capture: true })
+const toTop = e => travel(() => e.getBoundingClientRect().top + scrollY - $('.task', view).offsetHeight)
+// To the middle of what is free, or to its top when it is taller than that.
+const goNear = e => travel(() => { const top = $('.task', view).offsetHeight, room = innerHeight - top - (wide.matches ? 0 : $('.rail', view)?.offsetHeight || 0), r = e.getBoundingClientRect(); return r.top + scrollY - top - Math.max(16, (room - r.height) / 2) })
+// What a turn changed is shown when it is picked, also when the range leaves the turn out. One that came after the range moves its end, since the page is as it was before it.
+async function repick(ts) {
+  const bar = barOf(), top = last ? bar.indexOf(last) : 0, first = Math.min(...ts.map(t => bar.indexOf(t)))
+  pickedNow(); if (first < top) await showOnly({ last: first ? bar[first] : '' }); else if (!plain && turns().some(t => !inRange().has(t))) await glide(() => inPlace(arrange))
+  find(ts)
 }
 for (const b of $$('[data-turn]')) {
   const t = b.dataset.turn
-  b.onclick = () => { peek = null; on.delete(t) || on.add(t); pickedNow(); if (on.has(t)) find([t]) }
-  b.onpointerenter = e => { if (e.pointerType === 'mouse') { peek = t; mark() } }
-  b.onpointerleave = () => { if (peek) { peek = null; mark() } }
+  b.onclick = () => { peek = null; on.delete(t) || on.add(t); repick(on.has(t) ? [t] : []) }
+  for (const w of $$('[data-way]', b.parentElement)) w.onclick = () => goNear(w.to)
+  b.parentElement.onpointerenter = e => { if (e.pointerType === 'mouse') { peek = t; mark() } }
+  b.parentElement.onpointerleave = () => { if (peek) { peek = null; mark() } }
 }
 for (const g of $$('.group')) g.onclick = () => {
   const ts = $$('[data-turn]', g.nextElementSibling).filter(shown).map(b => b.dataset.turn), off = ts.every(t => on.has(t))
   for (const t of ts) off ? on.delete(t) : on.add(t)
-  pickedNow(); if (!off) find(ts)
+  repick(off ? [] : ts)
 }
 // The pill unfolds while it is pointed at or has the keyboard's focus. A finger opens it first, then chooses.
 for (const r of $$('.rail')) {
@@ -212,42 +245,47 @@ if (!$('[data-replay]')) {
     looked.set(id, (looked.get(id) || 0) + 1); if (looked.get(id) >= 4) { done.add(id); tell(id, last).catch(e => console.warn(e)) }
   }, 1000)
 }
-for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = (waitsFor[t.dataset.now] && $(waitsFor[t.dataset.now], v)) || $('.issue', v); if (after || r.closest('.off,.unchanged')) lookAtAll(r); r.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' }) }
+for (const t of $$('.tally')) t.onclick = () => { const v = t.closest('.view'), r = (waitsFor[t.dataset.now] && $(waitsFor[t.dataset.now], v)) || $('.issue', v); if (after || r.closest('.off,.unchanged')) lookAtAll(r); goNear(r) }
 
 // ---- One feature alone, and a range of turns. What is not shown then is .off, and what no turn in the range changed is .unchanged: folded, with a line in its place (.gap) that opens it.
-// feature: its name. after: the last turn of the range, by its id, when it is an earlier one: the page is then as it was after it. from: the first turn, when it is a later one. None is chosen when it is empty. fresh: only the turns that are new to the reader, instead of from and after. The page opens so, until they choose otherwise.
+// feature: its name. last and from: the turns at the two markers, by their ids, in the order of the list. Empty is the end of the list. after: the latest turn in the range, when it is an earlier one: the page is then as it was after it. fresh: only the turns that are new to the reader, instead of last and from. The page opens so, until they choose otherwise.
 // Whoever opens a copy on a website never looked before.
 const opensNew = !plain && !('site' in root.dataset)
-let feature = '', after = '', from = '', fresh = opensNew
+let feature = '', after = '', last = '', from = '', fresh = opensNew
+// The turns as the list has them: the latest first, and those that are new to the reader before all others.
+const barOf = () => $$('.rail [data-turn]', view).map(b => b.dataset.turn)
 const listedNew = () => $$('[data-list=new] [data-turn]', view).map(b => b.dataset.turn)
 // Whether they can be shown alone: not when they are all of them, or changed no section, since the page would then be empty.
 const newAlone = () => { const l = listedNew(); return l.length < turns().length && l.some(t => everyPart().some(p => has(p, t))) }
 const onlyNew = () => fresh && newAlone() ? listedNew() : []
 // The turns in the range.
-function inRange() { const l = onlyNew(), all = turns(); return new Set(l.length ? l : all.slice(from ? all.indexOf(from) : 0, after ? all.indexOf(after) + 1 : all.length)) }
+function inRange() { const l = onlyNew(), bar = barOf(); return new Set(l.length ? l : bar.slice(last ? bar.indexOf(last) : 0, from ? bar.indexOf(from) + 1 : bar.length)) }
+// What the reader picked themself is shown too.
+const withPicked = now => theirs ? new Set([...now, ...on]) : now
 // Whether the range leaves out something that is new to the reader.
 const overlooks = () => { const r = inRange(); return listedNew().some(t => !r.has(t)) }
 const key = e => e.dataset.part || e.dataset.was || e.dataset.about, everyPart = () => $$('.part:not(.issues)', view)
 function arrange() {
-  const now = inRange()
+  const now = inRange(), end = last && !onlyNew().length ? turns().findLast(t => now.has(t)) : ''; after = end === turns().at(-1) ? '' : end
   const at = after ? turns().indexOf(after) : Infinity, fits = e => !feature || JSON.parse(e.dataset.tags || '[]').includes(feature), off = (e, is) => e.classList.toggle('off', is)
   for (const p of everyPart()) { const { from = 0, until = Infinity, known = 0 } = p.dataset; off(p, !fits(p) || (after ? at < +from || at >= +until : 'was' in p.dataset)); p.classList.toggle('guess', at < +known) }
   for (const i of $$('.issue', view)) { off(i, !fits(i) || at < +i.dataset.from); i.classList.toggle('was-open', at < +i.dataset.fixed) }
   for (const f of $$('.feature', view)) off(f, $$('.part', f).every(p => p.matches('.off')))
   view.classList.toggle('single', !!feature)
   for (const l of $$('.part.issues', view)) off(l, $$('.issue', l).every(i => i.matches('.off')))
-  for (const b of $$('[data-turn]', view)) { const s = $('small', b), by = JSON.parse(s.dataset.by)[feature]; off(b.parentElement, !now.has(b.dataset.turn) || !!(feature && !by)); s.dataset.all = feature ? by || '' : s.dataset.every }
-  for (const g of $$('.group', view)) off(g, $$('li', g.nextElementSibling).every(l => l.hidden || l.matches('.off')))
+  for (const b of $$('[data-turn]', view)) { const s = $('small', b), by = JSON.parse(s.dataset.by)[feature]; b.parentElement.classList.toggle('none', !!feature && !by); s.dataset.all = feature ? by || 'No change' : s.dataset.every }
   root.classList.toggle('then', !!after); const only = $('.only', view); if (only) { only.value = feature; only.classList.toggle('on', !!feature) }
-  fold(now, at); sayRange(); mark(); dispatchEvent(new Event('arranged'))
+  fold(withPicked(now), at); sayRange(); mark(); dispatchEvent(new Event('arranged'))
 }
 // What the reader looks at stays where it is, in the version that is shown then.
 function inPlace(change) {
   const all = () => [...everyPart(), ...$$('.issue', view)], e = scrollY > 40 && all().find(e => e.getBoundingClientRect().bottom > under() + 8), y = e && e.getBoundingClientRect().top; change()
   const same = e && all().find(o => key(o) === key(e) && !o.closest('.off')); scrollTo({ top: same ? standIn(same).getBoundingClientRect().top + scrollY - y : 0, behavior: 'instant' })
 }
-const rememberShown = () => remember(view.id, { feature, shownNew: fresh, shownFrom: from, shownAfter: after, shownOf: newest(view.id) })
-const showOnly = what => glide(() => inPlace(() => { ({ feature = feature, after = after, from = from, fresh = fresh } = what); rememberShown(); arrange() }))
+const rememberShown = () => remember(view.id, { feature, shownNew: fresh, shownFrom: from, shownLast: last, shownOf: newest(view.id) })
+// What was picked before the range left it out is let go. With only the new ones shown, they are outlined again.
+function trim() { const now = inRange(); on = new Set([...on].filter(t => now.has(t))); if (!on.size && fresh) on = new Set(onlyNew()); if (theirs) remember(view.id, { turns: [...on], after: newest(view.id) }) }
+const showOnly = what => glide(() => inPlace(() => { ({ feature = feature, last = last, from = from, fresh = fresh } = what); if (!('feature' in what)) trim(); rememberShown(); arrange() }))
 // Folds what no turn in the range changed: what follows on each other becomes one line. Of the issues, only those that are fixed or answered.
 const stillOpen = (e, at) => e.matches('.issue') && !(at >= +e.dataset.fixed), touched = (e, now) => (e.dataset.t || '').split(' ').some(t => now.has(t))
 function fold(now, at) {
@@ -266,35 +304,44 @@ function fold(now, at) {
 function unfold(g, open) { for (const e of g.folds) e.classList.toggle('unchanged', !open); $('button', g).setAttribute('aria-expanded', open); mark(); dispatchEvent(new Event('arranged')) }
 const gapOf = e => $$('.gap', view).find(g => g.folds.some(f => f.contains(e))), standIn = e => (e.closest('.unchanged') && gapOf(e)) || e
 
-// The panel with the range. A handle stands between two turns, so the first and the last can be the same one.
+// ---- The range, on the list of turns: a marker over the last turn that is shown, and one under the first. The list always has all turns, and those outside are dim and low.
+const rowsOf = r => $$('li', r), along = () => wide.matches ? ['offsetTop', 'offsetHeight', 'top', 'scrollTop', 'clientHeight'] : ['offsetLeft', 'offsetWidth', 'left', 'scrollLeft', 'clientWidth']
+// Between which rows the markers stand: the first and the last one that is in.
+function spanNow() { const now = inRange(), l = barOf().map((t, i) => now.has(t) ? i : -1).filter(i => i >= 0); return [l[0], l.at(-1)] }
+let lastMoved = ''
+function drawRange([a, z], done) {
+  const r = $('.rail', view), rows = r ? rowsOf(r) : [], [at, size, side, scroll, room] = along(); if (!r || !$('.marker', r)) return
+  rows.forEach((l, i) => { const out = i < a || i > z; l.classList.toggle('out', out); if (done) l.classList.toggle('low', out) })
+  for (const [k, i] of [['last', a], ['first', z]]) { const m = $(`[data-marker=${k}]`, r), y = rows[i][at] + (k === 'last' ? 0 : rows[i][size]); m.style.top = m.style.left = ''; m.style[side] = y + 'px'; m.setAttribute('aria-valuenow', rows.length - i); m.setAttribute('aria-valuetext', $('[data-turn]', rows[i]).dataset.name) }
+  // The marker that was moved last is in sight, or else the upper one.
+  if (done) { const y = lastMoved === 'first' ? rows[z][at] + rows[z][size] : rows[a][at]; if (y < r[scroll] || y > r[scroll] + r[room] - (lastMoved === 'first' ? 12 : 60)) r[scroll] = lastMoved === 'first' ? y - r[room] / 2 : a ? y - 70 : 0 }
+}
 function sayRange() {
-  const b = $('.history', view), box = $('.range', view); hopped = null; sayHops(); if (!b) return
-  const all = turns(), n = all.length, now = inRange(), mine = all.map((t, i) => now.has(t) ? i : -1).filter(i => i >= 0), project = 'project' in view.dataset, many = project ? 'sessions' : 'turns', isNew = onlyNew().length > 0
-  b.textContent = isNew ? 'New to you' : now.size === n ? `All ${many}` : now.size === 1 ? names()[all[mine[0]]].dataset.name : after ? (from ? `${now.size} of ${n} ${many}` : `Until ${names()[after].dataset.name}`) : `Last ${now.size} ${many}`
-  b.title = isNew ? 'New since you looked' : `Which ${many} to show`; b.classList.toggle('on', now.size < n)
-  $('[data-range=new]', box).setAttribute('aria-pressed', isNew); $('[data-range=all]', box).setAttribute('aria-pressed', now.size === n); $('[data-range=new]', box).disabled = !newAlone()
-  drawRange(box, mine[0], mine.at(-1) + 1)
+  hopped = null; sayHops(); const r = $('.rail', view); if (!r || !$('.marker', r)) return
+  const isNew = onlyNew().length > 0, all = !isNew && !last && !from, was = $('.as-was', view); drawRange(spanNow(), true)
+  $('[data-range=new]', r).setAttribute('aria-pressed', isNew); $('[data-range=new]', r).disabled = !newAlone(); $('[data-range=all]', r).setAttribute('aria-pressed', all)
+  was.hidden = !after; if (after) $('span', was).textContent = `As it was after “${names()[after].dataset.name}”. Nothing can be written there.`
 }
-// first and end: the places of the handles.
-function drawRange(box, first, end) {
-  const all = turns(), n = all.length; box.style.setProperty('--from', first / n); box.style.setProperty('--to', end / n)
-  for (const [which, at, i] of [['from', first, first], ['to', end, end - 1]]) {
-    const h = $(`[data-handle=${which}]`, box), e = $(`[data-end=${which}]`, box), t = names()[all[i]]; h.value = at; h.setAttribute('aria-valuetext', t.dataset.name); h.style.zIndex = which === 'from' && first > n / 2 ? 2 : 1
-    $('b', e).textContent = t.dataset.name; e.children[2].textContent = t.title; const [less, more] = $$('button', e); less.disabled = i === 0; more.disabled = i === n - 1
+const setSpan = (a, z) => { const bar = barOf(); return showOnly({ fresh: false, last: a ? bar[a] : '', from: z < bar.length - 1 ? bar[z] : '' }) }
+// Where the turns are played, they come and go by themselves.
+if (plain) for (const e of $$('.marker,.ready')) e.remove()
+for (const m of $$('.marker')) {
+  const r = m.closest('.rail'), top = m.dataset.marker === 'last'; let span = null, was, pointer, timer
+  const closest = () => {
+    const [at, size, side, scroll] = along(), rows = rowsOf(r), p = pointer - r.getBoundingClientRect()[side] + r[scroll], far = i => Math.abs(rows[i][at] + (top ? 0 : rows[i][size]) - p); let best = top ? 0 : span[0]
+    for (let i = best; i <= (top ? span[1] : rows.length - 1); i++) if (far(i) < far(best)) best = i
+    span = top ? [best, span[1]] : [span[0], best]; drawRange(span)
   }
-  $('p', box).textContent = end < n ? `The page as it was after “${names()[all[end - 1]].dataset.name}”. Nothing can be written there.` : ''
+  // Near an edge the list goes on under the pointer.
+  const roll = () => { const [, , side, scroll] = along(), b = r.getBoundingClientRect(), from = b[side], to = wide.matches ? b.bottom : b.right, v = pointer < from + 40 ? pointer - from - 40 : pointer > to - 40 ? pointer - to + 40 : 0; if (v) { r[scroll] += clamp(v, -40, 40) / 3; closest() } timer = requestAnimationFrame(roll) }
+  const over = keep => { if (!span) return; cancelAnimationFrame(timer); m.classList.remove('held'); const s = span; span = null; lastMoved = m.dataset.marker; if (keep && String(s) !== String(was)) setSpan(...s); else drawRange(was) }
+  m.onpointerdown = e => { if (e.button) return; e.preventDefault(); m.setPointerCapture(e.pointerId); was = span = spanNow(); pointer = wide.matches ? e.clientY : e.clientX; m.classList.add('held'); timer = requestAnimationFrame(roll) }
+  m.onpointermove = e => { if (span) { pointer = wide.matches ? e.clientY : e.clientX; closest() } }
+  m.onpointerup = () => over(true); m.onpointercancel = () => over(false)
+  m.onkeydown = e => { if (e.key === 'Escape') return over(false); const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, Home: -1e6, End: 1e6 }[e.key]; if (!by) return; e.preventDefault(); lastMoved = m.dataset.marker; const [a, z] = spanNow(), n = barOf().length; top ? setSpan(clamp(a + by, 0, z), z) : setSpan(a, clamp(z + by, a, n - 1)) }
 }
-const setRange = (first, end) => { const all = turns(); return showOnly({ fresh: false, from: first ? all[first] : '', after: end < all.length ? all[end - 1] : '' }) }
-for (const box of $$('.range')) {
-  const v = box.closest('.view'), b = $('.history', v), hs = $$('input', box), show = open => { box.hidden = !open; b.setAttribute('aria-expanded', open) }
-  // One that is moved past the other takes it along.
-  const read = moved => { let [f, t] = hs.map(h => +h.value); const n = turns().length; if (moved === hs[0]) { f = Math.min(f, n - 1); t = Math.max(t, f + 1) } else { t = Math.max(t, 1); f = Math.min(f, t - 1) } return [f, t] }
-  for (const h of hs) { h.oninput = () => drawRange(box, ...read(h)); h.onchange = () => setRange(...read(h)) }
-  for (const s of $$('[data-by]', box)) s.onclick = () => { const h = hs[s.closest('[data-end]').dataset.end === 'from' ? 0 : 1]; h.value = +h.value + +s.dataset.by; setRange(...read(h)) }
-  $('[data-range=all]', box).onclick = () => showOnly({ fresh: false, from: '', after: '' }); $('[data-range=new]', box).onclick = () => showOnly({ fresh: true, from: '', after: '' })
-  b.onclick = () => show(box.hidden); addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target) && !b.contains(e.target)) show(false) })
-  for (const e of [box, b]) e.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); show(false); b.focus() } })
-}
+for (const b of $$('[data-range]')) b.onclick = () => { lastMoved = ''; showOnly(b.dataset.range === 'new' ? { fresh: true, last: '', from: '' } : b.dataset.range === 'all' ? { fresh: false, last: '', from: '' } : { last: '' }) }
+addEventListener('resize', () => { if (view) drawRange(spanNow(), true) }); document.fonts?.ready.then(() => { if (view) drawRange(spanNow(), true) })
 
 // ---- To the next section that is new, or that was updated. New is what came in the range. With all turns shown, updated is what changed after it came.
 let hopped = null
@@ -308,7 +355,7 @@ function hop(kind, back) {
   // From the one that was gone to last, also when the end of the page keeps it from the top. Else from where the reader is.
   const top = $('.task', view).offsetHeight, y = e => e.getBoundingClientRect().top, is = e => hopped ? hopped === e ? 0 : hopped.compareDocumentPosition(e) & 4 ? 1 : -1 : Math.sign(Math.round((y(e) - top) / 12))
   const e = back ? l.findLast(e => is(e) < 0) || l.at(-1) : l.find(e => is(e) > 0) || l[0]
-  hopped = e; sayHops(); e.style.scrollMarginTop = top + 'px'; e.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }); e.classList.remove('landed'); void e.offsetWidth; e.classList.add('landed')
+  hopped = e; sayHops(); toTop(e); e.classList.remove('landed'); void e.offsetWidth; e.classList.add('landed')
 }
 for (const b of $$('[data-hop]')) b.onclick = e => hop(b.dataset.hop, e.shiftKey)
 // Whoever moves by themself goes on from where they are.
@@ -317,9 +364,13 @@ addEventListener('keydown', e => { const k = { n: 'new', u: 'updated' }[e.key.to
 
 for (const s of $$('.only')) s.onchange = () => showOnly({ feature: s.value })
 // The page as it is now, and with this unfolded: for what somebody has to be taken to.
-const lookAtAll = e => { if (feature || after) { feature = after = ''; rememberShown(); arrange() } const g = e?.closest('.unchanged') && gapOf(e); if (g) unfold(g, true) }
+const lookAtAll = e => { if (feature || after) { feature = after = last = ''; rememberShown(); arrange() } const g = e?.closest('.unchanged') && gapOf(e); if (g) unfold(g, true) }
 // What was chosen before. A turn that has come since is not hidden by an earlier one.
-function lookAgain() { const was = recall(view.id), has = (c, v) => v && $$(`.${c} option`, view).some(o => o.value === v) ? v : ''; feature = has('only', was.feature); const own = t => was.shownOf === newest(view.id) && turns().includes(t) ? t : ''; after = own(was.shownAfter); from = own(was.shownFrom); if (after && turns().indexOf(from) > turns().indexOf(after)) from = ''; fresh = (was.shownNew ?? opensNew) || (!!(was.shownFrom || was.shownAfter) && !from && !after); if (from || after) fresh = false; arrange() }
+function lookAgain() {
+  const was = recall(view.id), has = (c, v) => v && $$(`.${c} option`, view).some(o => o.value === v) ? v : ''; feature = has('only', was.feature)
+  const bar = barOf(), own = t => was.shownOf === newest(view.id) && bar.includes(t) ? t : ''; last = own(was.shownLast); from = own(was.shownFrom); if (last && from && bar.indexOf(from) < bar.indexOf(last)) from = ''
+  fresh = !last && !from && ((was.shownNew ?? opensNew) || !!(was.shownFrom || was.shownLast)); if (!theirs) { const now = inRange(); on = new Set([...on].filter(t => now.has(t))) } arrange()
+}
 
 // ---- Several summaries on one page, and playing the turns
 function go(id) {

@@ -24,7 +24,7 @@ test('the page draws every kind of attachment from entries, and works as the oth
   const { p, errors } = await open(t, browser, e); assert.deepEqual(errors, [])
   assert.equal(await p.$$eval('.part[data-part]', l => l.length), examples.length); assert.equal(await p.$eval('h1', e => e.textContent), 'The bikes'); assert.equal(await p.$$eval('[data-turn]', l => l.length), 2)
   await p.waitForFunction(() => !document.querySelector('[data-choose=later]').disabled); await p.click('[data-choose=later]'); await p.waitForFunction(() => window.testStore.choices?.get('shared.lock')?.choice === 'later')
-  await p.$eval('[data-end=to] [data-by="-1"]', b => b.click()); await p.waitForFunction(() => document.documentElement.classList.contains('then')); assert.ok(await p.$$eval('.part', l => l.some(e => e.checkVisibility() && e.querySelector('h2').textContent.startsWith('pair')))); assert.deepEqual(errors, [])
+  await p.$eval('[data-marker=last]', b => b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))); await p.waitForFunction(() => document.documentElement.classList.contains('then')); assert.ok(await p.$$eval('.part', l => l.some(e => e.checkVisibility() && e.querySelector('h2').textContent.startsWith('pair')))); assert.deepEqual(errors, [])
 })
 test('what two sessions wrote at once is shown, and a new entry is offered', async t => {
   const one = entry('aaaa', 1, [turn('one'), part('bill', { text: 'x' }, 'one')]), a = entry('aaaa', 2, [turn('a'), { on: 'part', id: 'bill', turn: 'a', set: { text: 'What <b>Ann</b> wrote' } }]), b = entry('bbbb', 1, [turn('b'), { on: 'part', id: 'bill', turn: 'b', set: { text: 'What Bo wrote' } }], { after: { aaaa: 1 }, i: 9 })
