@@ -38,7 +38,7 @@ const full = async (w, t) => { const p = await open(w, t); await p.evaluate(() =
 // Until everything has glided and faded to its place, however long the computer takes for it. What goes on for ever is no transition.
 const settled = async p => { await wait(); await p.waitForFunction(() => !document.getAnimations().some(a => a instanceof CSSTransition)) }
 const choose = async (p, v) => { await p.select('.view:not([hidden]) .compare', v); await settled(p) }
-const places = p => p.$$eval('.view:not([hidden]) :is(.part,.part h2,.draw,.task,.rail button)', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.closest('.task,.rail') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
+const places = p => p.$$eval('.view:not([hidden]) :is(.part,.part h2,.draw,.task,.rail :is([data-turn],.group))', x => x.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + (e.closest('.task,.rail') ? 0 : scrollY), r.width, r.height].map(Math.round).join() }))
 
 for (const w of [1280, 765, 390]) test(`nothing is cut off or too small at ${w}`, async () => {
   const p = await open(w, w < 500)
@@ -79,7 +79,7 @@ test('on a phone the turns do not overlap, and the full size buttons are in one 
   const p = await full(390, true)
   assert.equal(await p.$$eval('#full .tools button', x => new Set(x.filter(b => b.checkVisibility()).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2) })).size), 1)
   await p.keyboard.press('Escape')
-  assert.ok(await p.$$eval('.view:not([hidden]) .rail button', x => x.filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect()).every((r, i, a) => !i || r.left >= a[i - 1].right - 1)))
+  assert.ok(await p.$$eval('.view:not([hidden]) .rail [data-turn]', x => x.filter(b => b.checkVisibility()).map(b => b.getBoundingClientRect()).every((r, i, a) => !i || r.left >= a[i - 1].right - 1)))
 })
 test('a drawing gets one box, however many details in it the turn changed, and one line, which stops at the border', async () => {
   const p = await open(); await p.click('.rail [data-turn="phone"]'); await wait()
@@ -378,10 +378,10 @@ test('the dot of a turn is where its line leaves the list, and picking the turn 
   }
 })
 test('the dot on what a turn changed stays level with the turn’s own dot while that is beside it, so the line is there as long as it can be seen', async () => {
-  const p = await open(); await p.evaluate(() => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); d.style.minHeight = '1500px'; document.querySelectorAll('.rail [aria-pressed=true]').forEach(b => b.click()) })
+  const p = await open(); await p.evaluate(() => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); d.style.minHeight = '1500px'; document.querySelectorAll('.rail [data-turn][aria-pressed=true]').forEach(b => b.click()) })
   const turn = await p.evaluate(() => document.querySelector('.view:not([hidden]) .draw.pair').closest('.part').dataset.t.split(' ')[0]); await p.click(`.view:not([hidden]) .rail [data-turn="${turn}"]`); await wait(500)
   // Where the pair begins and ends on the screen, and the dots that are on its edge.
-  const look = top => p.evaluate(async top => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); scrollBy({ top: d.getBoundingClientRect().top - top, behavior: 'instant' }); await new Promise(r => setTimeout(r, 120)); const r = d.getBoundingClientRect(), m = v.querySelector('.rail [aria-pressed=true] i').getBoundingClientRect(); return { mother: m.top + m.height / 2, top: r.top, bottom: r.bottom, dots: [...document.querySelectorAll('#lines circle')].map(c => +c.getAttribute('cy')).filter(y => y > r.top && y < r.bottom) } }, top)
+  const look = top => p.evaluate(async top => { const v = document.querySelector('.view:not([hidden])'), d = v.querySelector('.draw.pair'); scrollBy({ top: d.getBoundingClientRect().top - top, behavior: 'instant' }); await new Promise(r => setTimeout(r, 120)); const r = d.getBoundingClientRect(), m = v.querySelector('.rail [data-turn][aria-pressed=true] i').getBoundingClientRect(); return { mother: m.top + m.height / 2, top: r.top, bottom: r.bottom, dots: [...document.querySelectorAll('#lines circle')].map(c => +c.getAttribute('cy')).filter(y => y > r.top && y < r.bottom) } }, top)
   const same = (is, want, why) => assert.ok(is.length === 1 && Math.abs(is[0] - want) < 1, `${why}: ${is} is not ${want}`)
   let s = await look(400); assert.ok(s.mother < 400); same(s.dots, s.top + 34, 'below its mother it is near the top of the pair')
   s = await look(-300); same(s.dots, s.mother, 'beside its mother'); s = await look(-900); same(s.dots, s.mother, 'still beside its mother')

@@ -80,15 +80,21 @@ What the agent must know is saved with the summary, never only in the browser. A
 
 ## One feature, and a range of turns
 
-Both are chosen at the top of the page, beside how to compare. What is chosen is dark, so that nobody takes a part of the page for all of it, or an earlier page for how it is now. The section that is looked at stays where it is on the screen.
+The feature is chosen at the top of the page, beside how to compare, and the range on the list of turns. What is chosen is dark, so that nobody takes a part of the page for all of it, or an earlier page for how it is now. The section that is looked at stays where it is on the screen.
 
 **One feature.** Parts, issues and questions are tied to the features they belong to, by the agent. With one chosen, only what belongs to it is shown, with the turns that changed it. How much waits for the reader is still counted for the whole page, and pressing it shows all again. The choice stays until it is changed.
 
-**A range of turns.** The button beside it opens a line with a handle at each end: from which turn, and to which. Only the sections that those turns changed are shown, and what follows on each other without a change is folded to one line, which opens. Issues stay, except those that were fixed or answered outside the range. The page opens with what is new since the reader looked, until they choose something else, and "All turns" shows all of it. A copy on a website opens with all of it. A section that was removed in the range is not named.
+**A range of turns** is chosen on the list of turns itself, in the margin, or at the bottom of a phone. It always has all turns, the latest first. Two markers stand on it, over the last turn that is shown and under the first. They are dragged, or moved with the arrow keys. What is outside is dim and low. Only the sections that the turns in the range changed are shown, and what follows on each other without a change is folded to one line, which opens. Issues stay, except those that were fixed or answered outside the range. "New" is what is new since the reader looked, and the page opens so until they choose something else. "All" shows all of it. A copy on a website opens with all of it. A section that was removed in the range is not named.
+
+**A turn outside the range can be picked too:** what it changed is then shown with the rest. One that came after the range moves its end, since the page is shown as it was before it.
 
 **The next one that changed.** "Next updated" and "Next new", or the keys U and N, go down the page, and with Shift up it. New is a section that came in the range, and updated one that was there before it. With all turns shown, updated is one that changed after it came.
 
-**When the range ends at an earlier turn,** the page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there. When a new turn has come, the page opens with what is new. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
+**"2 above" and "1 below"** on a turn say how much of what it changed is out of sight, and pressing one goes to the closest there.
+
+**A way over more than two and a half screens is cut short:** the page speeds up, jumps past the middle, and slows down where it is going. Nearer ones are scrolled all the way. With reduced motion there is no scrolling at all. The reader's own scrolling stops it.
+
+**When the range ends at an earlier turn,** the page is shown as it was when that turn ended: older versions of the parts, what was removed since, and issues that were open. Nothing can be written or chosen there, a dark line at the top says so, and "Back to now" is on it. When a new turn has come, the page opens with what is new. Only the end of each turn is kept, not the steps in it. What must not be seen at all is taken out of the earlier turns too, with `remove <part> --for-good`, or `--earlier` for only what a part was before. In a summary that was begun before the tool kept this, a part whose earlier version is not known says so.
 
 ## The manual
 
