@@ -24,6 +24,7 @@ import * as manual from './manual.mjs'
 import { keepServing } from './renew.mjs'
 import { copiesIn, publish, silent, takeLive, tidy, withApps } from './live.mjs'
 import * as sessions from './past.mjs'
+import * as versions from './version.mjs'
 
 const cwd = process.env.LIVING_SUMMARY_CWD || process.cwd(), say = (...l) => console.log(l.filter(Boolean).join('\n')), stop = m => { throw new Error(m) }
 const at = place(cwd), PORT = +(process.env.LIVING_SUMMARY_PORT || 8198), bullets = l => l.map(x => '- ' + x)
@@ -119,12 +120,12 @@ async function found(title, o, asks) {
 }
 const again = 'Publish the project again before anything is gathered from there: page --project'
 export const commandsOf = {
-  start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>] [--shared "<project>"]   --shared: one for a whole project on claude.ai, which all its sessions write to', run: ([title], o) => {
+  start: { use: '"<title>" --turn "<name>" [--asked "<what was asked>"] [--another] [--at <time>] [--shared "<project>"]   --shared: one for a whole project on claude.ai, which all its sessions write to', run: async ([title], o) => {
     free(o); if (teamed() && !o.shared?.trim() && !o.another) stop(`${SHARED} If there is none yet: start "<title>" --shared "<project>" --turn "<name>". Only if the reader wants one for this session alone: --another`)
     if (o.shared !== undefined && !/^[^\n]{1,60}$/.test(o.shared.trim())) stop('--shared needs the name of the project, in at most 60 characters'); if (!title || !o.turn) stop('start needs a title and --turn "<name>"')
     const others = all(), s = { id: slug(title, [...kept, ...others.map(x => x.id)]), title, ...(o.shared?.trim() && { shared: o.shared.trim() }), repo: at.repo, branches: [at.branch], details: o.asked ? { Asked: o.asked } : {}, turns: [], parts: [] }
     putIn(s.turns, { ...newTurn(s, o.turn), at: when(o) }); commit(s); if (s.shared) shared.begin(dirOf(s)); const later = others.filter(x => x.repo === at.repo).flatMap(x => waiting(x).later)
-    say(`Started ${s.id}, turn "${now(s).name}".`, later.length && ['Left for later in this project. Ask the reader if it is time:', ...names(later)].join('\n'))
+    say(`Started ${s.id}, turn "${now(s).name}".`, later.length && ['Left for later in this project. Ask the reader if it is time:', ...names(later)].join('\n'), await versions.told())
   } },
   turn: { use: '"<name>" [--at <time>]   with a time: one that happened then, or a new time for one that is there', run: async ([name], o) => {
     const s = current(); if (at.branch && !on && !s.branches.includes(at.branch)) s.branches.push(at.branch)
@@ -133,7 +134,7 @@ export const commandsOf = {
       return say(`Turn "${t.name}" is number ${s.turns.indexOf(t) + 1} of ${s.turns.length}. Add to it with: add --turn ${t.id}`, none.length && `${none.join(', ')} ${none.length === 1 ? 'has' : 'have'} no time, so the order may be wrong. Give one with: turn "<its name>" --at <time>`)
     }
     putIn(s.turns, { ...newTurn(s, name), at: when(o) }); commit(s); const every = waiting(s), w = { answer: every.answer.filter(i => shared.ours(s, i)), decide: every.decide.filter(i => shared.ours(s, i)) }, rest = every.answer.length + every.decide.length - w.answer.length - w.decide.length
-    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), rest && `The reader has not answered or decided ${rest} from other sessions. Leave ${rest === 1 ? 'it' : 'them'} to the coordinator, if you are not the one`, s.artifact && `Its artifact is ${s.artifact}. Read the comments that claude.ai itself keeps on it (read_all_comments), and take in its database's collections choices, comments and seen, where the page keeps its own, with: take <file>`, s.shared && others(s), await deaf(s))
+    say(`Turn "${now(s).name}" of ${s.id}. What is added goes to it.`, comments.give(s, dirOf(s)), w.answer.length && ['Not answered by the reader:', ...names(w.answer)].join('\n'), w.decide.length && ['Not decided by the reader:', ...names(w.decide)].join('\n'), rest && `The reader has not answered or decided ${rest} from other sessions. Leave ${rest === 1 ? 'it' : 'them'} to the coordinator, if you are not the one`, s.artifact && `Its artifact is ${s.artifact}. Read the comments that claude.ai itself keeps on it (read_all_comments), and take in its database's collections choices, comments and seen, where the page keeps its own, with: take <file>`, s.shared && others(s), await deaf(s), await versions.told())
   } },
   add: { use: '[file] [--turn <turn>]   a part, or a list of them, as JSON (or on stdin). With the id of one: changes it', run: async ([file], o) => {
     const was = current(); turnOf(was, o.turn); let s, t, list
@@ -312,6 +313,11 @@ export const commandsOf = {
     if (port && await running(port)) return say(url(port), 'It is already running.', pane())
     say(url(await keepServing(port)), pane())
   } },
+  version: { use: '[--no]   which version this is, and if a newer one is out, how to update. --no: the reader does not want that one, so it is not brought up again', run: async (_, o) => {
+    const v = await versions.newest(), out = versions.newer(v, versions.version); if (!v) return say(versions.version, 'The newest one is not known: there was no answer, or it is turned off')
+    if (o.no) { if (!out) stop(`This is ${versions.version}, and there is no newer one to say no to`); versions.skip(v); return say(`Saved: ${v} is not brought up again. The one after it is`) }
+    say(versions.version, out ? versions.news(v) : 'There is no newer one')
+  } },
 }
 // An address in the chat opens in the reader's own browser, away from the chat.
 const pane = () => away() ? 'Only you reach this address: the reader\'s browser is on another computer. Show them the artifact: page' : 'Open it yourself in the browser pane beside the chat, in a tab of its own, or in the tab that has it already, and show the pane. Open everything else in other tabs. Do not write the address in the chat. Then run listen in the background, so that what the reader writes on the page reaches you.'
@@ -321,7 +327,7 @@ const beside = () => at.folder ? cwd : path.dirname(path.basename(at.repo) === '
 const may = { db: { rules: ['choices', 'comments', 'seen', 'sent'].map(path => ({ path, read: 'view', write: 'admin' })) }, comments: {} }
 // A shared one also keeps its entries there, and its pictures as uploads.
 const mayShared = { ...may, db: { rules: [{ path: 'entries', read: 'view', write: 'admin' }, ...may.db.rules] }, assets: {} }
-const flags = ['first', 'all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at', 'shared'], comments: ['all'], send: ['first'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], manual: ['checked'], sessions: ['from'], past: ['from'] }
+const flags = ['first', 'all', 'another', 'comments', 'dark', 'earlier', 'for-good', 'off', 'no', 'open', 'project'], options = { start: ['turn', 'asked', 'another', 'at', 'shared'], comments: ['all'], send: ['first'], turn: ['at'], add: ['turn'], remove: ['earlier', 'for-good', 'summary'], issue: ['text', 'attach', 'change', 'tag', 'turn'], tag: ['off'], fixed: ['turn'], suggest: ['text', 'withdraw'], choose: ['said', 'fix'], question: ['text', 'attach', 'change', 'tag', 'turn'], answered: ['said'], answer: ['open', 'short'], compare: ['skip'], photograph: ['width', 'dark'], picture: ['dark'], page: ['all', 'project'], published: ['project'], project: ['name', 'place'], restore: ['another'], site: ['comments'], serve: ['port'], listen: ['port'], manual: ['checked'], sessions: ['from'], past: ['from'], version: ['no'] }
 const help = () => ['living-summary <command>, for the summary of this branch (or --on <id>)', ...Object.entries(commandsOf).map(([n, c]) => `  ${n} ${c.use.trim()}`)].join('\n')
 try {
   if (+process.versions.node.split('.')[0] < 22) stop(`Node 22 or later is needed, and this is ${process.version}`)

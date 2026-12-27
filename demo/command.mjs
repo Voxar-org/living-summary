@@ -8,7 +8,8 @@ export const toolIn = copy => { const d = path.join(copy, 'skills/living-summary
 const script = tool => ['scripts', 'bin'].map(d => path.join(tool, d, 'living-summary')).find(f => fs.existsSync(f))
 // tool: the folder of the tool. cwd: where it is run. The answer is what spawn and execFile take.
 export function command(args, { cwd = process.cwd(), env = {}, tool = toolIn(root) } = {}) {
-  const all = { ...process.env, ...env }
+  // Neither a demo nor a test asks the network for a newer version.
+  const all = { LIVING_SUMMARY_NEWEST: 'off', ...process.env, ...env }
   if (process.platform !== 'win32') return [script(tool), args, { cwd, env: all }]
   // As the script does, from the tool's folder: a folder that a program runs in cannot be removed there.
   return [process.execPath, ['src/cli.mjs', ...args], { cwd: tool, env: { ...all, LIVING_SUMMARY_CWD: cwd } }]

@@ -24,6 +24,24 @@ Anthropic's documentation says that a chat gets only the skill's own folder, and
 
 claude.ai installs no plugin that has a folder `bin` at its top. For that, and for chats that get only the skill's folder, all of the tool is in `skills/living-summary`, and the command is not on the PATH: the skill tells the agent where it is.
 
+### New versions
+
+A plugin that was added from this repository with `claude plugin marketplace add` does not update by itself, unless auto-update is turned on for its marketplace in `/plugin`. So the tool looks at the beginning of every turn whether a newer version is out, and the agent then asks you whether to update. Nothing is updated without your yes. A no counts for that version on that computer, and the next one is asked about again. To update by hand, both of these are needed, since the second one alone finds nothing new:
+
+```bash
+claude plugin marketplace update living-summary
+```
+
+```bash
+claude plugin update living-summary@living-summary
+```
+
+Then type `/reload-plugins`, or begin a new session. A plugin that came with the claude.ai account is updated there, and a new session gets it.
+
+To look, the tool gets the file `.claude-plugin/plugin.json` of this repository from raw.githubusercontent.com. It sends nothing about you or your work. It waits 2 seconds at most, and says nothing in a turn when it gets no answer, such as behind a proxy that Node does not use by itself. `LIVING_SUMMARY_NEWEST=off` turns it off, and so does Claude Code's `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. Versions before 0.11.0 do not look, so they have to be updated by hand once.
+
+### What is in it
+
 The plugin brings three things: the skill, which tells the agent when and how; the command `living-summary`, which does the work; and a hook, which stops a pull request while its summary waits for something. A branch without a summary is never stopped.
 
 ## Where things are kept
@@ -222,6 +240,10 @@ A mistake in the data throws an error that names it.
 ## Add a command
 
 Commands are one list in `skills/living-summary/src/cli.mjs`. Each has a line on how to use it. A new one also goes in `skills/living-summary/SKILL.md`, and a test fails until it does. Keep its answer to a few lines: what an agent reads costs.
+
+## Raise the version
+
+The version is in `.claude-plugin/plugin.json` and in `skills/living-summary/src/version.mjs`, and a test fails when they differ. Raise it with each change to what an installed copy does: installed copies compare it with their own, and are not told of a change that did not raise it.
 
 ## A copy for a website
 
