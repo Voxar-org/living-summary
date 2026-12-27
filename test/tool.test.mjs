@@ -76,6 +76,12 @@ test('a pull request waits until the last turn says what is left, and each issue
   await d.no(/said/, ['choose', 'slow-photo', 'later']); await d.no(/next, later, no/, ['choose', 'slow-photo', 'maybe', '--said', 'x']); await d.ok(['choose', 'slow-photo', 'next', '--said', 'fix it']); await d.no(/To fix first[\s\S]*Slow photo/, ['check'])
   await d.ok(['turn', 'Faster']); await d.no(/"Faster" says nothing/, ['check']); await d.ok(['fixed', 'slow-photo']); assert.equal(d.saved().issues[0].fixed, 'faster'); await d.ok(['check']); await d.no(/no issue or question "slow"/, ['fixed', 'slow'])
 })
+test('the issue list is no notebook: each time one is added, the tool says what is none, and how to take it back', async t => {
+  const d = desk(t); await begin(d); await d.no(/"no-issues"[\s\S]*Never for a note or a todo/, ['check'])
+  assert.match(await d.ok(['issue', 'Tidy the tests']), /a todo of your own[\s\S]*remove tidy-the-tests/); await d.ok(['remove', 'tidy-the-tests']); assert.deepEqual(d.saved().issues, []); await d.ok(['no-issues']); await d.ok(['check'])
+  await d.ok(['turn', 'Photo']); const old = await d.ok(['issue', 'Slow photo', '--turn', 'return']); assert.match(old, /are no issues/); assert.doesNotMatch(old, /remove/, 'one of an earlier turn cannot be removed')
+  assert.doesNotMatch(await d.ok(['question', 'Should a ride end without a photo?', '--text', 'Some phones have no camera.']), /todo/); assert.match(await d.ok(['turn', 'Bill']), /Not decided by the reader[\s\S]*fixed <issue>[\s\S]*Slow photo/)
+})
 test('fixes are suggested on an issue with what they cost, and the one that is accepted is given to the agent in full', async t => {
   const d = desk(t), give = (choice, fix, at) => { const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id: 'rides-end-anywhere.slow-photo', data: { choice, at, ...(fix && { fix }) } })); return d.ok(['take', 'got.txt']) }
   await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['turn', 'Later']); await d.no(/costs or risks/, ['suggest', 'slow-photo', 'Send it smaller']); await d.no(/what to do/, ['suggest', 'slow-photo']); await d.no(/no issue or question "x"/, ['suggest', 'x', 'Y', '--text', 'z'])
