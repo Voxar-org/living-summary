@@ -12,7 +12,7 @@ import { openBrowser } from './open.mjs'
 import { task } from './fixture.mjs'
 import { magick } from '../skills/living-summary/src/magick.mjs'
 import { attachments, draw } from '../skills/living-summary/src/attachments/index.mjs'
-import { takeIn } from '../skills/living-summary/src/pictures.mjs'
+import { takeIn, pictures } from '../skills/living-summary/src/pictures.mjs'
 
 const png = (file, ...a) => magick(['-size', '360x640', 'xc:#f1f3f6', '-fill', '#112233', ...a, file])
 const begin = async t => { const d = desk(t); await d.ok(['start', 'Rides end anywhere', '--turn', 'Return']); png(path.join(d.cwd, 'a.png'), '-draw', 'rectangle 20,20 200,60'); png(path.join(d.cwd, 'b.png'), '-draw', 'rectangle 20,300 200,340'); return d }
@@ -105,4 +105,14 @@ for (const w of [1280, 390, 360]) test('the names in a drawing of states are not
   fs.writeFileSync(f, page({ summaries: [{ ...task, parts: [{ kind: 'now', title: 'A ride', turns: ['return'], attachments: [attachments.states.example] }] }] }))
   await p.setViewport({ width: w, height: 800, hasTouch: touch, isMobile: touch }); await p.goto(pathToFileURL(f).href)
   assert.deepEqual(await p.$$eval('.states>b', l => l.map(e => { const r = document.createRange(); r.selectNodeContents(e); return [e.textContent, r.getClientRects().length] })), attachments.states.example.states.map(s => [s.name, 1]))
+})
+
+test('a summary that somebody else made cannot name a picture outside its folder, bring its own styles or link to a script', () => {
+  const at = img => ({ ...task, parts: [{ ...task.parts[0], attachments: [{ type: 'picture', what: 'w', img, size: [1, 1] }] }] })
+  const own = '0123456789ab.jpg', named = img => pictures(at(img)).includes(img)
+  assert.ok(named(own)); for (const bad of ['../../private.jpg', '..\\private.jpg', '/etc/private.jpg', 'C:private.jpg']) assert.equal(named(bad), false, bad)
+  const css = '0;background:url(//elsewhere.test)', { example: pair } = attachments.pair, { example: states } = attachments.states
+  for (const d of [{ ...pair, size: [css, css], circles: { before: [[css, css, css, css]], now: [] } }, { ...states, states: states.states.map(s => ({ ...s, at: [css, css] })) }]) assert.doesNotMatch(draw(d), /style="[^"]*elsewhere/)
+  const live = artifact => draw({ type: 'live', what: 'w', shows: 'app', size: [390, 844], artifact, now: { img: own } })
+  assert.match(live('https://claude.ai/artifact/x'), /data-artifact="https:/); assert.doesNotMatch(live('javascript:alert(1)'), /javascript:/)
 })
