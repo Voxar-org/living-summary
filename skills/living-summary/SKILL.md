@@ -28,12 +28,12 @@ One page for each task. It grows with every turn, and the reader sees at first g
 ```
 
 - `kind`: `new`, `changed`, `removed`, `now` (how it works, when that did not change) or `tested`.
-- Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn.
+- **A bugfix is never a part of its own.** It goes into the part of the feature that it fixes, whoever made that part and however long ago: find it with `living-summary show`, and give its `id` with what is different now. That is the pair from before to now, a changed row or step, or, when nothing of it can be seen, a few words in the text. The title goes on naming the feature, not the fix. When the feature has no part yet, make one about the feature, and put the fix in it. Several fixes in one turn go each to its own feature, never together in a part such as "Fixes".
+- Give an `id`, or use the one you get back, to change the part later. Fields you leave out stay. The tool marks what differs with the turn. It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - Pictures are paths to PNGs, as they were taken. A pair is compared, circled and measured for you. When much else differs than what matters, circle that yourself: `"mark": { "now": [[x, y, width, height]] }`, in % of the picture. `"skip": 100` leaves out rows at the top, such as a phone's clock: pixels of the picture, not points.
 - `"change"` on a detail is `new`, `gone` or `changed`. It becomes green, red or yellow.
-- It goes to the latest turn. `--turn <turn>` puts it in another one, for `issue` and `fixed` too.
 - `"tags": ["Comments"]` ties it to the features it belongs to (below).
-- A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows.
+- A list of parts in one file is saved in one go. What you give replaces what was there, so give a table with all its rows, and a part with all its attachments: `living-summary show <part>` has those that are there.
 
 An attachment is any extra data: a screenshot, a screen before and now, a live view, a drawing, a table. Parts and issues take the same ones. `living-summary attachments` says when to use which, and `living-summary attachments <name>` shows one's data. Look there instead of guessing.
 

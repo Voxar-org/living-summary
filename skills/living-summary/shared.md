@@ -44,7 +44,7 @@ A session that still has a copy from 0.6.0 reads the entries and takes them in. 
 The page tells how the project is, so it must not show as done what may be dropped.
 
 - **Until it has landed,** such as while its pull request is open, put it in a part of its own, with "Not in the project yet" first in its text. Do not change or remove the parts that tell how things are now.
-- **When it has landed,** say so there: change the part, take the words out, and bring the older parts about the same thing up to date or remove them.
+- **When it has landed,** say so there: change the part, take the words out, and bring the older parts about the same thing up to date or remove them. **A bugfix moves then:** put it into the part of the feature that it fixes, as `SKILL.md` says under "A part", and `living-summary remove` the one that it waited in. A fix to something that has not landed itself goes into the part where that waits, from the start.
 - **Its steps go in that part too.** `living-summary manual` leaves out every part whose text begins with those words, so write them exactly so. Until it has landed, do not change the steps of a feature as it is.
 - **When it is dropped,** `living-summary remove <part>`.
 - A session that ends before that tells the coordinator which parts wait. The tool does not look in the repository for it.

@@ -82,6 +82,16 @@ test('the issue list is no notebook: each time one is added, the tool says what 
   await d.ok(['turn', 'Photo']); const old = await d.ok(['issue', 'Slow photo', '--turn', 'return']); assert.match(old, /are no issues/); assert.doesNotMatch(old, /remove/, 'one of an earlier turn cannot be removed')
   assert.doesNotMatch(await d.ok(['question', 'Should a ride end without a photo?', '--text', 'Some phones have no camera.']), /todo/); assert.match(await d.ok(['turn', 'Bill']), /Not decided by the reader[\s\S]*fixed <issue>[\s\S]*Slow photo/)
 })
+test('a bugfix gets no part of its own: a new changed part beside others of its feature is asked about, and where it goes is named', async t => {
+  const d = desk(t), ASKS = /Is it a bugfix\?/, part = (id, kind, tags, more) => ({ id, kind, title: `Part ${id}`, ...(tags && { tags }), ...more }); await begin(d)
+  assert.doesNotMatch(await d.ok(['add'], part('first', 'changed', ['Rides'])), ASKS, 'there is no other to put it into'); assert.doesNotMatch(await d.ok(['add'], [part('bill', 'new', ['Paying']), part('seen', 'tested', ['Rides'])]), ASKS)
+  await d.ok(['turn', 'Fix']); const out = await d.ok(['add'], part('lock', 'changed', ['@App', 'Rides'])); assert.match(out, ASKS); assert.match(out, /- lock: into first\n/)
+  assert.doesNotMatch(await d.ok(['add'], { id: 'lock', text: 'More.' }), ASKS, 'not again for one that is there'); await d.ok(['remove', 'lock']); assert.doesNotMatch(await d.ok(['add'], { id: 'first', text: 'The lock closes again.' }), ASKS); assert.deepEqual(d.saved().parts.find(p => p.id === 'first').turns, ['return', 'fix'])
+  assert.match(await d.ok(['add'], part('loose', 'changed')), /- loose: into first, bill\n/, 'tied to no feature, it may belong to any'); assert.doesNotMatch(await d.ok(['add'], part('place', 'new', ['Rides'])), ASKS)
+  // What has not landed stands by itself in a shared summary, and is asked about when it has.
+  assert.doesNotMatch(await d.ok(['add'], part('waits', 'changed', ['Paying'], { text: 'Not in the project yet. The price is right.' })), ASKS); assert.match(await d.ok(['add'], { id: 'waits', text: 'The price is right.' }), /- waits: into bill\n/)
+  await d.ok(['issue', 'Slow photo']); assert.match(await d.ok(['fixed', 'slow-photo']), /not in a new one/)
+})
 test('fixes are suggested on an issue with what they cost, and the one that is accepted is given to the agent in full', async t => {
   const d = desk(t), give = (choice, fix, at) => { const f = path.join(d.cwd, 'got.txt'); fs.writeFileSync(f, JSON.stringify({ id: 'rides-end-anywhere.slow-photo', data: { choice, at, ...(fix && { fix }) } })); return d.ok(['take', 'got.txt']) }
   await begin(d); await d.ok(['issue', 'Slow photo']); await d.ok(['turn', 'Later']); await d.no(/costs or risks/, ['suggest', 'slow-photo', 'Send it smaller']); await d.no(/what to do/, ['suggest', 'slow-photo']); await d.no(/no issue or question "x"/, ['suggest', 'x', 'Y', '--text', 'z'])

@@ -66,6 +66,7 @@ In `~/.living-summary`, a folder for each task, outside every repository, so not
 - A picture opens at its own size, never larger, with room around it to press to close it.
 - The number in a row stays the same at every width. There is one other layout, for phones.
 - A part says what kind it is: new feature, changed, removed, how it works now, tested.
+- A bugfix goes into the part of the feature that it fixes, and gets none of its own. The tool cannot tell a fix from another change, so it asks the agent each time a new "changed" part is added beside others about the same feature.
 - What is left undone is an issue in the list at the end, never a part or only a line of text. What is attached to it always shows under it, on the same card. How many are left to decide is always in sight.
 - What was not tried is marked as such and says why: it was skipped, it could not be tried, only automatic tests cover it, or there is no record. Each has its own icon, with the reason in a few words under it. What does not apply is a grey line. A table without a reason is not saved. A cost says whether it was counted, measured or estimated.
 - Everything works with a mouse, a Magic Mouse, a trackpad, touch and the keyboard.

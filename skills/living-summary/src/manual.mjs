@@ -12,7 +12,7 @@ const sum = v => createHash('sha256').update(JSON.stringify(v, (k, x) => k === '
 const same = d => sum([d.what || '', d.steps]), seen = q => sum([q.id, q.kind, q.title, q.text || '', q.attachments || [], !!q.gone])
 const nth = (s, t) => s.turns.findIndex(x => x.id === t), named = p => (p.tags || []).filter(t => !isPlace(t)), howtos = p => (p.attachments || []).filter(d => d.type === 'howto')
 // Agents write this first in the text of what may still be dropped (shared.md). A manual tells only what is there.
-const landed = p => !/^\s*not in the project yet\b/i.test(p.text || '')
+export const landed = p => !/^\s*not in the project yet\b/i.test(p.text || '')
 const taught = s => s.parts.filter(has)
 // The first turn from which on the part had these steps, through all versions of it since. here: for what the part itself says, where the turn that it came into the project in is no change to it.
 function written(s, p, d, here) { let from = nth(s, madeOf(s, p)); for (const v of [...(p.was || [])].reverse()) { if ((here && !landed(v)) || !howtos(v).some(o => same(o) === same(d))) break; from = nth(s, v.made) } return from }
