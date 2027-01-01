@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { home, readJson, slashed, writeJson } from './store.mjs'
 // The same as in .claude-plugin/plugin.json, which a chat that gets only the skill's folder does not have. A test compares them.
-export const version = '0.11.1'
+export const version = '0.11.2'
 // The file that `claude plugin update` compares with too. LIVING_SUMMARY_NEWEST names another one, or `off`.
 const NEWEST = 'https://raw.githubusercontent.com/Voxar-org/living-summary/main/.claude-plugin/plugin.json'
 // Milliseconds. Our choice: an answer took about 350 here, and no turn should wait long for this.
